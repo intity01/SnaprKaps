@@ -57,6 +57,8 @@ impl App {
         if self.session.is_some() {
             return;
         }
+        // Input left over from the previous session must not reach this one.
+        self.overlay.take_events();
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
             crate::host::warn(&format!("Capture failed: {e}"));
@@ -93,7 +95,18 @@ impl App {
                 ..Default::default()
             },
         });
+        crate::host::start_watchdog(self.owner, CAPTURE_TIMEOUT);
         Ok(())
+    }
+
+    /// The watchdog fired: if the capture still has not delivered every monitor, give up
+    /// rather than leave a dimmed, unfocused overlay over the screen.
+    pub fn on_watchdog(&mut self) {
+        crate::host::stop_watchdog(self.owner);
+        if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
+            self.abort();
+            crate::host::warn("Screen capture did not respond. Please try again.");
+        }
     }
 
     /// A monitor frame arrived: freeze the overlay once all of them are in.
@@ -104,6 +117,7 @@ impl App {
         let Some(job) = s.job.as_mut() else { return };
         match job.poll() {
             Ok(Some(canvas)) => {
+                crate::host::stop_watchdog(self.owner);
                 s.job = None;
                 s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
                 let rect = s.selection.current_rect();
@@ -149,6 +163,7 @@ impl App {
 
     fn finish(&mut self, region: Option<Rect>) {
         let t_up = Instant::now();
+        crate::host::stop_watchdog(self.owner);
         let stats = self.overlay.stats();
         self.overlay.hide();
         let Some(mut s) = self.session.take() else {
@@ -171,6 +186,8 @@ impl App {
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
+        // Clearing waits for a vertical blank, so it runs after the copy, not before.
+        self.overlay.reset();
         s.timings.frames = stats.frames;
         s.timings.max_frame_ms = stats.max_frame_ms;
         self.trace.record(&s.timings);
@@ -195,7 +212,9 @@ impl App {
     }
 
     fn abort(&mut self) {
+        crate::host::stop_watchdog(self.owner);
         self.overlay.hide();
+        self.overlay.reset();
         self.session = None;
         self.gpu = None;
         trim_memory();

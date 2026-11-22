@@ -25,9 +25,10 @@ pub struct Mapped {
 impl Mapped {
     /// The pixels, top row first. Coordinates start at (0,0) for the region's corner.
     pub fn view(&self) -> BgraView<'_> {
-        let len = self.stride * self.height as usize;
-        // SAFETY: `data` points at the mapped staging texture, which stays mapped and holds
-        // `stride * height` bytes until `self` is dropped; the borrow ties the slice to `self`.
+        // The last row need not be padded to the full stride, so do not count its padding.
+        let len = self.stride * (self.height as usize).saturating_sub(1) + self.width as usize * 4;
+        // SAFETY: `data` points at the mapped staging texture, which stays mapped and holds at
+        // least `len` bytes until `self` is dropped; the borrow ties the slice to `self`.
         let data = unsafe { std::slice::from_raw_parts(self.data, len) };
         BgraView {
             data,

@@ -25,8 +25,15 @@ WM_LBUTTONUP
   │ copy *only the selected region* GPU → staging → CPU
   │ write CF_DIBV5 straight into the clipboard's memory       ~7 ms   ← image is on the clipboard
   ▼
-trim working set (idle ≈ 4 MB)
+(a watchdog cancels the capture if a monitor's frame never arrives within 1.5 s)
+  ▼
+clear the overlay frame, trim the working set
 ```
+
+Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
+context stay alive between captures. The working set is trimmed to ~1.5 MB, but the private
+commit is ~110–125 MB, mostly GPU driver allocations. Creating them on demand instead would
+make every capture start in over 100 ms.
 
 Two decisions make the overlay instant:
 

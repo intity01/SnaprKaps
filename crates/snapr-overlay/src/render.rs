@@ -106,6 +106,8 @@ impl Renderer {
             );
             dc.SetTarget(&dc.CreateBitmapFromDxgiSurface(&back, Some(&target_props))?);
             dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+            // One Direct2D unit = one physical pixel, whatever the monitor scaling.
+            dc.SetDpi(96.0, 96.0);
             let dim = dc.CreateSolidColorBrush(&DIM, None)?;
             let edge = dc.CreateSolidColorBrush(&EDGE, None)?;
             Ok(Self {

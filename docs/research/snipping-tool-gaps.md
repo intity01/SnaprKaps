@@ -18,7 +18,8 @@ problems snapr is built to avoid.
   ([Tech Community](https://techcommunity.microsoft.com/t5/windows-11/windows-11-22-h2-snipping-tool/m-p/3653565))
 
 Measured on one machine with `snapr-bench` (1920×1080 at 144 Hz, Windows 11, Snipping Tool from
-the Microsoft Store): hotkey to overlay 416 ms, mouse release to clipboard 59 ms (median of 5).
+the Microsoft Store): hotkey to overlay 412.8 ms, mouse release to clipboard 54.6 ms (median of
+20).
 That machine did not show the multi-second delay, but it was still about 100× slower to show the
 overlay than snapr.
 

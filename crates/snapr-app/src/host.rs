@@ -25,6 +25,8 @@ const HOTKEY_TEXT: &str = "Ctrl+Alt+S";
 const WM_TRAY: u32 = WM_APP + 1;
 /// Posted from a capture thread when a monitor frame has arrived.
 const WM_FRAMES: u32 = WM_APP + 2;
+/// Timer that gives up on a capture whose frames never arrive.
+const WATCHDOG_TIMER: usize = 1;
 const MENU_CAPTURE: usize = 1;
 const MENU_EXIT: usize = 2;
 
@@ -73,7 +75,8 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
     let mut msg = MSG::default();
     // SAFETY: the standard message loop for this thread.
     unsafe {
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+        // GetMessageW returns -1 on error; only a positive value means "got a message".
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
             with_app(|app| app.pump());
@@ -173,6 +176,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     match msg {
         WM_HOTKEY if wparam.0 as i32 == HOTKEY_ID => with_app(|app| app.begin()),
         WM_FRAMES => with_app(|app| app.on_frames()),
+        WM_TIMER if wparam.0 == WATCHDOG_TIMER => with_app(|app| app.on_watchdog()),
+        // Explorer restarted: the taskbar forgot our icon.
+        m if m == taskbar_created() => add_tray_icon(hwnd),
         WM_TRAY => match (lparam.0 & 0xFFFF) as u32 {
             WM_LBUTTONUP => with_app(|app| app.begin()),
             WM_RBUTTONUP | WM_CONTEXTMENU => show_tray_menu(hwnd),
@@ -184,6 +190,24 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     LRESULT(0)
+}
+
+fn taskbar_created() -> u32 {
+    use std::sync::OnceLock;
+    static MSG: OnceLock<u32> = OnceLock::new();
+    // SAFETY: registers (or looks up) a system-wide message name.
+    *MSG.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
+}
+
+/// Arms the capture watchdog on the main window.
+pub fn start_watchdog(owner: HWND, after: std::time::Duration) {
+    // SAFETY: a timer on our own window, no callback.
+    unsafe { SetTimer(Some(owner), WATCHDOG_TIMER, after.as_millis() as u32, None) };
+}
+
+pub fn stop_watchdog(owner: HWND) {
+    // SAFETY: removing our own timer; harmless if it is not set.
+    let _ = unsafe { KillTimer(Some(owner), WATCHDOG_TIMER) };
 }
 
 /// A callback, safe to run on any thread, that wakes the UI thread to collect capture frames.

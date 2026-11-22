@@ -115,11 +115,21 @@ impl Overlay {
 
     /// Hides the overlay and drops the frozen image. The next show starts from a clear frame,
     /// so an old screenshot can never flash on screen.
+    ///
+    /// Hiding is instant; clearing waits for a vertical blank, so call [`Overlay::hide`] first,
+    /// do the urgent work (the clipboard copy), then [`Overlay::reset`].
     pub fn hide(&mut self) {
         window::hide(self.hwnd);
+    }
+
+    /// Drops the frozen image and paints a clear frame, ready for the next show. Also discards
+    /// input that arrived while hiding (for example the deactivation it causes), so it cannot
+    /// cancel the next session.
+    pub fn reset(&mut self) {
         if let Some(r) = self.renderer.as_mut() {
             r.clear_canvas();
         }
+        window::take_events();
     }
 
     /// Releases the swap chain and Direct2D resources, to keep idle memory low.

@@ -60,7 +60,14 @@ impl CaptureJob {
         let interop = windows_core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let (tx, arrived) = channel();
         let origin = desktop.origin();
-        let mut sources = Vec::with_capacity(monitors.len());
+        // Built first so that, if a later monitor fails to start, `Drop` closes the sessions
+        // already running.
+        let mut job = Self {
+            gpu: gpu.clone(),
+            canvas,
+            sources: Vec::with_capacity(monitors.len()),
+            arrived,
+        };
         for (i, m) in monitors.iter().enumerate() {
             // SAFETY: `m.handle` came from EnumDisplayMonitors moments ago.
             let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(m.handle)? };
@@ -81,19 +88,14 @@ impl CaptureJob {
             let _ = session.SetIsBorderRequired(false);
             session.StartCapture()?;
             let place = Point::new(m.info.rect.left - origin.x, m.info.rect.top - origin.y);
-            sources.push(Source {
+            job.sources.push(Source {
                 pool,
                 session,
                 place,
                 done: false,
             });
         }
-        Ok(Self {
-            gpu: gpu.clone(),
-            canvas,
-            sources,
-            arrived,
-        })
+        Ok(job)
     }
 
     /// Copies every frame that has arrived into the canvas without waiting. Returns the canvas
@@ -130,9 +132,8 @@ impl CaptureJob {
         if src.done {
             return Ok(());
         }
-        let Ok(frame) = src.pool.TryGetNextFrame() else {
-            return Ok(());
-        };
+        // A notification without a frame is not expected; fail loudly instead of waiting forever.
+        let frame = src.pool.TryGetNextFrame()?;
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
         // SAFETY: the capture surface is a D3D11 texture on our device.
         let tex: ID3D11Texture2D = unsafe { access.GetInterface()? };
@@ -200,14 +201,9 @@ fn make_canvas(gpu: &Gpu, desktop: &Desktop) -> Result<Canvas> {
             .CreateTexture2D(&desc, None, Some(&mut texture))?
     };
     let texture: ID3D11Texture2D = texture.ok_or_else(windows_core::Error::empty)?;
-    let covered: i64 = desktop
-        .monitors()
-        .iter()
-        .map(|m| m.rect.width() as i64 * m.rect.height() as i64)
-        .sum();
-    if covered < width as i64 * height as i64 {
-        clear_black(gpu, &texture)?;
-    }
+    // Always cleared: holes between monitors, and any part of a monitor whose frame comes back
+    // smaller than the monitor, must be black rather than leftover GPU memory.
+    clear_black(gpu, &texture)?;
     Ok(Canvas {
         texture,
         width,
@@ -215,7 +211,7 @@ fn make_canvas(gpu: &Gpu, desktop: &Desktop) -> Result<Canvas> {
     })
 }
 
-/// Fills the canvas with opaque black, so holes between monitors are not garbage.
+/// Fills the canvas with opaque black.
 fn clear_black(gpu: &Gpu, texture: &ID3D11Texture2D) -> Result<()> {
     let mut rtv: Option<ID3D11RenderTargetView> = None;
     // SAFETY: the texture has RENDER_TARGET binding; out-pointer is a live local.

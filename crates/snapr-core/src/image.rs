@@ -26,8 +26,19 @@ pub enum CropError {
     OutOfBounds,
     /// The destination is smaller than `width * height * 4` bytes.
     DestinationTooSmall,
-    /// The source slice is shorter than `stride * height`.
+    /// The source slice cannot hold `height` rows of `stride` bytes (last row unpadded).
     SourceTooSmall,
+}
+
+impl BgraView<'_> {
+    /// Bytes the view needs: every row but the last padded to `stride`, the last one not.
+    /// GPU mappings only guarantee this much.
+    pub fn min_len(&self) -> usize {
+        match self.height as usize {
+            0 => 0,
+            h => self.stride * (h - 1) + self.width as usize * 4,
+        }
+    }
 }
 
 /// Copies `region` of `src` into `dst` as tightly packed rows (`width * 4` bytes each) and
@@ -42,7 +53,7 @@ pub fn crop_bgra(
     if region.is_empty() || region.intersect(&bounds) != Some(region) {
         return Err(CropError::OutOfBounds);
     }
-    if src.data.len() < src.stride * src.height as usize {
+    if src.data.len() < src.min_len() {
         return Err(CropError::SourceTooSmall);
     }
     let row_bytes = region.width() as usize * 4;
@@ -101,6 +112,32 @@ mod tests {
             let (x, y) = (2 + i % 3, 1 + i / 3);
             assert_eq!(px, [x as u8, y as u8, 0x80, 0xFF], "pixel {i}");
         }
+    }
+
+    #[test]
+    fn last_row_needs_no_padding() {
+        let (data, view) = sample();
+        let trimmed = &data[..view.min_len()];
+        assert_eq!(trimmed.len(), 40 * 4 + 28);
+        let short = BgraView {
+            data: trimmed,
+            ..view
+        };
+        let mut out = vec![0u8; 7 * 5 * 4];
+        assert!(crop_bgra(short, Rect::new(0, 0, 7, 5), RowOrder::TopDown, &mut out).is_ok());
+        let too_short = BgraView {
+            data: &trimmed[..trimmed.len() - 1],
+            ..view
+        };
+        assert_eq!(
+            crop_bgra(
+                too_short,
+                Rect::new(0, 0, 7, 5),
+                RowOrder::TopDown,
+                &mut out
+            ),
+            Err(CropError::SourceTooSmall)
+        );
     }
 
     #[test]

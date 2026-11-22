@@ -46,6 +46,8 @@ pub struct Result {
     pub internal_clipboard: Vec<f64>,
     pub max_frame: Vec<f64>,
     pub idle_mb: Option<f64>,
+    /// Private commit while idle (informational; not trimmed like the working set).
+    pub idle_private_mb: Option<f64>,
     pub refresh_ms: f64,
 }
 
@@ -102,7 +104,7 @@ impl Result {
                 "{{\"name\":\"{}\",\"runs\":{},\"failures\":{},",
                 "\"key_to_visible_median_ms\":{},\"up_to_clipboard_median_ms\":{},",
                 "\"internal_overlay_median_ms\":{},\"internal_clipboard_median_ms\":{},",
-                "\"max_frame_ms\":{},\"idle_working_set_mb\":{},\"refresh_ms\":{:.3}"
+                "\"max_frame_ms\":{},\"idle_working_set_mb\":{},\"idle_private_mb\":{},\"refresh_ms\":{:.3}"
             ),
             self.name,
             self.runs,
@@ -113,6 +115,7 @@ impl Result {
             f(median(&self.internal_clipboard)),
             f(max(&self.max_frame)),
             f(self.idle_mb),
+            f(self.idle_private_mb),
             self.refresh_ms
         );
         if with_checks {

@@ -30,8 +30,9 @@ impl Snapr {
         Ok(Self { child })
     }
 
-    /// Working set in MB, as Task Manager's "Memory" column roughly shows it.
-    pub fn working_set_mb(&self) -> Option<f64> {
+    /// (working set, private commit) in MB. snapr trims its working set after each capture, so
+    /// the private commit is reported too: it is what the process really holds.
+    pub fn memory_mb(&self) -> Option<(f64, f64)> {
         let mut pmc = PROCESS_MEMORY_COUNTERS {
             cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
             ..Default::default()
@@ -39,7 +40,13 @@ impl Snapr {
         let h = HANDLE(self.child.as_raw_handle());
         // SAFETY: `h` is the live process handle owned by `self.child`; `pmc` is sized.
         let ok = unsafe { K32GetProcessMemoryInfo(h, &mut pmc, pmc.cb) }.as_bool();
-        ok.then(|| pmc.WorkingSetSize as f64 / (1024.0 * 1024.0))
+        const MB: f64 = 1024.0 * 1024.0;
+        ok.then(|| {
+            (
+                pmc.WorkingSetSize as f64 / MB,
+                pmc.PagefileUsage as f64 / MB,
+            )
+        })
     }
 
     pub fn is_alive(&mut self) -> bool {

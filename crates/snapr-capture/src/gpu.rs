@@ -6,8 +6,8 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_11_0,
 };
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-    D3D11_SDK_VERSION,
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION,
 };
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
@@ -50,6 +50,12 @@ impl Gpu {
         }
         let device: ID3D11Device = device.ok_or_else(windows_core::Error::empty)?;
         let context = context.ok_or_else(windows_core::Error::empty)?;
+        // Windows.Graphics.Capture uses this device from its own threads while the UI thread
+        // uses the immediate context, so serialise access to it.
+        if let Ok(mt) = context.cast::<ID3D11Multithread>() {
+            // SAFETY: plain COM call on a live context.
+            let _ = unsafe { mt.SetMultithreadProtected(true) };
+        }
         let dxgi: IDXGIDevice = device.cast()?;
         // SAFETY: `dxgi` is a valid DXGI device obtained from the D3D11 device above.
         let winrt: IDirect3DDevice =

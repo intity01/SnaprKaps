@@ -139,7 +139,10 @@ fn bench_snapr(args: &Args, clip: &ClipboardWatch) -> std::result::Result<Measur
         sleep(SETTLE);
     }
     sleep(Duration::from_secs(2));
-    r.idle_mb = snapr.working_set_mb();
+    if let Some((ws, private)) = snapr.memory_mb() {
+        r.idle_mb = Some(ws);
+        r.idle_private_mb = Some(private);
+    }
     drop(snapr);
     let lines = std::fs::read_to_string(&trace).unwrap_or_default();
     for line in lines.lines() {

@@ -14,17 +14,24 @@ The built-in Snipping Tool is slow to open, slow to copy, and gets confused by m
 different scaling ([details and sources](docs/research/snipping-tool-gaps.md)). snapr is built
 the other way round: speed first, measured on every change.
 
-Measured with `snapr-bench` on a 1920×1080, 144 Hz laptop (median of 5; snapr's own numbers are
-from 20 runs in CI-style runs on the same machine):
+Measured with `snapr-bench` on one 1920×1080, 144 Hz laptop (median of 20 runs each, same
+synthetic keypress and drag for both tools):
 
 | | snapr | Snipping Tool |
 | --- | --- | --- |
-| Hotkey → overlay visible | **~4 ms** | ~416 ms |
-| Release → image on clipboard | **~8 ms** | ~59 ms |
-| Memory while idle | **~4 MB** | n/a |
+| Hotkey → overlay visible | **4.3 ms** (10.1 ms until its first frame is composited) | 412.8 ms |
+| Release → image on clipboard | **7.3 ms** | 54.6 ms |
 | `snapr.exe` size | **~220 KB** | n/a |
 
-Your numbers will differ. Run the benchmark yourself (see below).
+Memory while idle: the working set is about 1.5 MB because snapr trims it after each capture,
+but the private memory is about 110–125 MB. Almost all of that is the Direct3D device and
+overlay renderer, which snapr keeps ready so the overlay appears in milliseconds instead of
+over 100 ms.
+
+The overlay is detected differently for the two tools (snapr by its window class, the
+Snipping Tool as the full-screen window that takes the foreground), which is why snapr's own
+"first frame composited" time is shown too. Your numbers will differ. Run the benchmark
+yourself (see below).
 
 ## Use
 
