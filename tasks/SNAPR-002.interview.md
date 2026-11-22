@@ -22,12 +22,15 @@ without slowing down the plain capture-to-clipboard path.
 | Hotkey | Keep Ctrl+Alt+S, configurable through the settings file |
 | Idle memory | Keep the GPU warm (fast overlay) |
 
-## Still to answer before the contract
+## Round 3
 
-1. Auto-save: on by default or off? Default folder (`Pictures\snapr`?) and file name pattern.
-2. Auto-save applies to every capture, or only to images edited in the editor?
-3. Click without drag: keep whole monitor, window under the pointer, or cancel?
-4. SNAPR-001 hand test (DoD item 7) result.
-5. Toast: how long it stays, where on screen, and does it steal focus (proposal: bottom right,
-   4 s, never takes focus).
-6. Budget/approval: same as SNAPR-001 (no time limit, approval only for push)?
+| Topic | Answer |
+| --- | --- |
+| Auto-save default | Off; when turned on in settings: `Pictures\snapr\snapr_YYYY-MM-DD_HH-MM-SS.png` |
+| Auto-save writes | Every capture; an edited image is saved again as a separate `_edited` file |
+| Click without drag | Captures the window under the pointer (highlighted while hovering) |
+| Toast | Bottom right of the monitor where the capture ended, 4 s (longer while hovered), never takes focus |
+| SNAPR-001 hand test | Not done yet; DoD item 7 stays open |
+| Budget / approval | Same as SNAPR-001: no time limit, approval only before push; independent verifier; 20-run benchmark gates |
+
+Nothing left to ask before writing the contract.
