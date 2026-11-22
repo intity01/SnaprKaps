@@ -17,11 +17,13 @@ the other way round: speed first, measured on every change.
 Measured with `snapr-bench` on one 1920×1080, 144 Hz laptop (median of 20 runs each, same
 synthetic keypress and drag for both tools):
 
-| | snapr | Snipping Tool |
-| --- | --- | --- |
-| Hotkey → overlay visible | **4.3 ms** (10.1 ms until its first frame is composited) | 412.8 ms |
-| Release → image on clipboard | **7.3 ms** | 54.6 ms |
-| `snapr.exe` size | **~220 KB** | n/a |
+<p align="center">
+  <img src="docs/assets/race.svg" width="860"
+       alt="Hotkey to overlay: snapr 4.3 ms, Snipping Tool 412.8 ms. Release to clipboard: snapr 7.4 ms, Snipping Tool 54.6 ms.">
+</p>
+
+snapr's overlay reaches its first composited frame in 10.1 ms (a stricter inside view), and
+`snapr.exe` is about 220 KB.
 
 Memory while idle: the working set is about 1.5 MB because snapr trims it after each capture,
 but the private memory is about 110–125 MB. Almost all of that is the Direct3D device and

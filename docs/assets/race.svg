@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" role="img" aria-labelledby="t d">
+  <title id="t">snapr vs Windows Snipping Tool: the hotkey race</title>
+  <desc id="d">Median of 20 runs on one 1920x1080 144 Hz laptop. Hotkey to overlay visible: snapr 4.3 ms, Snipping Tool 412.8 ms. Mouse release to clipboard: snapr 7.4 ms, Snipping Tool 54.6 ms. snapr slowest frame while dragging 1.3 ms; idle working set 1.4 MB.</desc>
+  <defs>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    </filter>
+    <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="10" height="10" fill="#B9BCCB"/>
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#9A9EB2" stroke-width="4"/>
+    </pattern>
+    <pattern id="zip" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="12" height="12" fill="#3DDC97"/>
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#2FC283" stroke-width="5"/>
+    </pattern>
+    <g id="zap">
+      <circle r="22" fill="#FFD43B" stroke="#222" stroke-width="3"/>
+      <path d="M3 -15 L-9 3 L-1 3 L-4 15 L9 -4 L1 -4 Z" fill="#222"/>
+      <circle cx="-9" cy="-6" r="2.2" fill="#222"/>
+      <circle cx="10" cy="5" r="2.2" fill="#222"/>
+    </g>
+    <g id="snail">
+      <path d="M-26 14 Q-24 4 -12 6 L18 6 Q28 6 26 14 Z" fill="#C7E9B0" stroke="#222" stroke-width="3"/>
+      <circle cx="2" cy="-4" r="15" fill="#F4A261" stroke="#222" stroke-width="3"/>
+      <path d="M2 -4 m-8 0 a8 8 0 1 1 8 8 a5 5 0 1 1 -4 -6" fill="none" stroke="#222" stroke-width="2.5"/>
+      <line x1="-20" y1="6" x2="-26" y2="-8" stroke="#222" stroke-width="2.5"/>
+      <circle cx="-26" cy="-10" r="3" fill="#222"/>
+      <text x="14" y="-18" font-size="14" font-family="'Comic Sans MS','Chalkboard SE',cursive" fill="#222">z</text>
+    </g>
+  </defs>
+
+  <style>
+    .h { font-family: 'Comic Sans MS', 'Chalkboard SE', 'Comic Neue', cursive; fill: #222; }
+    .t { font-family: 'Segoe UI', system-ui, sans-serif; fill: #222; }
+  </style>
+
+  <!-- paper -->
+  <rect x="8" y="8" width="944" height="624" rx="28" fill="#FFF8E7" stroke="#222" stroke-width="4" filter="url(#wobble)"/>
+
+  <!-- title -->
+  <path d="M262 56 Q310 46 372 52 Q392 58 384 72 Q330 82 262 76 Q250 66 262 56 Z" fill="#FFD43B" opacity=".8"/>
+  <text x="480" y="72" text-anchor="middle" class="h" font-size="40" font-weight="bold">snapr  vs  Snipping Tool</text>
+  <text x="480" y="104" text-anchor="middle" class="t" font-size="15" fill="#555">The hotkey race · median of 20 runs · 1920×1080 @ 144 Hz · Windows 11</text>
+
+  <!-- lane 1 -->
+  <rect x="34" y="126" width="892" height="170" rx="18" fill="#FFFFFF" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+  <text x="58" y="160" class="h" font-size="21" font-weight="bold">① Press the hotkey → overlay appears</text>
+  <text x="900" y="160" text-anchor="end" class="h" font-size="18" fill="#E8590C">~95× sooner</text>
+
+  <use href="#zap" x="84" y="206"/>
+  <text x="118" y="213" class="h" font-size="20" font-weight="bold">snapr</text>
+  <path d="M262 198 h20 M258 206 h24 M262 214 h20" stroke="#3DDC97" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="296" cy="206" r="11" fill="url(#zip)" stroke="#222" stroke-width="3"/>
+  <text x="318" y="213" class="h" font-size="20" font-weight="bold">4.3 ms</text>
+  <text x="392" y="213" class="t" font-size="14" fill="#666">blink and it's there</text>
+
+  <use href="#snail" x="84" y="264"/>
+  <text x="118" y="271" class="h" font-size="20">Snipping Tool</text>
+  <rect x="284" y="252" width="510" height="26" rx="13" fill="url(#hatch)" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+  <text x="900" y="271" text-anchor="end" class="h" font-size="20" font-weight="bold">412.8 ms</text>
+
+  <!-- lane 2 -->
+  <rect x="34" y="314" width="892" height="170" rx="18" fill="#FFFFFF" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+  <text x="58" y="348" class="h" font-size="21" font-weight="bold">② Let go of the mouse → image on the clipboard</text>
+  <text x="900" y="348" text-anchor="end" class="h" font-size="18" fill="#E8590C">~7× sooner</text>
+
+  <use href="#zap" x="84" y="394"/>
+  <text x="118" y="401" class="h" font-size="20" font-weight="bold">snapr</text>
+  <rect x="284" y="381" width="69" height="26" rx="13" fill="url(#zip)" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+  <text x="368" y="401" class="h" font-size="20" font-weight="bold">7.4 ms</text>
+
+  <use href="#snail" x="84" y="452"/>
+  <text x="118" y="459" class="h" font-size="20">Snipping Tool</text>
+  <rect x="284" y="440" width="510" height="26" rx="13" fill="url(#hatch)" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+  <text x="900" y="459" text-anchor="end" class="h" font-size="20" font-weight="bold">54.6 ms</text>
+
+  <!-- stickers -->
+  <g transform="rotate(-2 180 556)">
+    <rect x="44" y="510" width="272" height="92" rx="16" fill="#D0EBFF" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+    <text x="180" y="546" text-anchor="middle" class="h" font-size="17">Slowest frame while dragging</text>
+    <text x="180" y="582" text-anchor="middle" class="h" font-size="24" font-weight="bold">1.3 ms <tspan font-size="15" font-weight="normal">(budget 6.9)</tspan></text>
+  </g>
+  <g transform="rotate(1.5 480 556)">
+    <rect x="344" y="510" width="272" height="92" rx="16" fill="#FFE3E3" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+    <text x="480" y="546" text-anchor="middle" class="h" font-size="17">Idle working set</text>
+    <text x="480" y="582" text-anchor="middle" class="h" font-size="24" font-weight="bold">1.4 MB <tspan font-size="15" font-weight="normal">(target ≤ 15)</tspan></text>
+  </g>
+  <g transform="rotate(-1 780 556)">
+    <rect x="644" y="510" width="272" height="92" rx="16" fill="#E5F8D9" stroke="#222" stroke-width="3" filter="url(#wobble)"/>
+    <text x="780" y="546" text-anchor="middle" class="h" font-size="17">Failed captures</text>
+    <text x="780" y="582" text-anchor="middle" class="h" font-size="24" font-weight="bold">0 / 20</text>
+  </g>
+
+  <text x="480" y="624" text-anchor="middle" class="t" font-size="12" fill="#777">Bars are to scale within each lane. One machine; your numbers will differ. Measured with snapr-bench.</text>
+</svg>
