@@ -1,0 +1,75 @@
+//! snapr: press the hotkey, drag, release, and the image is on the clipboard.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[cfg(windows)]
+mod app;
+#[cfg(windows)]
+mod host;
+#[cfg(windows)]
+mod trace;
+
+#[cfg(windows)]
+fn main() {
+    let opts = match Options::parse(std::env::args().skip(1)) {
+        Ok(o) => o,
+        Err(msg) => {
+            eprintln!("{msg}\n\nusage: snapr [--trace <file.jsonl>]");
+            std::process::exit(2);
+        }
+    };
+    if let Err(e) = host::run(opts) {
+        host::fatal(&format!("snapr could not start:\n{e}"));
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("snapr runs on Windows 11 only.");
+    std::process::exit(1);
+}
+
+/// Command-line options.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Append one JSON line of timings per capture to this file (used by snapr-bench).
+    pub trace: Option<std::path::PathBuf>,
+}
+
+impl Options {
+    pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut o = Options::default();
+        while let Some(a) = args.next() {
+            match a.as_str() {
+                "--trace" => o.trace = Some(args.next().ok_or("--trace needs a file")?.into()),
+                other => return Err(format!("unknown argument: {other}")),
+            }
+        }
+        Ok(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Options;
+
+    fn parse(a: &[&str]) -> Result<Options, String> {
+        Options::parse(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn parses_trace_and_rejects_unknown() {
+        assert_eq!(parse(&[]).unwrap(), Options::default());
+        assert_eq!(
+            parse(&["--trace", "t.jsonl"])
+                .unwrap()
+                .trace
+                .unwrap()
+                .to_str(),
+            Some("t.jsonl")
+        );
+        assert!(parse(&["--trace"]).is_err());
+        assert!(parse(&["--nope"]).is_err());
+    }
+}

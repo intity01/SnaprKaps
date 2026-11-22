@@ -1,0 +1,44 @@
+name: Bug report
+description: Something is broken, slow or wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press the hotkey
+        2. Drag across both monitors
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: snapr version
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows build
+      description: Run `winver` and copy the version and OS build.
+    validations:
+      required: true
+  - type: textarea
+    id: displays
+    attributes:
+      label: Displays
+      description: Number of monitors, resolution, scaling (%) and whether HDR is on, for each.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or benchmark output
+      render: text

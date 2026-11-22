@@ -1,0 +1,17 @@
+[package]
+name = "snapr-capture"
+description = "Screen capture for snapr: monitor enumeration, Windows.Graphics.Capture into one D3D11 canvas, GPU readback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+snapr-core.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+
+[lints]
+workspace = true

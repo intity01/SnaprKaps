@@ -1,0 +1,67 @@
+//! Starting and stopping snapr, and reading its memory use.
+
+use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+use windows_core::w;
+
+/// snapr.exe next to this benchmark binary (both live in target/<profile>/).
+pub fn default_app() -> Option<PathBuf> {
+    let p = std::env::current_exe().ok()?.with_file_name("snapr.exe");
+    p.is_file().then_some(p)
+}
+
+pub fn already_running() -> bool {
+    // SAFETY: read-only lookup.
+    unsafe { FindWindowW(w!("snapr.main"), None) }.is_ok()
+}
+
+pub struct Snapr {
+    child: Child,
+}
+
+impl Snapr {
+    pub fn launch(app: &Path, trace: &Path) -> std::io::Result<Self> {
+        let child = Command::new(app).arg("--trace").arg(trace).spawn()?;
+        Ok(Self { child })
+    }
+
+    /// Working set in MB, as Task Manager's "Memory" column roughly shows it.
+    pub fn working_set_mb(&self) -> Option<f64> {
+        let mut pmc = PROCESS_MEMORY_COUNTERS {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        let h = HANDLE(self.child.as_raw_handle());
+        // SAFETY: `h` is the live process handle owned by `self.child`; `pmc` is sized.
+        let ok = unsafe { K32GetProcessMemoryInfo(h, &mut pmc, pmc.cb) }.as_bool();
+        ok.then(|| pmc.WorkingSetSize as f64 / (1024.0 * 1024.0))
+    }
+
+    pub fn is_alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Snapr {
+    /// Asks snapr to quit cleanly (removes its tray icon), then makes sure it is gone.
+    fn drop(&mut self) {
+        // SAFETY: posting WM_CLOSE to snapr's own main window.
+        unsafe {
+            if let Ok(h) = FindWindowW(w!("snapr.main"), None) {
+                let _ = PostMessageW(Some(h), WM_CLOSE, Default::default(), Default::default());
+            }
+        }
+        for _ in 0..50 {
+            if !self.is_alive() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let _ = self.child.kill();
+    }
+}

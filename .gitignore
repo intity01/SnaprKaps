@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+*.pdb
+.vscode/
+.idea/
+.cargo/config.toml
+tasks/*.evidence/
+tasks/*.baseline.json
+tasks/*.snapshot/
