@@ -16,7 +16,7 @@ snapr-core = { path = "crates/snapr-core" }
 snapr-capture = { path = "crates/snapr-capture" }
 snapr-clipboard = { path = "crates/snapr-clipboard" }
 snapr-overlay = { path = "crates/snapr-overlay" }
-windows-core = "0.62"
+windows-core = "0.100"
 windows = { version = "0.62", features = [
   "Foundation",
   "Graphics",
