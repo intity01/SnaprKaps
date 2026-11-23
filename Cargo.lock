@@ -374,7 +374,11 @@ dependencies = [
  "egui-directx11",
  "phantom-kit",
  "snapr-annotate",
+ "snapr-clipboard",
+ "snapr-core",
  "windows 0.61.3",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

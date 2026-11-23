@@ -10,11 +10,14 @@ pub mod doc;
 pub mod effects;
 pub mod export;
 pub mod image;
+pub mod kind;
 pub mod png;
 pub mod shape;
 pub mod text;
+pub mod tool;
 
 pub use doc::{Doc, History};
 pub use image::Image;
 pub use shape::{Pt, RectF, Rgba, Shape, Style};
 pub use text::Fonts;
+pub use tool::{Editor, Gesture, Tool};

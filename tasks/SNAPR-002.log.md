@@ -36,3 +36,27 @@
 - ผลข้างเคียง: `egui-directx11` 0.8 ใช้ `windows` 0.61 แต่ workspace ใช้ 0.62 → crate `snapr-editor` ใช้ 0.61 เฉพาะส่วน Direct3D
   การส่ง device ที่อุ่นไว้ข้ามเวอร์ชันต้องแปลงผ่าน raw COM pointer (`from_raw` + AddRef) = `unsafe` 1 จุด จะเขียน SAFETY comment ไว้ตรงนั้น
 - `python tasks/check_phantom.py` ผ่านแล้ว (phantom-kit เป็น git dependency ที่ล็อก rev a0edd06)
+
+## 2026-11-23 — milestone 2b: หน้าต่าง editor ใช้งานได้ (ยังไม่ต่อกับ snapr-app)
+
+สถานะ: fmt / clippy -D warnings / test ทั้ง workspace ผ่าน, `check_phantom.py` ผ่าน
+ทดสอบมือด้วย `cargo run --release -p snapr-editor --example demo` (จับจอด้วย GDI เฉพาะ demo):
+วาดลูกศร กรอบ ปากกา เลขลำดับ 1–2 ข้อความ แล้ว Ctrl+Z, Ctrl+C → clipboard มี `Format17 (DIBV5)` + `PNG` (signature 89 50 4E 47) ขนาด 1920×1080 ตรงกับภาพต้นฉบับ;
+เปิด 2 หน้าต่างพร้อมกันได้ และ process ปิดเมื่อปิดครบทั้งสอง
+
+- **logic ของเครื่องมือย้ายไป `snapr-annotate::tool` (forbid unsafe, 11 test)** ตามข้อบังคับในสัญญา: press/drag/release, เลือก/ย้าย, crop, ข้อความ, undo
+  - การย้าย 1 ครั้ง = undo 1 ขั้น (record ตอนขยับครั้งแรก ไม่ใช่ทุก mouse move); กดแล้วไม่ขยับ = ไม่มี undo
+  - **เครื่องมือวาดไม่หยิบรูปทรง** — เดิมให้ "กดบนรูปที่เลือกอยู่ = ย้าย ทุกเครื่องมือ" แต่ test พบว่าลากปากกาเส้นใหม่ติดเส้นเก่าจะลากเส้นเก่าไปแทน
+    จึงให้เฉพาะ Select (V) ย้ายได้ รูปที่เพิ่งวาดยังถูกเลือกอยู่ เปลี่ยนสี/ความหนาทันทีได้
+  - ข้อความใหม่ยังไม่เข้าเอกสารจนกว่าจะพิมพ์ (ไม่มี undo ว่าง ๆ); แก้จนว่าง = ลบ; Enter = ยืนยัน, Shift+Enter = ขึ้นบรรทัด
+- **ภาพบน canvas render ด้วย `export::render` ตัวเดียวกับ export** ทำเฉพาะตอนเอกสารเปลี่ยน (`revision`) ระหว่างลาก egui วาดรูปทรงชั่วคราวทับแทน จึงไม่ render ภาพเต็มทุกเฟรมขณะใช้ปากกา
+  ยังไม่ได้วัด frame time จริง (R10) — ต้องวัดใน snapr-bench; ที่รู้: การย้ายรูปทรงยัง render ใหม่ทุกครั้งที่ขยับ อาจหลุดเฟรมบนภาพใหญ่
+- **bug ที่เจอตอนทดสอบ: สีมืดกว่าจริง** egui-directx11 แปลงสีเป็น linear ใน shader แต่ RTV เป็น UNORM → แก้เป็น view แบบ `R8G8B8A8_UNORM_SRGB` บน swap chain UNORM
+  (เครื่องมือ screenshot ของ computer-use เห็นหน้าต่าง flip-model เป็นสีทึบ จึงตรวจภาพด้วย GDI `CopyFromScreen` แทน)
+- **ทุกหน้าต่าง editor อยู่บน thread `snapr-editor` เดียว** เริ่มตอนเปิดครั้งแรก มี D3D11 device ของตัวเองตอนนี้
+  ยังไม่ได้ตัดสิน: ตอนต่อกับแอป จะใช้ device ที่อุ่นไว้ร่วมกัน (ต้องเปิด multithread protection เพราะ immediate context ใช้ข้าม thread ไม่ได้) หรือสร้าง device ที่สอง (ต้องวัดเวลา)
+- WndProc ไม่เรียก SetCapture/SetWindowPos ระหว่างยืม inbox (ฟังก์ชันพวกนี้ส่ง message กลับเข้า WndProc ทันที → RefCell ยืมซ้อน panic) ใช้ `After` ทำหลังคืน borrow
+- `snapr-clipboard` เพิ่ม `copy_image_with_png`, `copy_text`, `read_text` (ทางเดิม `copy_image` ของการจับภาพไม่เปลี่ยน)
+- ลบ example `cold_frame.rs` (spike) — ผลอยู่ใน log ข้างบน และโค้ดอยู่ใน commit 3cc622c; หลัง editor ใช้ windows 0.62 เป็นหลักมันไม่ compile แล้ว
+
+ยังไม่ทำใน SNAPR-002: toast + ต่อ editor กับ snapr-app (R1), settings.toml (R7), auto-save (R8), คลิกจับหน้าต่าง (R9), bench (R10), เอกสาร (R12), Ctrl+S ยังไม่ได้ทดสอบมือ (เปิด dialog)
