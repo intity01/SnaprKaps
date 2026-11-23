@@ -218,7 +218,7 @@ fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize
             }
         });
         if views.is_empty() && before > 0 {
-            all_closed(&config);
+            all_closed(&gpu, &config);
         }
         let timeout = wake.map_or(INFINITE, |t| {
             t.saturating_duration_since(Instant::now())
@@ -236,7 +236,14 @@ fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize
 }
 
 /// The last window closed: hand egui's and the canvases' pages back to Windows.
-fn all_closed(config: &Config) {
+fn all_closed(gpu: &gfx::Gpu, config: &Config) {
+    // SAFETY: the immediate context is used only on this thread. Direct3D 11 destroys
+    // released resources lazily; ClearState drops the context's own references and Flush
+    // lets the driver free the closed windows' textures and swap chains now.
+    unsafe {
+        gpu.context.ClearState();
+        gpu.context.Flush();
+    }
     // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
     let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
     if let Some(r) = &config.report {

@@ -250,3 +250,22 @@ Rejected: vendoring a patched egui-directx11 (486-line file under crates/** brea
 300-line rule, or needs a path outside this contract's scope).
 Lesson for the retro: a dependency's `unreachable!` plus `panic = "abort"` turns into a silent
 exit; the bench caught it only because it checks every round.
+
+## Owner's editor bench after fix round 2 (2026-11-23 18:05)
+
+`--scenario editor --runs 20`, evidence `bench-editor.json`: **12/12 checks pass, 0 failed rounds**.
+Editor cold first frame 147.9 ms (limit 150), warm median 50.2 ms, pen frame work max 2.17 ms
+(limit 6.94; Present wait 20.0 ms reported apart), working set after closing 8.57 MB (limit 15).
+
+Two numbers checked further with `snapr-editor/examples/cycles.rs` (opens and closes the editor
+on a 1920×1080 image, WM_CLOSE only, no mouse or keyboard input):
+- **Memory after closing:** private commit levelled off at ~260 MB by round 10 (not a growing
+  leak; the driver keeps freed allocations). Added `ClearState` + `Flush` on the device context
+  when the last window closes (Direct3D 11 destroys released resources lazily): level ~172 MB,
+  +20 MB after round 1 instead of +105 MB. Round 1's ~150 MB is the device, driver and fonts.
+- **Cold first frame margin (2 ms):** pre-tiles build (4c703ae) against tiles, same example,
+  interleaved: tiles add ~5–10 ms; the machine's load moves cold opens by ±25 ms (115–150 ms
+  for the same build across runs). Uploading tiles as premultiplied made no measurable
+  difference and was reverted. The remaining ~110 ms is the first egui/renderer frame; the
+  prewarm spike (`spike-cold-frame.txt`, 34 ms) would cut it, but it conflicts with "no egui
+  before the editor opens", so it is the owner's call, not done.
