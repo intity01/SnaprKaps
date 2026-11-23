@@ -74,6 +74,9 @@ requirements:
     text: "คลิกโดยไม่ลากจับหน้าต่างระดับบนสุดที่มองเห็นใต้เมาส์ (ไม่นับหน้าต่างของ snapr) ใช้ขอบเขตจาก DWM extended frame bounds ตัดด้วยขอบเดสก์ท็อป; ขณะชี้มีกรอบไฮไลต์หน้าต่างนั้น; ไม่มีหน้าต่าง = จับทั้งจอใต้เมาส์"
   - id: R10
     text: "ความเร็ว (snapr-bench, median จาก 20 รอบ บนเครื่องเจ้าของงาน): hotkey→overlay ≤ 50 ms และปล่อยเมาส์→clipboard ≤ 30 ms ทั้งตอน auto-save ปิดและเปิด; ปล่อยเมาส์→toast แสดง ≤ 50 ms; คลิก toast→editor แสดงเฟรมแรก ≤ 150 ms ทั้งครั้งแรก (cold) และครั้งต่อไป; ขณะลากปากกาบนภาพ 1920×1080 ไม่มีเฟรมที่ใช้เวลาเกิน refresh interval; working set ตอน idle ก่อนเปิด editor ≤ 15 MB และหลังปิด editor ทุกหน้าต่างแล้ว ≤ 15 MB"
+  # Owner's decision 2026-11-23 (in chat): the pen part of R10 ("no frame over the refresh
+  # interval", read as the gap between frames) is moved to SNAPR-004 R10. SNAPR-002 reports it as
+  # measured: frame work passes; the frame gap does not (13.9-35.2 ms, cause not found).
   - id: R11
     text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
   - id: R12
