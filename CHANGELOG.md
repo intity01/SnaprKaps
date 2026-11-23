@@ -15,3 +15,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `snapr-bench`, which measures hotkey-to-overlay and release-to-clipboard latency for snapr
   and for the Windows Snipping Tool with the same method.
 - A test that keeps every Rust file at or under 300 lines.
+- Click without dragging captures the window under the pointer (highlighted while you point);
+  over the desktop it captures the monitor.
+- Thumbnail toast after each capture (4 s, held while hovered, never takes focus, excluded
+  from capture); clicking it opens the editor.
+- Annotation editor: arrow, rectangle, pen, highlighter, text, numbered steps, blur, pixelate
+  and crop; shapes stay selectable and editable; undo/redo (500 steps); Ctrl+C copies PNG and
+  bitmap, Ctrl+S saves a PNG; several editor windows at once. Loaded only on first use.
+- `%APPDATA%\snapr\settings.toml` (read only): hotkey, editor palette, starting width,
+  auto-save and its folder. Bad settings fall back one by one with a single warning.
+- Auto-save of captures and edited images to a folder, on a background thread, never
+  overwriting files.

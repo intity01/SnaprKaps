@@ -1,8 +1,9 @@
 # Architecture
 
-snapr has one job right now: hotkey → overlay → drag → image on the clipboard, faster and more
+snapr's main job: hotkey → overlay → drag or click → image on the clipboard, faster and more
 reliably than the Windows Snipping Tool. Every design choice below serves latency, stability or
-small idle footprint, in that order.
+small idle footprint, in that order. The editor, settings and auto-save are built around that
+path and must never slow it down.
 
 ## The capture path
 
@@ -17,13 +18,18 @@ CaptureJob::start() — one Windows.Graphics.Capture session
                       per monitor, all in parallel
   │   (UI thread keeps handling input; frames arrive on a
   │    system thread, which posts WM_FRAMES)                 ~85 ms  ← overlay freezes, takes focus
+  │ list visible top-level windows (z-order, DWM frame
+  │ bounds) for click-to-capture                             ~0.03 ms
   ▼
+hover highlights the window a click would pick;
 drag … (Direct2D frame work < 2 ms per frame)
   ▼
 WM_LBUTTONUP
   │ hide overlay
   │ copy *only the selected region* GPU → staging → CPU
   │ write CF_DIBV5 straight into the clipboard's memory       ~7 ms   ← image is on the clipboard
+  │ (only now) copy the pixels out for the thumbnail toast,
+  │ and queue them for auto-save when it is on
   ▼
 (a watchdog cancels the capture if a monitor's frame never arrives within 1.5 s)
   ▼
@@ -46,6 +52,71 @@ Two decisions make the overlay instant:
 The swap chain, Direct2D context and the hidden overlay window are built once at startup, so
 the first hotkey press is as fast as the hundredth.
 
+## After the capture: toast and editor
+
+```
+image on the clipboard
+  │ toast: plain GDI popup on the UI thread, WS_EX_NOACTIVATE, excluded from capture,
+  │        thumbnail with StretchDIBits (HALFTONE), hides after 4 s unless hovered
+  ▼ click
+first click only: start the editor thread
+  │ its own D3D11 device (a second device in the process: ~17 ms, see below),
+  │ system fonts for export, window class
+  ▼
+one Win32 window per capture on that thread
+  │ flip-model swap chain, sRGB render target view
+  │ egui 0.31 + phantom-kit theme, drawn by egui-directx11 0.8
+  ▼
+Ctrl+C → export → PNG + CF_DIBV5 on the clipboard; Ctrl+S → save dialog → PNG
+```
+
+**Lazy loading.** Nothing of the editor exists until the first thumbnail click: no thread,
+no device, no egui context. The toast itself is GDI only. This keeps the capture path and the
+idle footprint as they were.
+
+**The model is separate from the window.** `snapr-annotate` holds the shapes, tools, undo
+history (500 steps), rendering and export with `tiny-skia`, and has no `unsafe` and no
+window. Every tool, undo/redo and the exported pixels are unit tested without a window. The
+editor window only turns input into model calls and shows the rendered canvas.
+
+**Drawing.** The canvas is rendered on the CPU only when the document changes; while a shape
+is being dragged, egui draws a live preview on top of the last canvas instead. Text in the
+export uses Segoe UI → Leelawadee UI → Segoe UI Emoji glyphs without shaping.
+
+### Choosing the editor's renderer
+
+The contract set a first-frame budget of 150 ms after a toast click, with the editor loaded
+lazily. A spike measured egui on our own Win32 window with `egui-directx11` (release build,
+1600×900 window, 1920×1080 texture, 10 fresh processes per row;
+`tasks/SNAPR-002.evidence/spike-cold-frame.txt`):
+
+| Process state before the first editor | First editor, median / max | Second editor, median / max |
+| --- | --- | --- |
+| A D3D11 device only | 104 / 111 ms | 25 / 30 ms |
+| A device and a swap chain already made (as in snapr) | **34 / 42 ms** | 24 / 27 ms |
+
+The device itself was not counted there. Creating the first D3D11 device in a process takes
+about 205 ms, a second one about 17 ms (8 fresh processes, `examples/device_time.rs` in
+`snapr-capture`). snapr already has its capture device, so the editor's own device costs the
+smaller figure. The click-to-first-frame time in the real app has not been benchmarked yet.
+
+Rejected: `eframe`/`winit` (brings its own event loop; snapr already runs a Win32 message
+loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
+`egui-directx11` 0.8 is the last release for egui 0.31 and builds on `windows` 0.61, so
+`snapr-editor` uses 0.61 for its Direct3D types only.
+
+## Settings and auto-save
+
+`snapr-settings` parses `%APPDATA%\snapr\settings.toml` (read once at start, never written)
+field by field: a bad field keeps its default and adds one line to a single warning. The
+warning is a message box on its own thread, not a tray balloon, because Windows can hide
+balloons from every app (it does on the development machine), and the box must not block
+capturing.
+
+Auto-save hands the image to a writer thread after the clipboard copy is done. That thread
+encodes the PNG and creates the file with `create_new`, adding `_2`, `_3`… when a name is
+taken, so nothing is overwritten. Failures come back to the UI thread as a warning.
+
 ## Crates
 
 | Crate | Responsibility | `unsafe` |
@@ -53,8 +124,11 @@ the first hotkey press is as fast as the hundredth.
 | `snapr-core` | Geometry, multi-monitor DPI mapping, the selection state machine, region cropping, DIBV5 encoding. No OS calls; builds and tests on any platform. | forbidden |
 | `snapr-capture` | Direct3D 11 device, monitor enumeration, Windows.Graphics.Capture into one canvas texture, GPU readback of a region. | Win32/COM calls |
 | `snapr-overlay` | The overlay window and its Direct2D + DirectComposition renderer. | Win32/COM calls |
-| `snapr-clipboard` | Writing `CF_DIBV5` with a single copy. | Win32 calls |
-| `snapr-app` | The `snapr` binary: single instance, global hotkey, tray icon, message loop, capture flow. | Win32 calls |
+| `snapr-clipboard` | Writing `CF_DIBV5` with a single copy, plus PNG and text for the editor. | Win32 calls |
+| `snapr-annotate` | The editor model: shapes, tools, undo/redo, CPU render and export, PNG encoding, font fallback. | forbidden |
+| `snapr-editor` | Editor windows on their own thread: Win32, Direct3D 11 swap chains, egui + phantom-kit, copy and save. | Win32/COM calls |
+| `snapr-settings` | Settings file parser, hotkey text, auto-save writer thread. | forbidden |
+| `snapr-app` | The `snapr` binary: single instance, global hotkey, tray icon, toast, message loop, capture flow. | Win32 calls |
 | `snapr-bench` | Measures snapr and the Snipping Tool from outside with the same synthetic input. | Win32 calls |
 
 Rules: logic that can be pure goes in `snapr-core` and gets unit tests. Each `unsafe` block has
@@ -73,10 +147,10 @@ virtual screen that no monitor covers are captured as black.
 
 | Job | Language | Why |
 | --- | --- | --- |
-| Everything today | **Rust** | Native speed with no garbage collector and no runtime, plus memory safety: no use-after-free or data race can crash a tool that sits in the tray all day. `windows-rs` gives direct access to Win32, COM and WinRT. |
+| Everything | **Rust** | Native speed with no garbage collector and no runtime, plus memory safety: no use-after-free or data race can crash a tool that sits in the tray all day. `windows-rs` gives direct access to Win32, COM and WinRT. |
 | Hot loops proven too slow by a benchmark | **C or C++** via the `cc` crate | Only when `snapr-bench` shows Rust (including `std::arch` SIMD intrinsics) cannot reach the target, and the numbers go in the PR. Nothing qualifies today. |
 | Hand-written **assembly** | Not used | The bottlenecks are the OS capture API, the compositor and the GPU, not CPU instructions. The only CPU-heavy step (copying the selected pixels) already takes a few milliseconds and the compiler vectorises it. Assembly would cost portability and safety for no measurable gain. |
-| Future editor and settings UI | Rust + egui with `phantom-kit` | Those screens are not on the latency path, so a richer toolkit is fine there. The overlay stays raw Win32 + Direct2D. |
+| Editor (and a future settings UI) | Rust + egui with `phantom-kit` | Not on the latency path, so a richer toolkit is fine there. The overlay and toast stay raw Win32. |
 
 ## Measuring
 
@@ -88,5 +162,6 @@ frame. See the README for current numbers.
 
 ## Not done yet
 
-HDR tone mapping, the annotation editor, scrolling capture, OCR, pinning, recording, settings,
-and a configurable hotkey are planned for later work.
+HDR tone mapping, scrolling capture, OCR, pinning, screen recording, a full-screen capture key,
+a settings window and Thai text shaping in the editor are planned for later work. The
+benchmark does not yet cover the toast, the editor, pen frame times or auto-save.

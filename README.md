@@ -2,11 +2,12 @@
 
 A fast, stable screenshot tool for Windows 11, written in Rust.
 
-Press **Ctrl+Alt+S**, drag over any part of any monitor, let go, and the image is already on
-the clipboard.
+Press **Ctrl+Alt+S**, drag over any part of any monitor (or click a window), let go, and the
+image is already on the clipboard. A thumbnail then appears in the corner; click it to draw
+arrows, boxes, text, numbered steps or blur on the capture.
 
-> Status: early. Region capture to the clipboard works. The editor, scrolling capture, OCR,
-> pinning and recording are planned.
+> Status: early. Region and window capture, the annotation editor, settings and auto-save
+> work. Scrolling capture, OCR, pinning and screen recording are planned.
 
 ## Why
 
@@ -35,15 +36,91 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 "first frame composited" time is shown too. Your numbers will differ. Run the benchmark
 yourself (see below).
 
+These numbers are from before the editor was added; the benchmark for the editor, the toast
+and auto-save has not been run yet.
+
 ## Use
 
-- **Ctrl+Alt+S**: start a capture. Drag to select; a click without dragging takes the whole
-  monitor under the pointer.
+### Capture
+
+- **Ctrl+Alt+S** (or the hotkey in your settings): start a capture.
+- **Drag** to select a region. The selection can span monitors.
+- **Click without dragging** to capture the window under the pointer. While you point, that
+  window is highlighted. Over the desktop background, a click takes the whole monitor.
 - **Esc** or **right click**: cancel. The clipboard is left untouched.
 - **Tray icon**: left click captures, right click shows the menu.
 
-Captures stay in memory and on the clipboard. snapr never writes them to disk on its own and
-never uses the network.
+The image goes to the clipboard first. Then a thumbnail appears in the bottom-right corner of
+that monitor for 4 seconds (it stays while the pointer is on it). It never takes focus and is
+left out of later captures. **Click** it to open the editor; **right click** dismisses it.
+
+A window capture is what is on screen inside the window's frame: anything covering the window
+is captured too. Rounded Windows 11 corners keep a few pixels of what is behind them.
+
+### Editor
+
+Each capture opens in its own window; several can be open at once.
+
+| Key | Tool |
+| --- | --- |
+| V | Select: click a shape to select, drag to move, Delete to remove |
+| A | Arrow |
+| R | Rectangle |
+| P | Pen |
+| H | Highlighter (see-through) |
+| T | Text (Enter or a click outside finishes, Shift+Enter adds a line) |
+| N | Numbered step (counts up by itself) |
+| B | Blur |
+| M | Pixelate |
+| C | Crop |
+
+| Key | Action |
+| --- | --- |
+| Ctrl+Z | Undo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
+| Ctrl+C | Copy the edited image (PNG and bitmap) |
+| Ctrl+S | Save as PNG |
+| Esc | Deselect |
+
+Every shape stays editable (move, recolour, change width, retype text), also after you copy
+or save: only the exported copy is flattened. Blur and pixelate are baked into the exported
+pixels, so the hidden content cannot be recovered from the file.
+
+Known limit: text is drawn without a shaping engine, so stacked Thai vowels and tone marks can
+sit slightly off.
+
+### Settings
+
+snapr reads `%APPDATA%\snapr\settings.toml` when it starts. It never creates or changes the
+file; without one, the defaults below apply. Any setting that cannot be used falls back to its
+default on its own, and snapr shows one warning listing what it ignored.
+
+```toml
+hotkey = "Ctrl+Alt+S"        # Ctrl / Alt / Shift / Win + a letter, digit, F1–F24 or PrintScreen
+palette = ["#FF3B30", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#BF5AF2", "#000000", "#FFFFFF"]
+width = 4                    # starting stroke width, 1–64
+autosave = false
+autosave_folder = 'D:\Shots' # optional; default is your Pictures folder + \snapr
+```
+
+A key alone (without Ctrl, Alt or Win) is only accepted for PrintScreen and F1–F24.
+Win+Shift+S cannot be used: Windows keeps it for its own Snipping Tool. If the chosen hotkey
+is taken by another app, snapr falls back to Ctrl+Alt+S and tells you.
+
+Changes take effect the next time snapr starts.
+
+### Auto-save
+
+With `autosave = true`, every capture is also written to the folder as
+`snapr_YYYY-MM-DD_HH-MM-SS.png` (local time), and every Ctrl+C or Ctrl+S in the editor writes
+`..._edited.png`. Existing files are never overwritten: a name that is taken gets `_2`, `_3`
+and so on. Files are written on a background thread after the clipboard copy, so capturing is
+not slowed down. If a file cannot be written, snapr shows a warning and carries on.
+
+### What snapr writes
+
+Nothing leaves your computer: snapr never uses the network. It writes to disk only when
+auto-save is on or when you press Ctrl+S in the editor.
 
 ## Build
 
@@ -71,15 +148,19 @@ cargo build --release --workspace
 The overlay window and its Direct2D renderer are built at startup. On the hotkey the overlay
 goes up first (it is excluded from screen capture), Windows.Graphics.Capture grabs every
 monitor in parallel behind it, and on release only the selected pixels are copied from the GPU
-straight into clipboard memory. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+straight into clipboard memory. The editor (egui on Direct3D 11) is not started until the
+first time you click a thumbnail. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```
 crates/
-  snapr-core       pure logic: geometry, DPI, selection, DIB encoding (no unsafe)
-  snapr-capture    D3D11 device, monitors, Windows.Graphics.Capture, readback
+  snapr-core       pure logic: geometry, DPI, selection, window picking, DIB encoding (no unsafe)
+  snapr-capture    D3D11 device, monitors, window list, Windows.Graphics.Capture, readback
   snapr-overlay    overlay window, Direct2D + DirectComposition
-  snapr-clipboard  CF_DIBV5 in one copy
-  snapr-app        the snapr binary: hotkey, tray, capture flow
+  snapr-clipboard  CF_DIBV5 (+ PNG) in one copy
+  snapr-annotate   editor model: shapes, tools, undo, render and export (no unsafe)
+  snapr-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit
+  snapr-settings   settings file parser and auto-save writer (no unsafe)
+  snapr-app        the snapr binary: hotkey, tray, toast, capture flow
   snapr-bench      latency benchmark for snapr and the Snipping Tool
 ```
 
