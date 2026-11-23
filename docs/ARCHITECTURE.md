@@ -9,7 +9,7 @@ path and must never slow it down.
 
 ```
 WM_HOTKEY (Ctrl+Alt+S)
-  │ list monitors (physical px + DPI)                        ~0.1 ms
+  │ list monitors (physical px + DPI)
   ▼
 overlay.show()  — draw dim frame, ShowWindow(SW_SHOWNA),
                   DwmFlush                                   ~9 ms   ← user sees the overlay
@@ -17,9 +17,9 @@ overlay.show()  — draw dim frame, ShowWindow(SW_SHOWNA),
 CaptureJob::start() — one Windows.Graphics.Capture session
                       per monitor, all in parallel
   │   (UI thread keeps handling input; frames arrive on a
-  │    system thread, which posts WM_FRAMES)                 ~85 ms  ← overlay freezes, takes focus
+  │    system thread, which posts WM_FRAMES)                 ~85 ms* ← overlay freezes, takes focus
   │ list visible top-level windows (z-order, DWM frame
-  │ bounds) for click-to-capture                             ~0.03 ms
+  │ bounds) for click-to-capture
   ▼
 hover highlights the window a click would pick;
 drag … (Direct2D frame work < 2 ms per frame)
@@ -35,6 +35,9 @@ WM_LBUTTONUP
   ▼
 clear the overlay frame, trim the working set
 ```
+
+\* Measured in SNAPR-001 (`tasks/SNAPR-001.log.md`): the first capture's startup cost if it ran
+in front of the overlay, which is why the overlay goes up first.
 
 Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
 context stay alive between captures. The working set is trimmed to ~3 MB, but the private
@@ -85,7 +88,8 @@ shape is being dragged, egui draws a live preview on top of the last canvas inst
 GPU the canvas is 512-pixel tiles, each its own texture with a 1-pixel border from its
 neighbours (no seams with bilinear filtering); a change replaces only the tiles it touches.
 `egui-directx11` 0.8 cannot update part of a colour texture (its partial path handles only
-the font atlas and hits `unreachable!`, which aborts snapr), so whole tiles are replaced
+the font atlas and hits `unreachable!`, which aborts snapr; source excerpt in
+`tasks/SNAPR-002.evidence/egui-directx11-update-partial.txt`), so whole tiles are replaced
 instead. When the last editor closes, the device context is cleared and flushed so the driver
 frees the closed windows' textures and swap chains at once. Text in the
 export uses Segoe UI → Leelawadee UI → Segoe UI Emoji glyphs without shaping.
@@ -110,8 +114,8 @@ from the toast click to the first editor frame of the process (one sample per ru
 median for later windows (2026-11-23, `tasks/SNAPR-002.evidence/bench-docs.json`); `examples/cycles.rs` in `snapr-editor` opens and closes editors
 without input to measure first frames and memory.
 
-Rejected: `eframe`/`winit` (brings its own event loop; snapr already runs a Win32 message
-loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
+Rejected without measuring: `eframe`/`winit` (brings its own event loop; snapr already runs a
+Win32 message loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
 `egui-directx11` 0.8 is the last release for egui 0.31 and builds on `windows` 0.61, so
 `snapr-editor` uses 0.61 for its Direct3D types only.
 
@@ -120,7 +124,7 @@ loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
 `snapr-settings` parses `%APPDATA%\snapr\settings.toml` (read once at start, never written)
 field by field: a bad field keeps its default and adds one line to a single warning. The
 warning is a message box on its own thread, not a tray balloon, because Windows can hide
-balloons from every app (it does on the development machine), and the box must not block
+balloons from every app (Focus assist and notification settings), and the box must not block
 capturing.
 
 Auto-save hands the image to a writer thread after the clipboard copy is done. That thread

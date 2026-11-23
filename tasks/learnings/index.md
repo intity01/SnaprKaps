@@ -1,0 +1,10 @@
+# Learnings
+
+One fact per file. Check that the claims still hold: `tc.py memory-check tasks/learnings`  <!-- memory-check: ignore -->
+
+| date | learning | task | tags |
+|---|---|---|---|
+| 2026-11-23 | [egui-directx11 0.8 Texture::update_partial handles only ImageData::Font; a partial update of a co...](2026-11-23-egui-directx11-0-8-texture-update-partial-handle.md) | SNAPR-002 | egui, directx11, dependency |
+| 2026-11-23 | [Windows sleep() rounds up to the timer resolution (~15.6 ms by default); synthetic input for fram...](2026-11-23-windows-sleep-rounds-up-to-the-timer-resolution.md) | SNAPR-002 | bench, windows, timing |
+| 2026-11-23 | [Direct3D 11 destroys released textures and swap chains lazily; call ClearState and Flush on the i...](2026-11-23-direct3d-11-destroys-released-textures-and-swap.md) | SNAPR-002 | directx11, memory |
+| 2026-11-23 | [Keep a frozen copy of the benchmark JSON that the docs cite; run-dod rewrites bench.json every ru...](2026-11-23-keep-a-frozen-copy-of-the-benchmark-json-that-th.md) | SNAPR-002 | docs, evidence |

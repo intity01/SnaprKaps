@@ -24,7 +24,8 @@ synthetic keypress and drag for both tools):
 </p>
 
 snapr's overlay reaches its first composited frame in 10.1 ms (a stricter inside view), and
-`snapr.exe` is about 3 MB (the editor's egui and tiny-skia are linked in).
+`snapr.exe` is about 3 MB (the editor's egui and tiny-skia are linked in;
+`tasks/SNAPR-002.evidence/exe-size.txt`).
 
 Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
 but the private memory is about 130 MB. Almost all of that is the Direct3D device and
@@ -46,19 +47,21 @@ alone:
 | Release to clipboard (median) | 6.7 ms |
 | Release to thumbnail toast (median) | 8.7 ms |
 | Toast click to editor: first window of the process (one per run) / later windows (median) | 120 ms / 39 ms |
-| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0 ms / 15.0 ms (3.2 ms / 35.2 ms with 1000 Hz input, `bench-pen-1ms.json`) |
+| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0–3.2 ms / 15.0–35.4 ms (three runs: `bench-docs.json`, `bench-pen-1ms.json`, `bench.json`) |
 | Working set after closing every editor | 0.8 MB |
 
 The pen gap is longer than one refresh of this 144 Hz display (6.9 ms): the frame work is
 short, but now and then a frame misses a refresh and `Present` waits for the next one. It is
-not the drawing (under 2 ms) and not the benchmark's input pacing (1.7 ms apart at most);
+not the drawing (at most 3.2 ms) and not the benchmark's input pacing (with 1000 Hz input the
+moves were at most 1.7–2.4 ms apart, and the gap was still 35 ms);
 the cause is not found yet (`tasks/SNAPR-002.evidence/pen-stall.txt`).
 
 With auto-save on, capture times stay the same (release to clipboard 6.2 ms) and all 20
 files are written. After an editor has been opened, snapr keeps about 285 MB of private
 memory (the editor's Direct3D device, driver caches and fonts), against about 130 MB before.
-Opening and closing the editor 20 more times levels off instead of growing
-(`snapr-editor/examples/cycles.rs`).
+Opening and closing the editor 20 times in a row (`snapr-editor/examples/cycles.rs`,
+`tasks/SNAPR-002.evidence/cycles.txt`) adds about 15 MB after the first window and then grows
+slowly (167 → 175 MB over the next 17 cycles).
 
 ## Use
 

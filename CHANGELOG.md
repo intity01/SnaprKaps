@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Known issues
+
+- While drawing with the pen, a frame now and then misses a display refresh: the longest gap
+  between frames was 15–35 ms on a 144 Hz display (6.9 ms per refresh) although each frame's
+  work is at most 3.2 ms. The cause is not found yet; it is tracked in SNAPR-004.
+- If the editor's Direct3D device or window cannot be created, clicking the thumbnail does
+  nothing and shows no message (SNAPR-004).
+
 ### Added
 
 - Cargo workspace split by responsibility: `snapr-core`, `snapr-capture`, `snapr-overlay`,
