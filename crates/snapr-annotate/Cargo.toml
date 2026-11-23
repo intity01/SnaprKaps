@@ -1,0 +1,17 @@
+[package]
+name = "snapr-annotate"
+description = "Platform-free annotation model for snapr: shapes, undo/redo, effects, export and PNG."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+ab_glyph = "0.2"
+png = "0.18"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+
+[lints]
+workspace = true

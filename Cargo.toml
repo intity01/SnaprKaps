@@ -55,6 +55,10 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
+# Owner decision 2026-11-23: no unwrap or panic outside tests; expect("why") is allowed
+# for invariants so each one states why it cannot fail.
+unwrap_used = "deny"
+panic = "deny"
 
 [profile.release]
 opt-level = 3

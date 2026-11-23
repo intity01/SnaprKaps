@@ -1,0 +1,20 @@
+//! Platform-free annotation model for snapr.
+//!
+//! Everything here works in image pixel coordinates and is tested without a window: the
+//! shapes a user draws, undo/redo, the blur and pixelate effects, text layout, the final
+//! export to a flat image, and PNG encoding.
+
+#![forbid(unsafe_code)]
+
+pub mod doc;
+pub mod effects;
+pub mod export;
+pub mod image;
+pub mod png;
+pub mod shape;
+pub mod text;
+
+pub use doc::{Doc, History};
+pub use image::Image;
+pub use shape::{Pt, RectF, Rgba, Shape, Style};
+pub use text::Fonts;
