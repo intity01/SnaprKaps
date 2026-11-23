@@ -28,7 +28,7 @@ pub fn render(base: &Image, doc: &Doc, fonts: Option<&Fonts>) -> Image {
     from_pixmap(&pm)
 }
 
-fn to_pixmap(img: &Image) -> Pixmap {
+pub(crate) fn to_pixmap(img: &Image) -> Pixmap {
     let mut pm = Pixmap::new(img.width, img.height).expect("Image sizes are never zero");
     pm.data_mut().copy_from_slice(&img.to_rgba());
     pm
@@ -163,7 +163,7 @@ fn effect(pm: &mut Pixmap, rect: crate::shape::RectF, pixelate: bool) {
     }
 }
 
-fn draw(pm: &mut Pixmap, shape: &Shape, fonts: Option<&Fonts>) {
+pub(crate) fn draw(pm: &mut Pixmap, shape: &Shape, fonts: Option<&Fonts>) {
     match shape {
         Shape::Arrow { from, to, style } => arrow(pm, *from, *to, *style),
         Shape::Rect { rect, style } => {

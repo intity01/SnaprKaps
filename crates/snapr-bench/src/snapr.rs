@@ -12,7 +12,7 @@ use std::time::Duration;
 use crate::editor;
 use crate::process::{self, Snapr};
 use crate::report::{json_number, Result as Measured};
-use crate::run::{one_capture, SETTLE};
+use crate::run::{drag_points, one_capture, SETTLE};
 use crate::watch::{self, ClipboardWatch};
 use crate::{input, Args};
 
@@ -95,6 +95,7 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
             input::snapr_hotkey,
             watch::snapr_overlay_visible,
             true,
+            drag_points(),
         ) {
             Ok(s) => {
                 r.key_to_visible.push(s.visible);

@@ -1,4 +1,5 @@
-//! Editor rounds: capture, click the toast, draw one pen stroke, close the editor window.
+//! Editor rounds: capture the whole primary monitor, click the toast, draw one pen stroke,
+//! close the editor window.
 //!
 //! The first round opens the first editor of the process (cold); the rest are warm. The pen
 //! drag is sent only when the editor window is in front, so it can never draw on another app.
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::input;
 use crate::process::Snapr;
 use crate::report::Editor;
-use crate::run::{ms, one_capture, SETTLE, WAIT};
+use crate::run::{full_screen_points, ms, one_capture, SETTLE, WAIT};
 use crate::watch::{self, ClipboardWatch};
 
 pub fn rounds(runs: usize, clip: &ClipboardWatch, snapr: &Snapr) -> Editor {
@@ -44,6 +45,7 @@ fn one_round(clip: &ClipboardWatch, e: &mut Editor) -> Result<(), &'static str> 
         input::snapr_hotkey,
         watch::snapr_overlay_visible,
         true,
+        full_screen_points(),
     )?;
     let toast = watch::window_rect(watch::TOAST).ok_or("the toast was gone before the click")?;
     let t_click = Instant::now();

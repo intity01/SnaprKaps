@@ -214,3 +214,19 @@ above one 144 Hz interval; a partial re-render (draw only the new shape, upload 
 rect) would remove it. The stroke move code was split into `snapr-editor/src/stroke.rs`
 (300-line limit) with 2 tests.
 Needs: the owner reruns `--scenario editor`.
+
+## Fix round 1, part 2 — full-size image and incremental canvas (2026-11-23)
+
+The bench's editor rounds used the 768×432 capture region, but R10 says pen frames on a
+**1920×1080** image. At that size, letting go of a stroke re-rendered the whole canvas on the
+CPU: ~5.2 ms render + 1.8 ms RGBA + egui's conversion + a new texture, more than one 144 Hz
+interval. Fixed for real, not only measured:
+- `snapr_annotate::canvas::Canvas` keeps the canvas pixels between frames. Shapes added on
+  top (a stroke just let go) are drawn over the old pixels and reported as a dirty area
+  (bounds + margin for arrow heads, caps and anti-aliasing); undo, moves, recolours and text
+  render everything again. 2 tests: the incremental pixels equal `export::render` byte for
+  byte (pen, arrow, blur), removal and text fall back to a full render.
+- The editor uploads only the dirty area (`TextureHandle::set_partial`). egui-directx11 0.8
+  then patches its CPU copy and re-uploads the texture (no new texture, no full conversion).
+- Bench: editor rounds now capture the whole primary monitor (corner to corner).
+Not measured yet: the owner's rerun of `--scenario editor`.

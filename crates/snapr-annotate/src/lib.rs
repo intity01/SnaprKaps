@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod canvas;
 pub mod doc;
 pub mod effects;
 pub mod export;

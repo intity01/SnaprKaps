@@ -85,9 +85,19 @@ fn fail(msg: &str) -> i32 {
     2
 }
 
-fn drag_points() -> ((i32, i32), (i32, i32)) {
+pub type Drag = ((i32, i32), (i32, i32));
+
+/// A region in the middle of the primary monitor (the capture benchmark).
+pub fn drag_points() -> Drag {
     let (w, h) = watch::primary_size();
     ((w / 5, h / 5), (w * 3 / 5, h * 3 / 5))
+}
+
+/// Corner to corner of the primary monitor: a full-size image (the editor rounds, R10 asks
+/// for pen frames on a 1920×1080 image).
+pub fn full_screen_points() -> Drag {
+    let (w, h) = watch::primary_size();
+    ((0, 0), (w - 1, h - 1))
 }
 
 /// One capture as seen from outside, in milliseconds.
@@ -106,13 +116,13 @@ pub fn one_capture(
     press: impl Fn(),
     overlay_up: impl FnMut() -> bool,
     toast: bool,
+    (from, to): Drag,
 ) -> std::result::Result<Shot, &'static str> {
     clip.arm();
     let t_key = Instant::now();
     press();
     let t_visible = watch::wait_until(WAIT, overlay_up).ok_or("overlay never appeared")?;
     sleep(BEFORE_DRAG);
-    let (from, to) = drag_points();
     input::drag_to_release(from, to, 20, 8);
     clip.arm();
     let t_up = Instant::now();
@@ -142,7 +152,7 @@ fn bench_snipping_tool(args: &Args, clip: &ClipboardWatch) -> Measured {
     for i in 0..args.runs {
         let before = watch::foreground();
         let up = || watch::fullscreen_foreground_other_than(before);
-        match one_capture(clip, input::snipping_tool_hotkey, up, false) {
+        match one_capture(clip, input::snipping_tool_hotkey, up, false, drag_points()) {
             Ok(s) => {
                 r.key_to_visible.push(s.visible);
                 r.up_to_clipboard.push(s.clipboard);
