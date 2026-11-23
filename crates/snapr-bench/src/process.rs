@@ -25,13 +25,14 @@ pub struct Snapr {
 }
 
 impl Snapr {
-    pub fn launch(app: &Path, trace: &Path, settings: &Path) -> std::io::Result<Self> {
-        let child = Command::new(app)
-            .arg("--trace")
-            .arg(trace)
-            .arg("--settings")
-            .arg(settings)
-            .spawn()?;
+    /// Starts `app` with its trace file and, if given, its own settings file.
+    pub fn launch(app: &Path, trace: &Path, settings: Option<&Path>) -> std::io::Result<Self> {
+        let mut cmd = Command::new(app);
+        cmd.arg("--trace").arg(trace);
+        if let Some(s) = settings {
+            cmd.arg("--settings").arg(s);
+        }
+        let child = cmd.spawn()?;
         Ok(Self { child })
     }
 

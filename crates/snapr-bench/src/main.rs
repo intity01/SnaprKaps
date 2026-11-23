@@ -43,6 +43,8 @@ pub struct Args {
     pub assert: bool,
     pub targets: Vec<Target>,
     pub app: Option<PathBuf>,
+    /// Do not pass `--settings` (snapr from before SNAPR-002 knows only `--trace`).
+    pub no_settings: bool,
     pub scenario: Scenario,
 }
 
@@ -54,6 +56,7 @@ impl Args {
             assert: false,
             targets: vec![Target::Snapr],
             app: None,
+            no_settings: false,
             scenario: Scenario::default(),
         };
         while let Some(arg) = it.next() {
@@ -67,6 +70,7 @@ impl Args {
                 "--json" => a.json = Some(value("--json")?.into()),
                 "--app" => a.app = Some(value("--app")?.into()),
                 "--assert" => a.assert = true,
+                "--no-settings" => a.no_settings = true,
                 "--target" => {
                     a.targets = match value("--target")?.as_str() {
                         "snapr" => vec![Target::Snapr],
@@ -101,7 +105,7 @@ impl Args {
 }
 
 const USAGE: &str = "usage: snapr-bench [--runs N] [--target snapr|snippingtool|both] \
-[--scenario capture|autosave|editor|all]... [--json out.json] [--assert] [--app path\\to\\snapr.exe]";
+[--scenario capture|autosave|editor|all]... [--json out.json] [--assert] [--app path\\to\\snapr.exe] [--no-settings]";
 
 #[cfg(windows)]
 fn main() {
@@ -143,6 +147,8 @@ mod tests {
         assert_eq!(a.runs, 5);
         assert!(a.assert);
         assert_eq!(a.targets, vec![Target::Snapr, Target::SnippingTool]);
+        assert!(!a.no_settings);
+        assert!(parse(&["--no-settings"]).unwrap().no_settings);
         assert!(parse(&["--runs", "0"]).is_err());
         assert!(parse(&["--target", "paint"]).is_err());
     }

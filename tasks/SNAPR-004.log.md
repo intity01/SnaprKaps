@@ -24,3 +24,11 @@ That is not in R10 and is left as a follow-up.
 Same binary: 0, 1, 8 and 20 misses in 60 strokes depending on machine load. The misses are
 inside Present, not in snapr's work. The cause is not proven yet, so no fix was made for it
 (owner decision pending).
+
+## 2026-11-23 R10: owner's decision on the remaining stall
+On a quiet machine (snapr and Brave stopped), the remaining misses come from one stall every
+2.616 s inside Present, while the CPU keeps running (evidence §4). Still running at the time:
+Soud.exe and AMD Radeon Software. The owner chose not to stop them ("one is the driver that
+ships with the machine anyway") and to go on with the rest of the task. R10 stands as: misses
+from snapr's own work removed (drags fixed); the periodic stall is outside snapr and not fixed.
+The bench's pen-gap check can still fail when it lands on that stall; see the R7 run.

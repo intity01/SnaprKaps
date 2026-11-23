@@ -76,7 +76,11 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
         std::fs::create_dir_all(&files.folder)
             .map_err(|e| format!("cannot create {}: {e}", files.folder.display()))?;
     }
-    let mut snapr = Snapr::launch(&app, &files.trace, &files.settings)
+    if args.no_settings && autosave {
+        return Err("--no-settings cannot run the autosave scenario".into());
+    }
+    let settings = (!args.no_settings).then_some(files.settings.as_path());
+    let mut snapr = Snapr::launch(&app, &files.trace, settings)
         .map_err(|e| format!("cannot start {}: {e}", app.display()))?;
     sleep(Duration::from_millis(1500));
     if !snapr.is_alive() {

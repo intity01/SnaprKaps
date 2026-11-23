@@ -1,0 +1,114 @@
+"""SNAPR-004 R12: hotkey -> overlay, this build against SNAPR-001 (f15969b), same bench.
+
+Builds snapr at f15969b in a temporary worktree (its own target folder) and this checkout's
+snapr and snapr-bench, all with the same toolchain. Then runs the capture bench on each in
+turn, alternating which goes first, for --pairs pairs. SNAPR-001's snapr knows only --trace,
+so both get --no-settings: both run with the default hotkey and no auto-save.
+
+Pass (--assert): over the pairs, the median of
+  key_to_visible_median_ms   (hotkey -> overlay window visible, outside view)
+is at most SNAPR-001's + 0.3 ms, and the median of
+  internal_overlay_median_ms (snapr's own trace: hotkey -> first overlay frame composited)
+is not above SNAPR-001's.
+Moves the real mouse and keyboard (the bench's synthetic hotkey and drags). snapr.exe must not
+be running. Writes tasks/SNAPR-004.evidence/overlay-ab.json.
+"""
+import argparse
+import json
+import os
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OLD = "f15969b"
+TOOLCHAIN = "+1.100.0"
+OUT = ROOT / "tasks" / "SNAPR-004.evidence" / "overlay-ab.json"
+KEYS = ("key_to_visible_median_ms", "internal_overlay_median_ms")
+
+
+def run(cmd, cwd, env=None):
+    print("$", " ".join(str(c) for c in cmd), flush=True)
+    r = subprocess.run(cmd, cwd=cwd, env=env)
+    if r.returncode != 0:
+        sys.exit(f"FAIL: {cmd[0]} exited with {r.returncode}")
+
+
+def snapr_running():
+    out = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq snapr.exe", "/FO", "CSV", "/NH"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    ).stdout
+    return "snapr.exe" in out.lower()
+
+
+def build_old(work: Path) -> Path:
+    tree, target = work / "old", work / "old-target"
+    if not tree.exists():
+        run(["git", "worktree", "add", "--detach", str(tree), OLD], ROOT)
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target))
+    run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app"], tree, env)
+    return target / "release" / "snapr.exe"
+
+
+def bench(bench_exe: Path, app: Path, runs: int, out: Path) -> dict:
+    run([bench_exe, "--runs", str(runs), "--target", "snapr", "--scenario", "capture",
+         "--no-settings", "--app", app, "--json", out], ROOT)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    r = next(x for x in data["results"] if x["name"] == "snapr")
+    if r["failures"]:
+        sys.exit(f"FAIL: {r['failures']} failed runs for {app}")
+    return {k: r[k] for k in KEYS}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pairs", type=int, default=5)
+    ap.add_argument("--runs", type=int, default=20, help="captures per bench run")
+    ap.add_argument("--assert", dest="check", action="store_true")
+    a = ap.parse_args()
+    if snapr_running():
+        sys.exit("FAIL: snapr.exe is running; quit it from the tray first")
+    work = Path(tempfile.gettempdir()) / "snapr-overlay-ab"
+    work.mkdir(exist_ok=True)
+    old_app = build_old(work)
+    run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app", "-p", "snapr-bench"], ROOT)
+    new_app = ROOT / "target" / "release" / "snapr.exe"
+    bench_exe = ROOT / "target" / "release" / "snapr-bench.exe"
+    pairs = []
+    for i in range(a.pairs):
+        order = [("old", old_app), ("new", new_app)]
+        if i % 2:
+            order.reverse()
+        pair = {}
+        for name, app in order:
+            pair[name] = bench(bench_exe, app, a.runs, work / f"{name}-{i}.json")
+        pairs.append(pair)
+        print(f"pair {i + 1}: {pair}", flush=True)
+    med = {
+        side: {k: statistics.median(p[side][k] for p in pairs) for k in KEYS}
+        for side in ("old", "new")
+    }
+    visible_ok = med["new"][KEYS[0]] <= med["old"][KEYS[0]] + 0.3
+    composited_ok = med["new"][KEYS[1]] <= med["old"][KEYS[1]]
+    result = {
+        "old": OLD,
+        "pairs": pairs,
+        "median": med,
+        "visible_ok": visible_ok,
+        "composited_ok": composited_ok,
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    for k in KEYS:
+        print(f"{k}: SNAPR-001 {med['old'][k]:.3f} ms, now {med['new'][k]:.3f} ms")
+    print(f"visible within +0.3 ms: {visible_ok}; composited not slower: {composited_ok}")
+    if a.check and not (visible_ok and composited_ok):
+        sys.exit("FAIL")
+    print("OK" if visible_ok and composited_ok else "done (not asserted)")
+
+
+if __name__ == "__main__":
+    main()
