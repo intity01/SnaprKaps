@@ -70,7 +70,12 @@ pub fn preview(p: &Painter, m: Map, s: &Shape) {
         Shape::Blur { rect } | Shape::Pixelate { rect } => {
             let r = m.rect(*rect);
             p.rect_filled(r, 0.0, Color32::from_white_alpha(40));
-            p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+            p.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(1.0_f32, Color32::WHITE),
+                StrokeKind::Inside,
+            );
         }
         Shape::Text { .. } | Shape::Step { .. } => {}
     }
@@ -86,7 +91,7 @@ fn dashed_rect(p: &Painter, r: Rect, c: Color32) {
     ];
     p.extend(egui::Shape::dashed_line(
         &pts,
-        Stroke::new(1.0, c),
+        Stroke::new(1.0_f32, c),
         4.0,
         3.0,
     ));
@@ -116,7 +121,7 @@ pub fn crop(p: &Painter, m: Map, crop: RectF) {
 
 /// A small monoline icon for a tool, centred in `r`.
 pub fn tool_icon(p: &Painter, r: Rect, tool: Tool, c: Color32) {
-    let s = Stroke::new(1.6, c);
+    let s = Stroke::new(1.6_f32, c);
     let k = r.width().min(r.height()) * 0.32;
     let o = r.center();
     let at = |x: f32, y: f32| o + egui::vec2(x, y) * k;

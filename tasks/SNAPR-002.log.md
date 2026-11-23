@@ -269,3 +269,12 @@ on a 1920×1080 image, WM_CLOSE only, no mouse or keyboard input):
   difference and was reverted. The remaining ~110 ms is the first egui/renderer frame; the
   prewarm spike (`spike-cold-frame.txt`, 34 ms) would cut it, but it conflicts with "no egui
   before the editor opens", so it is the owner's call, not done.
+
+## CI round 1 failed: f32 literal fallback (2026-11-23)
+
+First CI run on the branch (workflow_dispatch, run 45167332399, rustc 1.100.0): clippy
+`-D warnings` failed on 5 `Stroke::new(1.0, ..)` calls: `falling back to f32 as the trait
+bound f32: From<f64> is not satisfied` (a future-incompatibility warning in 1.100, denied as an
+error). Locally rustc 1.96.0 did not warn. Fix: `_f32` suffix on the width literals.
+Lesson for the retro: CI follows `stable`; the local toolchain was 5 releases behind, so
+"clippy clean locally" was not the same check as CI.

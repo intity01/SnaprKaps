@@ -149,7 +149,7 @@ fn toolbar(v: &mut View, ui: &mut egui::Ui) {
         ui.painter().circle_filled(r.center(), 8.0, paint::color(c));
         if v.ed.color == c {
             ui.painter()
-                .circle_stroke(r.center(), 10.0, egui::Stroke::new(1.5, TEXT_PRIMARY));
+                .circle_stroke(r.center(), 10.0, egui::Stroke::new(1.5_f32, TEXT_PRIMARY));
         }
         if resp.clicked() {
             v.ed.set_color(c);

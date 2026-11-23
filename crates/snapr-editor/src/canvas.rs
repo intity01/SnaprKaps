@@ -141,7 +141,7 @@ fn text_box(v: &mut View, ui: &mut egui::Ui, m: Map) {
     ui.painter().rect_stroke(
         resp.rect.expand(2.0),
         2.0,
-        egui::Stroke::new(1.0, ACCENT),
+        egui::Stroke::new(1.0_f32, ACCENT),
         egui::StrokeKind::Outside,
     );
     let done =
