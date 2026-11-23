@@ -1,7 +1,7 @@
-//! Auto-save: PNG files written on a background thread, never over an existing file.
+//! Auto-save: PNG files written on a background thread, never over an existing file and
+//! never left half-written.
 
-use std::fs::OpenOptions;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 
@@ -66,11 +66,8 @@ fn write(folder: &Path, job: &Job) -> std::io::Result<PathBuf> {
     let bytes = png::encode(&job.image).map_err(std::io::Error::other)?;
     for n in 1..=MAX_TRIES {
         let path = folder.join(unique_name(&job.name, n));
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut f) => {
-                f.write_all(&bytes)?;
-                return Ok(path);
-            }
+        match crate::files::write_atomic(&path, &bytes, false) {
+            Ok(()) => return Ok(path),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }

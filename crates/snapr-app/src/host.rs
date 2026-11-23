@@ -24,8 +24,8 @@ const WM_TRAY: u32 = WM_APP + 1;
 const WM_FRAMES: u32 = WM_APP + 2;
 /// Posted by the toast when it is clicked.
 const WM_TOAST_CLICKED: u32 = WM_APP + 3;
-/// Posted from the auto-save thread when a file could not be written.
-const WM_SAVE_FAILED: u32 = WM_APP + 4;
+/// Posted when a problem is waiting to be shown (auto-save, the editor).
+const WM_SAVE_FAILED: u32 = config::WM_PROBLEM;
 /// Timer that gives up on a capture whose frames never arrive.
 const WATCHDOG_TIMER: usize = 1;
 const MENU_CAPTURE: usize = 1;
@@ -187,6 +187,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_HOTKEY if wparam.0 as i32 == HOTKEY_ID => with_app(|app| app.begin()),
         WM_FRAMES => with_app(|app| app.on_frames()),
         WM_TOAST_CLICKED => with_app(|app| app.on_toast_clicked()),
+        config::WM_FILE_SAVED => with_app(|app| app.on_file_saved()),
         WM_SAVE_FAILED => {
             let failures = config::take_failures();
             if !failures.is_empty() {

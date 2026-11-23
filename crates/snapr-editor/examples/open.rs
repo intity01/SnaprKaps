@@ -45,7 +45,7 @@ fn main() {
         })),
         ..Default::default()
     };
-    let editors = Editors::start(config);
+    let editors = Editors::start(config).expect("starting the editor thread");
     editors.open(image, Instant::now());
     while let Ok(r) = rx.recv() {
         if r == Report::AllClosed {

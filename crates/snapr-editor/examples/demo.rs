@@ -53,7 +53,8 @@ fn main() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let image = grab().expect("screen grab");
-    let editors = snapr_editor::Editors::start(Default::default());
+    let editors =
+        snapr_editor::Editors::start(Default::default()).expect("starting the editor thread");
     let windows = std::env::args()
         .nth(1)
         .and_then(|n| n.parse().ok())

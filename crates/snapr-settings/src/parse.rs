@@ -103,6 +103,11 @@ fn hex(s: &str) -> Result<[u8; 4], String> {
     }
     let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).map_err(|_| bad());
     let a = if h.len() == 8 { byte(6)? } else { 255 };
+    if a == 0 {
+        return Err(format!(
+            "\"{s}\" is fully transparent (alpha 00), so it would draw nothing"
+        ));
+    }
     Ok([byte(0)?, byte(2)?, byte(4)?, a])
 }
 
@@ -137,6 +142,23 @@ autosave_folder = 'D:\Shots'
         assert_eq!(s.width, 6.0);
         assert!(s.autosave);
         assert_eq!(s.autosave_folder, Some(PathBuf::from(r"D:\Shots")));
+    }
+
+    #[test]
+    fn a_fully_transparent_colour_is_refused() {
+        let (s, p) = parse(
+            "palette = [\"#FF000000\", \"#00FF00\"]
+",
+        );
+        assert_eq!(s.palette, Settings::default().palette);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(p[0].contains("transparent"), "{p:?}");
+        let (s, p) = parse(
+            "palette = [\"#FF000001\"]
+",
+        );
+        assert!(p.is_empty());
+        assert_eq!(s.palette, vec![[255, 0, 0, 1]]);
     }
 
     #[test]

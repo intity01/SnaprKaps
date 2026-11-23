@@ -19,6 +19,8 @@ use crate::pixels::to_image;
 use crate::toast::Toast;
 use crate::trace::{ms, Timings, Trace};
 
+mod editors;
+
 /// How long to wait for the screen capture before giving up.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Logical pixels the pointer must travel before a press becomes a drag.
@@ -74,6 +76,8 @@ impl App {
                 settings,
                 saver.clone(),
                 trace.editor_reporter(),
+                Some(crate::config::saved_hook(owner)),
+                Some(crate::config::problem_hook(owner)),
             ),
             saver,
         })
@@ -263,19 +267,6 @@ impl App {
         let whole = Rect::from_size(0, 0, view.width as i32, view.height as i32);
         snapr_clipboard::copy_image(self.owner, view, whole)?;
         Ok(Some(mapped))
-    }
-
-    /// The toast was clicked: open its image in an editor, starting the editor thread the
-    /// first time.
-    pub fn on_toast_clicked(&mut self) {
-        let clicked = Instant::now();
-        let Some(img) = self.toast.take_clicked() else {
-            return;
-        };
-        let config = &self.editor_config;
-        self.editors
-            .get_or_insert_with(|| snapr_editor::Editors::start(config.clone()))
-            .open(img, clicked);
     }
 
     fn abort(&mut self) {

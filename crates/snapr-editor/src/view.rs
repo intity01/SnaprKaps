@@ -27,6 +27,7 @@ pub struct View {
     pub note: Option<(String, Instant)>,
     pub palette: Vec<Rgba>,
     pub saver: Option<Saver>,
+    pub saved: Option<crate::SavedHook>,
     /// Zoom and pan of the canvas, and the canvas area in screen pixels (last frame's).
     pub zoom: Zoom,
     pub viewport: RectF,
@@ -93,6 +94,7 @@ impl View {
             note: None,
             palette: config.palette.clone(),
             saver: config.saver.clone(),
+            saved: config.saved.clone(),
             zoom,
             viewport: RectF::default(),
             pan: None,

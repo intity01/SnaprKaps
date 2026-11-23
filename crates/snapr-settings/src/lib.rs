@@ -6,10 +6,12 @@
 #![forbid(unsafe_code)]
 
 pub mod autosave;
+pub mod files;
 mod hotkey;
 mod parse;
 
 pub use autosave::{unique_name, Saver};
+pub use files::write_atomic;
 pub use hotkey::Hotkey;
 pub use parse::{load, parse};
 

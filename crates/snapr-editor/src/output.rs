@@ -1,11 +1,13 @@
-//! Ctrl+C (clipboard as CF_DIBV5 + PNG) and Ctrl+S (save dialog, PNG file).
+//! Ctrl+C (clipboard as CF_DIBV5 + PNG) and Ctrl+S (save dialog: PNG, JPG, PDF or WebP).
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use snapr_annotate::formats::{self, Format};
 use snapr_annotate::{png, Image};
 use snapr_core::image::BgraView;
 use snapr_core::Rect;
-use windows::core::{w, Result, HSTRING, PWSTR};
+use windows::core::{Result, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -43,37 +45,64 @@ pub fn default_name(suffix: &str) -> String {
     )
 }
 
-/// Asks where to save, then writes the PNG. `Ok(None)` when the user cancels.
+/// The file type chosen last, while snapr runs (an index into `Format::ALL`).
+static LAST: AtomicUsize = AtomicUsize::new(0);
+
+/// Asks where to save and in which type, then writes the file (never half-written).
+/// `Ok(None)` when the user cancels.
 pub fn save_dialog(owner: HWND, img: &Image) -> std::result::Result<Option<PathBuf>, String> {
-    let Some(path) = ask_path(owner).map_err(|e| e.message())? else {
+    let Some((path, chosen)) = ask_path(owner).map_err(|e| e.message())? else {
         return Ok(None);
     };
-    let png = png::encode(img).map_err(|e| e.to_string())?;
-    std::fs::write(&path, png).map_err(|e| e.to_string())?;
+    // A typed extension wins over the type list.
+    let format = Format::from_path(&path).unwrap_or(chosen);
+    if let Some(i) = Format::ALL.iter().position(|f| *f == format) {
+        LAST.store(i, Ordering::Relaxed);
+    }
+    let bytes = formats::encode(img, format)?;
+    snapr_settings::write_atomic(&path, &bytes, true).map_err(|e| e.to_string())?;
     Ok(Some(path))
 }
 
-fn ask_path(owner: HWND) -> Result<Option<PathBuf>> {
+fn ask_path(owner: HWND) -> Result<Option<(PathBuf, Format)>> {
     // SAFETY: COM on this (UI) thread; repeated initialisation is harmless (S_FALSE).
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let names: Vec<(HSTRING, HSTRING)> = Format::ALL
+        .iter()
+        .map(|f| {
+            (
+                HSTRING::from(f.label()),
+                HSTRING::from(format!("*.{}", f.ext())),
+            )
+        })
+        .collect();
+    let filters: Vec<COMDLG_FILTERSPEC> = names
+        .iter()
+        .map(|(n, s)| COMDLG_FILTERSPEC {
+            pszName: PCWSTR(n.as_ptr()),
+            pszSpec: PCWSTR(s.as_ptr()),
+        })
+        .collect();
+    let last = LAST.load(Ordering::Relaxed).min(Format::ALL.len() - 1);
+    let stem = default_name("");
+    let stem = stem.trim_end_matches(".png");
     // SAFETY: creating the system save dialog and calling its methods with valid,
-    // NUL-terminated strings that outlive each call.
+    // NUL-terminated strings (`names`, `stem`) that outlive each call.
     unsafe {
         let dlg: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
-        let filters = [COMDLG_FILTERSPEC {
-            pszName: w!("PNG image"),
-            pszSpec: w!("*.png"),
-        }];
         dlg.SetFileTypes(&filters)?;
-        dlg.SetDefaultExtension(w!("png"))?;
-        dlg.SetFileName(&HSTRING::from(default_name("")))?;
+        dlg.SetFileTypeIndex(last as u32 + 1)?;
+        dlg.SetDefaultExtension(&HSTRING::from(Format::ALL[last].ext()))?;
+        dlg.SetFileName(&HSTRING::from(stem))?;
         if dlg.Show(Some(owner)).is_err() {
             return Ok(None); // cancelled
         }
+        let index = dlg.GetFileTypeIndex().unwrap_or(1).max(1) as usize - 1;
+        let chosen = Format::ALL[index.min(Format::ALL.len() - 1)];
         let item = dlg.GetResult()?;
         let p: PWSTR = item.GetDisplayName(SIGDN_FILESYSPATH)?;
         let path = PathBuf::from(p.to_string().unwrap_or_default());
         CoTaskMemFree(Some(p.0 as *const _));
-        Ok(Some(path))
+        Ok(Some((path, chosen)))
     }
 }

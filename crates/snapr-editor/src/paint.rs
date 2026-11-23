@@ -236,3 +236,29 @@ pub fn handles(
         );
     }
 }
+
+/// A short status message ("Copied", "Save failed: …") in a pill at the bottom of the canvas.
+pub fn note(p: &Painter, area: Rect, msg: &str) {
+    let font = egui::FontId::proportional(13.0);
+    let g = p.layout(
+        msg.to_string(),
+        font,
+        phantom_kit::theme::TEXT_PRIMARY,
+        (area.width() - 48.0).max(80.0),
+    );
+    let size = g.size() + egui::vec2(24.0, 12.0);
+    let r = Rect::from_center_size(
+        egui::pos2(area.center().x, area.bottom() - 16.0 - size.y / 2.0),
+        size,
+    );
+    p.rect_filled(
+        r,
+        size.y.min(24.0) / 2.0,
+        Color32::from_rgba_unmultiplied(24, 24, 27, 235),
+    );
+    p.galley(
+        r.min + egui::vec2(12.0, 6.0),
+        g,
+        phantom_kit::theme::TEXT_PRIMARY,
+    );
+}

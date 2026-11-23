@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 use egui::{Color32, Key, Modifiers};
 use snapr_annotate::{Rgba, Tool};
 
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+
 use crate::output;
 use crate::toolbar;
 use crate::view::View;
@@ -109,15 +112,22 @@ pub fn copy(v: &mut View) {
     v.note = Some((msg, Instant::now() + Duration::from_millis(1500)));
 }
 
+/// Saves through the dialog. Saved: hands the file to snapr (for its toast) and closes the
+/// window. Failed: the window stays and says why.
 pub fn save(v: &mut View) {
     let img = v.exported();
     let msg = match output::save_dialog(v.hwnd, &img) {
         Ok(Some(path)) => {
-            autosave(v, img);
-            format!("Saved {}", path.display())
+            autosave(v, img.clone());
+            if let Some(hook) = &v.saved {
+                hook(path, img);
+            }
+            // SAFETY: posting to our own window; it closes on the next frame.
+            let _ = unsafe { PostMessageW(Some(v.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+            return;
         }
         Ok(None) => return,
         Err(e) => format!("Save failed: {e}"),
     };
-    v.note = Some((msg, Instant::now() + Duration::from_millis(2500)));
+    v.note = Some((msg, Instant::now() + Duration::from_millis(6000)));
 }

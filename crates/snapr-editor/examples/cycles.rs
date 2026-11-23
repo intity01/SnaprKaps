@@ -53,7 +53,7 @@ fn main() {
         })),
         ..Default::default()
     };
-    let editors = Editors::start(config);
+    let editors = Editors::start(config).expect("starting the editor thread");
     // Let the editor thread create its Direct3D device and fonts first, so round 1 measures
     // opening a window only. In snapr the thread starts on the first toast click, so its
     // cold first frame also includes the device (~17 ms, see docs/ARCHITECTURE.md).

@@ -13,7 +13,11 @@ mod hotkey;
 #[cfg(windows)]
 mod pixels;
 #[cfg(windows)]
+mod reveal;
+#[cfg(windows)]
 mod toast;
+#[cfg(windows)]
+mod toast_draw;
 #[cfg(windows)]
 mod trace;
 

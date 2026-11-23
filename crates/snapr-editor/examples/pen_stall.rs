@@ -65,7 +65,7 @@ fn main() {
         })),
         ..Default::default()
     };
-    let editors = Editors::start(config);
+    let editors = Editors::start(config).expect("starting the editor thread");
     std::thread::sleep(Duration::from_secs(1));
     editors.open(image, Instant::now());
     let wait = |want: fn(&Report) -> bool| loop {

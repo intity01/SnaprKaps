@@ -43,6 +43,9 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
         paint::selection(&painter, m, s);
     }
     paint::handles(&painter, m, &v.ed.handles());
+    if let Some((msg, _)) = &v.note {
+        paint::note(&painter, avail, msg);
+    }
     text_box(v, ui, m);
     if resp.hovered() && !panning && !ui.input(|i| i.key_down(Key::Space)) {
         let hover = ui.input(|i| i.pointer.hover_pos());

@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use snapr_annotate::Rgba;
+use snapr_annotate::{Image, Rgba};
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -13,6 +13,48 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Auto-save failures waiting to be shown on the UI thread.
 static FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Files the editor saved, waiting for their toast on the UI thread.
+static SAVED: Mutex<Vec<(PathBuf, Image)>> = Mutex::new(Vec::new());
+
+/// Posted to the main window when there is a problem to show (see `take_failures`).
+pub const WM_PROBLEM: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 4;
+/// Posted to the main window when the editor saved a file.
+pub const WM_FILE_SAVED: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 5;
+
+/// Queues each file the editor saves and wakes the UI thread to show its toast.
+pub fn saved_hook(owner: HWND) -> snapr_editor::SavedHook {
+    let raw = owner.0 as isize;
+    std::sync::Arc::new(move |path, image| {
+        if let Ok(mut s) = SAVED.lock() {
+            s.push((path, image));
+        }
+        let hwnd = HWND(raw as *mut core::ffi::c_void);
+        // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
+        let _ = unsafe { PostMessageW(Some(hwnd), WM_FILE_SAVED, WPARAM(0), LPARAM(0)) };
+    })
+}
+
+/// Passes a problem (the editor could not open, a file could not be written) to the UI
+/// thread, which shows it in a warning box.
+pub fn problem_hook(owner: HWND) -> snapr_editor::ProblemHook {
+    let raw = owner.0 as isize;
+    std::sync::Arc::new(move |msg| {
+        if let Ok(mut f) = FAILURES.lock() {
+            f.push(msg);
+        }
+        let hwnd = HWND(raw as *mut core::ffi::c_void);
+        // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
+        let _ = unsafe { PostMessageW(Some(hwnd), WM_PROBLEM, WPARAM(0), LPARAM(0)) };
+    })
+}
+
+/// Files saved since the last call.
+pub fn take_saved() -> Vec<(PathBuf, Image)> {
+    SAVED
+        .lock()
+        .map(|mut s| std::mem::take(&mut *s))
+        .unwrap_or_default()
+}
 
 pub struct Loaded {
     pub settings: Settings,
@@ -64,6 +106,8 @@ pub fn editor_config(
     settings: &Settings,
     saver: Option<Saver>,
     report: Option<snapr_editor::Reporter>,
+    saved: Option<snapr_editor::SavedHook>,
+    problem: Option<snapr_editor::ProblemHook>,
 ) -> snapr_editor::Config {
     snapr_editor::Config {
         palette: settings
@@ -74,6 +118,8 @@ pub fn editor_config(
         width: settings.width,
         saver,
         report,
+        saved,
+        problem,
     }
 }
 

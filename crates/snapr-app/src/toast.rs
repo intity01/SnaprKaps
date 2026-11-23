@@ -1,33 +1,34 @@
 //! The toast after a capture: a thumbnail in the bottom-right corner of the monitor where the
 //! selection ended. It never takes focus, is left out of captures, hides after a few seconds
-//! (not while the pointer is on it), and a click opens the image in the editor.
+//! (not while the pointer is on it), and a click opens the image in the editor. After the
+//! editor saves a file, the toast shows that file instead and a click shows it in Explorer.
 //!
 //! Plain GDI on the UI thread, so nothing of the editor or egui loads until the first click.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use snapr_annotate::Image;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::w;
 
+use crate::toast_draw::place;
+
 /// How long the toast stays up when the pointer is not on it.
 const SHOW_MS: u32 = 4000;
 const HIDE_TIMER: usize = 1;
-/// Largest thumbnail, in logical pixels, and the gap to the work-area edge.
-const MAX_W: i32 = 280;
-const MAX_H: i32 = 180;
-const MARGIN: i32 = 16;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
 struct State {
     owner: HWND,
     clicked_msg: u32,
     image: Option<Image>,
+    /// The file the editor saved, when this toast is for one.
+    saved: Option<PathBuf>,
     hover: bool,
 }
 
@@ -77,6 +78,7 @@ impl Toast {
                 owner,
                 clicked_msg,
                 image: None,
+                saved: None,
                 hover: false,
             })
         });
@@ -86,9 +88,20 @@ impl Toast {
     /// Shows `image` near the bottom-right of the work area of the monitor containing `at`,
     /// replacing any toast already up.
     pub fn show(&self, image: Image, at: POINT) {
-        let rect = place(&image, at);
+        self.present(image, None, at);
+    }
+
+    /// Shows a file the editor saved: its thumbnail, name and folder. A click shows it in
+    /// Explorer.
+    pub fn show_saved(&self, image: Image, path: PathBuf, at: POINT) {
+        self.present(image, Some(path), at);
+    }
+
+    fn present(&self, image: Image, saved: Option<PathBuf>, at: POINT) {
+        let rect = place(&image, at, saved.is_some());
         with_state(|s| {
             s.image = Some(image);
+            s.saved = saved;
             s.hover = false;
         });
         // SAFETY: moving, showing and repainting our own window without activating it.
@@ -134,101 +147,25 @@ fn hide(hwnd: HWND) {
         let _ = KillTimer(Some(hwnd), HIDE_TIMER);
         let _ = ShowWindow(hwnd, SW_HIDE);
     }
-    with_state(|s| s.image = None);
-}
-
-/// Thumbnail size that fits `MAX_W` x `MAX_H` at the monitor's DPI, keeping the aspect.
-pub fn thumb_size(w: u32, h: u32, dpi: u32) -> (i32, i32) {
-    let max_w = MAX_W * dpi as i32 / 96;
-    let max_h = MAX_H * dpi as i32 / 96;
-    let (w, h) = (w.max(1) as f64, h.max(1) as f64);
-    let k = (max_w as f64 / w).min(max_h as f64 / h).min(1.0);
-    (
-        ((w * k).round() as i32).max(1),
-        ((h * k).round() as i32).max(1),
-    )
-}
-
-fn place(img: &Image, at: POINT) -> RECT {
-    let mut mi = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    let (mut dx, mut dy) = (96u32, 96u32);
-    // SAFETY: plain queries with valid out pointers.
-    unsafe {
-        let mon = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
-        let _ = GetMonitorInfoW(mon, &mut mi);
-        let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
-    }
-    let (tw, th) = thumb_size(img.width, img.height, dx);
-    let m = MARGIN * dx as i32 / 96;
-    let work = mi.rcWork;
-    RECT {
-        left: work.right - m - tw,
-        top: work.bottom - m - th,
-        right: work.right - m,
-        bottom: work.bottom - m,
-    }
+    with_state(|s| {
+        s.image = None;
+        s.saved = None;
+    });
 }
 
 fn paint(hwnd: HWND) {
     let mut ps = PAINTSTRUCT::default();
-    // SAFETY: BeginPaint/EndPaint pair on our own window; the DIB pointer and header are
-    // valid for the StretchDIBits call.
-    unsafe {
-        let hdc = BeginPaint(hwnd, &mut ps);
-        let mut rc = RECT::default();
-        let _ = GetClientRect(hwnd, &mut rc);
-        STATE.with(|s| {
-            let s = s.borrow();
-            let Some(img) = s.as_ref().and_then(|s| s.image.as_ref()) else {
-                return;
-            };
-            let bmi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: img.width as i32,
-                    biHeight: -(img.height as i32), // top-down
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            SetStretchBltMode(hdc, HALFTONE);
-            let _ = SetBrushOrgEx(hdc, 0, 0, None);
-            StretchDIBits(
-                hdc,
-                0,
-                0,
-                rc.right,
-                rc.bottom,
-                0,
-                0,
-                img.width as i32,
-                img.height as i32,
-                Some(img.data.as_ptr().cast()),
-                &bmi,
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-        });
-        // A thin border so a white capture still reads as a card.
-        let pen = CreatePen(
-            PS_SOLID,
-            1,
-            windows::Win32::Foundation::COLORREF(0x00F0_8A3D),
-        );
-        let old_pen = SelectObject(hdc, pen.into());
-        let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
-        let _ = Rectangle(hdc, 0, 0, rc.right, rc.bottom);
-        SelectObject(hdc, old_brush);
-        SelectObject(hdc, old_pen);
-        let _ = DeleteObject(pen.into());
-        let _ = EndPaint(hwnd, &ps);
-    }
+    // SAFETY: BeginPaint/EndPaint pair on our own window.
+    let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
+    STATE.with(|s| {
+        if let Some(s) = s.borrow().as_ref() {
+            if let Some(img) = &s.image {
+                crate::toast_draw::paint(hwnd, hdc, img, s.saved.as_deref());
+            }
+        }
+    });
+    // SAFETY: ends the paint begun above.
+    let _ = unsafe { EndPaint(hwnd, &ps) };
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -264,7 +201,15 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_TIMER if wparam.0 == HIDE_TIMER => hide(hwnd),
         WM_LBUTTONUP => {
             let mut target = None;
-            with_state(|s| target = s.image.is_some().then_some((s.owner, s.clicked_msg)));
+            let mut saved = None;
+            with_state(|s| {
+                saved = s.saved.take();
+                target = (s.image.is_some() && saved.is_none()).then_some((s.owner, s.clicked_msg));
+            });
+            if let Some(path) = saved {
+                crate::reveal::in_explorer(&path);
+                with_state(|s| s.image = None);
+            }
             // SAFETY: our own window and timer.
             unsafe {
                 let _ = KillTimer(Some(hwnd), HIDE_TIMER);
@@ -280,18 +225,4 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     LRESULT(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::thumb_size;
-
-    #[test]
-    fn thumbnails_fit_and_keep_aspect() {
-        assert_eq!(thumb_size(1920, 1080, 96), (280, 158));
-        assert_eq!(thumb_size(1080, 1920, 96), (101, 180));
-        assert_eq!(thumb_size(100, 50, 96), (100, 50)); // never enlarged
-        assert_eq!(thumb_size(1920, 1080, 144), (420, 236));
-        assert_eq!(thumb_size(5000, 1, 96), (280, 1));
-    }
 }
