@@ -3,15 +3,21 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows_core::{w, Result};
+use windows_core::{w, Result, PCWSTR};
+
+pub const OVERLAY: PCWSTR = w!("snapr.overlay");
+pub const TOAST: PCWSTR = w!("snapr.toast");
+pub const EDITOR: PCWSTR = w!("snapr-editor");
 
 thread_local! {
     static CLIP_CHANGED: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -113,8 +119,63 @@ pub fn wait_until(timeout: Duration, mut ready: impl FnMut() -> bool) -> Option<
 }
 
 pub fn snapr_overlay_visible() -> bool {
+    visible(OVERLAY)
+}
+
+/// The first visible window of `class`.
+fn find_visible(class: PCWSTR) -> Option<HWND> {
     // SAFETY: read-only window queries.
-    unsafe { FindWindowW(w!("snapr.overlay"), None).is_ok_and(|h| IsWindowVisible(h).as_bool()) }
+    unsafe {
+        FindWindowW(class, None)
+            .ok()
+            .filter(|h| IsWindowVisible(*h).as_bool())
+    }
+}
+
+pub fn visible(class: PCWSTR) -> bool {
+    find_visible(class).is_some()
+}
+
+/// Screen rectangle of the visible window of `class`.
+pub fn window_rect(class: PCWSTR) -> Option<RECT> {
+    let h = find_visible(class)?;
+    let mut r = RECT::default();
+    // SAFETY: read-only query with a valid out pointer.
+    unsafe { GetWindowRect(h, &mut r) }.ok()?;
+    Some(r)
+}
+
+/// Client area of the visible window of `class`, in screen coordinates.
+pub fn client_rect(class: PCWSTR) -> Option<RECT> {
+    let h = find_visible(class)?;
+    let mut r = RECT::default();
+    let mut origin = POINT::default();
+    // SAFETY: read-only queries with valid out pointers.
+    unsafe {
+        GetClientRect(h, &mut r).ok()?;
+        ClientToScreen(h, &mut origin).ok().ok()?;
+    }
+    Some(RECT {
+        left: origin.x,
+        top: origin.y,
+        right: origin.x + r.right,
+        bottom: origin.y + r.bottom,
+    })
+}
+
+/// The foreground window is a window of `class`.
+pub fn foreground_is(class: PCWSTR) -> bool {
+    find_visible(class).is_some_and(|h| foreground() == h)
+}
+
+/// Asks the window of `class` to close, as its close button would.
+pub fn close(class: PCWSTR) {
+    // SAFETY: posting WM_CLOSE to one of snapr's own windows.
+    unsafe {
+        if let Ok(h) = FindWindowW(class, None) {
+            let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
 }
 
 /// True when the foreground window differs from `before` and covers the primary monitor,

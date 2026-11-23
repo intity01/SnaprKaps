@@ -6,7 +6,6 @@
 
 use std::time::{Duration, Instant};
 
-use snapr_annotate::Rgba;
 use snapr_capture::readback::{self, Mapped};
 use snapr_capture::{monitors, toplevel, Canvas, CaptureJob, Gpu};
 use snapr_core::{Desktop, Point, Rect, Selection, SelectionEvent, SelectionOutcome};
@@ -68,18 +67,14 @@ impl App {
             gpu: Some(gpu),
             overlay,
             session: None,
-            trace,
+            trace: trace.clone(),
             toast,
             editors: None,
-            editor_config: snapr_editor::Config {
-                palette: settings
-                    .palette
-                    .iter()
-                    .map(|c| Rgba(c[0], c[1], c[2], c[3]))
-                    .collect(),
-                width: settings.width,
-                saver: saver.clone(),
-            },
+            editor_config: crate::config::editor_config(
+                settings,
+                saver.clone(),
+                trace.editor_reporter(),
+            ),
             saver,
         })
     }
@@ -240,7 +235,9 @@ impl App {
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
             self.toast.show(img, at);
+            s.timings.up_to_toast_ms = ms(t_up.elapsed());
         }
+        s.timings.autosave = self.saver.is_some();
         drop(copied);
         // Clearing waits for a vertical blank, so it runs after the copy, not before.
         self.overlay.reset();
@@ -271,13 +268,14 @@ impl App {
     /// The toast was clicked: open its image in an editor, starting the editor thread the
     /// first time.
     pub fn on_toast_clicked(&mut self) {
+        let clicked = Instant::now();
         let Some(img) = self.toast.take_clicked() else {
             return;
         };
         let config = &self.editor_config;
         self.editors
             .get_or_insert_with(|| snapr_editor::Editors::start(config.clone()))
-            .open(img);
+            .open(img, clicked);
     }
 
     fn abort(&mut self) {

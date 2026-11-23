@@ -98,7 +98,8 @@ lazily. A spike measured egui on our own Win32 window with `egui-directx11` (rel
 The device itself was not counted there. Creating the first D3D11 device in a process takes
 about 205 ms, a second one about 17 ms (8 fresh processes, `examples/device_time.rs` in
 `snapr-capture`). snapr already has its capture device, so the editor's own device costs the
-smaller figure. The click-to-first-frame time in the real app has not been benchmarked yet.
+smaller figure. The click-to-first-frame time in the real app is now measured by
+`snapr-bench --scenario editor`, but it has not been run yet.
 
 Rejected: `eframe`/`winit` (brings its own event loop; snapr already runs a Win32 message
 loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
@@ -160,8 +161,15 @@ the Snipping Tool with Win+Shift+S, so both are measured from outside in the sam
 own trace adds the time until the first overlay frame is composited and the drawing work per
 frame. See the README for current numbers.
 
+With `--scenario all` it also measures, from outside, release → toast visible; and from the
+trace, the toast click → first editor frame shown (the first window of the process and the
+later ones apart), the slowest editor frame (input to present) during a pen stroke, and the
+working set after every editor window is closed (the editor thread trims it then). A second
+snapr run with auto-save on into a temporary folder repeats the capture checks and counts the
+files. snapr gets its own temporary settings file through `--settings`, so the user's file is
+never read or touched.
+
 ## Not done yet
 
 HDR tone mapping, scrolling capture, OCR, pinning, screen recording, a full-screen capture key,
-a settings window and Thai text shaping in the editor are planned for later work. The
-benchmark does not yet cover the toast, the editor, pen frame times or auto-save.
+a settings window and Thai text shaping in the editor are planned for later work.

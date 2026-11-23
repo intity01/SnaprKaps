@@ -12,5 +12,8 @@ authors.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 
+[dev-dependencies]
+snapr-settings.workspace = true
+
 [lints]
 workspace = true

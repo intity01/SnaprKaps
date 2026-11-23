@@ -26,3 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   auto-save and its folder. Bad settings fall back one by one with a single warning.
 - Auto-save of captures and edited images to a folder, on a background thread, never
   overwriting files.
+- `snapr-bench --scenario autosave|editor|all`: release to toast, toast click to the first
+  editor frame (first and later windows), pen frame times, memory after closing the editor,
+  and captures with auto-save on. `snapr --settings <file>` reads another settings file.
+- The working set is trimmed when the last editor window closes.

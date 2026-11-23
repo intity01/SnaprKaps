@@ -25,8 +25,13 @@ pub struct Snapr {
 }
 
 impl Snapr {
-    pub fn launch(app: &Path, trace: &Path) -> std::io::Result<Self> {
-        let child = Command::new(app).arg("--trace").arg(trace).spawn()?;
+    pub fn launch(app: &Path, trace: &Path, settings: &Path) -> std::io::Result<Self> {
+        let child = Command::new(app)
+            .arg("--trace")
+            .arg(trace)
+            .arg("--settings")
+            .arg(settings)
+            .spawn()?;
         Ok(Self { child })
     }
 

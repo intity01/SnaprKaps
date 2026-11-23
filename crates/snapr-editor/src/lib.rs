@@ -24,13 +24,39 @@ use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
-use windows::Win32::System::Threading::{GetCurrentThreadId, INFINITE};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentThreadId, SetProcessWorkingSetSize, INFINITE,
+};
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub use output::default_name;
 
 const WM_OPEN: u32 = WM_APP + 1;
+
+/// Timings the editor reports (snapr writes them to its `--trace` file for snapr-bench).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Report {
+    /// From the click passed to [`Editors::open`] to the window shown with its first frame.
+    /// `cold` is the first window since the editor thread started.
+    FirstFrame { ms: f64, cold: bool },
+    /// One press-drag-release in a window: frames drawn, the slowest frame (input to present)
+    /// and the longest gap between two frames.
+    Stroke {
+        frames: u32,
+        max_frame_ms: f64,
+        max_gap_ms: f64,
+    },
+    /// The last editor window closed; the working set was trimmed.
+    AllClosed,
+}
+
+/// Receives [`Report`]s on the editor thread.
+pub type Reporter = Arc<dyn Fn(Report) + Send + Sync>;
+
+pub(crate) fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
 
 /// What every editor window starts with.
 #[derive(Clone)]
@@ -41,6 +67,8 @@ pub struct Config {
     pub width: f32,
     /// When auto-save is on: also writes `..._edited.png` on every Ctrl+C / Ctrl+S.
     pub saver: Option<Saver>,
+    /// Gets timings, when snapr runs with `--trace`.
+    pub report: Option<Reporter>,
 }
 
 impl Default for Config {
@@ -49,6 +77,7 @@ impl Default for Config {
             palette: ui::PALETTE.to_vec(),
             width: 4.0,
             saver: None,
+            report: None,
         }
     }
 }
@@ -57,7 +86,7 @@ impl Default for Config {
 #[derive(Clone)]
 pub struct Editors {
     thread: u32,
-    tx: Sender<Image>,
+    tx: Sender<(Image, Instant)>,
     open: Arc<AtomicUsize>,
 }
 
@@ -82,10 +111,11 @@ impl Editors {
         self.open.load(Ordering::SeqCst)
     }
 
-    /// Opens an editor window for `image` (top-down BGRA).
-    pub fn open(&self, image: Image) {
+    /// Opens an editor window for `image` (top-down BGRA). `clicked` is when the user asked
+    /// for it; the first-frame time is reported from there.
+    pub fn open(&self, image: Image, clicked: Instant) {
         self.open.fetch_add(1, Ordering::SeqCst);
-        if self.tx.send(image).is_ok() {
+        if self.tx.send((image, clicked)).is_ok() {
             // SAFETY: posting to the editor thread's queue, which exists once `start` returned.
             let _ = unsafe { PostThreadMessageW(self.thread, WM_OPEN, WPARAM(0), LPARAM(0)) };
         }
@@ -125,7 +155,7 @@ fn placement(img: &Image) -> RECT {
     }
 }
 
-fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: Config) {
+fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: Config) {
     let mut msg = MSG::default();
     // SAFETY: creates this thread's message queue before its id is published.
     unsafe {
@@ -138,6 +168,7 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: 
     };
     let fonts = Fonts::system().map(std::rc::Rc::new);
     let mut views: Vec<view::View> = Vec::new();
+    let mut cold = true;
     loop {
         // SAFETY: standard message pump on this thread.
         while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
@@ -145,9 +176,10 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: 
                 return;
             }
             if msg.message == WM_OPEN {
-                while let Ok(img) = rx.try_recv() {
+                while let Ok((img, clicked)) = rx.try_recv() {
                     let outer = placement(&img);
-                    match view::View::open(&gpu, img, fonts.clone(), &config, outer) {
+                    let opened = (clicked, std::mem::replace(&mut cold, false));
+                    match view::View::open(&gpu, img, fonts.clone(), &config, outer, opened) {
                         Ok(v) => views.push(v),
                         Err(_) => {
                             open.fetch_sub(1, Ordering::SeqCst);
@@ -164,6 +196,7 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: 
         }
         let now = Instant::now();
         let mut wake: Option<Instant> = None;
+        let before = views.len();
         views.retain_mut(|v| match v.next_paint() {
             Some(t) if t <= now => {
                 let keep = matches!(v.paint(&gpu), view::Status::Open);
@@ -180,6 +213,9 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: 
                 true
             }
         });
+        if views.is_empty() && before > 0 {
+            all_closed(&config);
+        }
         let timeout = wake.map_or(INFINITE, |t| {
             t.saturating_duration_since(Instant::now())
                 .min(Duration::from_secs(60))
@@ -192,5 +228,14 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: 
             // SAFETY: waits for input or the next scheduled repaint.
             unsafe { MsgWaitForMultipleObjects(None, false, timeout, QS_ALLINPUT) };
         }
+    }
+}
+
+/// The last window closed: hand egui's and the canvases' pages back to Windows.
+fn all_closed(config: &Config) {
+    // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
+    let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
+    if let Some(r) = &config.report {
+        r(Report::AllClosed);
     }
 }

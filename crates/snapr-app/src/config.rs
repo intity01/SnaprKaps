@@ -1,8 +1,10 @@
 //! Settings at startup (`%APPDATA%\snapr\settings.toml`, read only) and the auto-save writer.
+//! `snapr --settings <file>` reads another file instead (snapr-bench uses its own).
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use snapr_annotate::Rgba;
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -18,6 +20,8 @@ pub struct Loaded {
     pub problems: Vec<String>,
     /// The writer, when auto-save is on.
     pub saver: Option<Saver>,
+    /// The file that was read (or would have been).
+    pub path: Option<PathBuf>,
 }
 
 pub fn settings_path() -> Option<PathBuf> {
@@ -26,9 +30,10 @@ pub fn settings_path() -> Option<PathBuf> {
 
 /// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued
 /// and `failed_msg` is posted to `owner` so the UI thread can show them.
-pub fn load(owner: HWND, failed_msg: u32) -> Loaded {
-    let (settings, problems) = match settings_path() {
-        Some(p) => snapr_settings::load(&p),
+pub fn load(owner: HWND, failed_msg: u32, file: Option<PathBuf>) -> Loaded {
+    let path = file.or_else(settings_path);
+    let (settings, problems) = match &path {
+        Some(p) => snapr_settings::load(p),
         None => (Settings::default(), Vec::new()),
     };
     let saver = settings.autosave.then(|| {
@@ -50,6 +55,25 @@ pub fn load(owner: HWND, failed_msg: u32) -> Loaded {
         settings,
         problems,
         saver,
+        path,
+    }
+}
+
+/// What every editor window starts with.
+pub fn editor_config(
+    settings: &Settings,
+    saver: Option<Saver>,
+    report: Option<snapr_editor::Reporter>,
+) -> snapr_editor::Config {
+    snapr_editor::Config {
+        palette: settings
+            .palette
+            .iter()
+            .map(|c| Rgba(c[0], c[1], c[2], c[3]))
+            .collect(),
+        width: settings.width,
+        saver,
+        report,
     }
 }
 

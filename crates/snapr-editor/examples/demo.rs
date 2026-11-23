@@ -59,7 +59,7 @@ fn main() {
         .and_then(|n| n.parse().ok())
         .unwrap_or(1);
     for _ in 0..windows {
-        editors.open(image.clone());
+        editors.open(image.clone(), std::time::Instant::now());
     }
     while editors.open_windows() > 0 {
         std::thread::sleep(std::time::Duration::from_millis(200));

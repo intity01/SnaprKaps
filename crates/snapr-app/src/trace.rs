@@ -1,8 +1,12 @@
-//! One JSON line of timings per capture, for snapr-bench. Off unless `--trace` is given.
+//! One JSON line of timings per capture (and per editor event), for snapr-bench. Off unless
+//! `--trace` is given.
 
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use snapr_editor::Report;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Timings {
@@ -14,6 +18,10 @@ pub struct Timings {
     pub overlay_to_frozen_ms: f64,
     /// Mouse released → clipboard closed with the image in it.
     pub up_to_clipboard_ms: f64,
+    /// Mouse released → thumbnail toast shown (0 when nothing was copied).
+    pub up_to_toast_ms: f64,
+    /// Auto-save was on for this capture.
+    pub autosave: bool,
     pub frames: u32,
     pub max_frame_ms: f64,
     pub width: i32,
@@ -26,13 +34,16 @@ impl Timings {
         format!(
             concat!(
                 "{{\"hotkey_to_overlay_ms\":{:.3},\"prepare_ms\":{:.3},\"overlay_to_frozen_ms\":{:.3},",
-                "\"up_to_clipboard_ms\":{:.3},\"frames\":{},\"max_frame_ms\":{:.3},",
+                "\"up_to_clipboard_ms\":{:.3},\"up_to_toast_ms\":{:.3},\"autosave\":{},",
+                "\"frames\":{},\"max_frame_ms\":{:.3},",
                 "\"width\":{},\"height\":{},\"copied\":{}}}"
             ),
             self.hotkey_to_overlay_ms,
             self.prepare_ms,
             self.overlay_to_frozen_ms,
             self.up_to_clipboard_ms,
+            self.up_to_toast_ms,
+            self.autosave,
             self.frames,
             self.max_frame_ms,
             self.width,
@@ -42,6 +53,7 @@ impl Timings {
     }
 }
 
+#[derive(Clone)]
 pub struct Trace(Option<PathBuf>);
 
 impl Trace {
@@ -50,10 +62,38 @@ impl Trace {
     }
 
     pub fn record(&self, t: &Timings) {
+        self.line(&t.to_json());
+    }
+
+    /// Appends one line in a single write, so lines from the UI and editor threads never mix.
+    fn line(&self, text: &str) {
         let Some(path) = &self.0 else { return };
         if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "{}", t.to_json());
+            let _ = f.write_all(format!("{text}\n").as_bytes());
         }
+    }
+
+    /// Writes the editor's reports too, when tracing.
+    pub fn editor_reporter(&self) -> Option<snapr_editor::Reporter> {
+        self.0.as_ref()?;
+        let t = self.clone();
+        Some(Arc::new(move |r| t.line(&report_json(r))))
+    }
+}
+
+pub fn report_json(r: Report) -> String {
+    match r {
+        Report::FirstFrame { ms, cold } => {
+            format!("{{\"editor_first_frame_ms\":{ms:.3},\"cold\":{cold}}}")
+        }
+        Report::Stroke {
+            frames,
+            max_frame_ms,
+            max_gap_ms,
+        } => format!(
+            "{{\"pen_frames\":{frames},\"pen_max_frame_ms\":{max_frame_ms:.3},\"pen_max_gap_ms\":{max_gap_ms:.3}}}"
+        ),
+        Report::AllClosed => "{\"editors_closed\":true}".into(),
     }
 }
 
@@ -64,7 +104,7 @@ pub fn ms(d: std::time::Duration) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::Timings;
+    use super::{report_json, Report, Timings};
 
     #[test]
     fn json_line_has_every_field() {
@@ -78,5 +118,22 @@ mod tests {
         assert!(j.starts_with('{') && j.ends_with('}'));
         assert!(j.contains("\"up_to_clipboard_ms\":1.500"));
         assert!(j.contains("\"frames\":3") && j.contains("\"copied\":true"));
+        assert!(j.contains("\"up_to_toast_ms\":0.000") && j.contains("\"autosave\":false"));
+    }
+
+    #[test]
+    fn editor_reports_are_flat_json() {
+        let cold = report_json(Report::FirstFrame {
+            ms: 51.25,
+            cold: true,
+        });
+        assert_eq!(cold, "{\"editor_first_frame_ms\":51.250,\"cold\":true}");
+        let s = report_json(Report::Stroke {
+            frames: 40,
+            max_frame_ms: 3.5,
+            max_gap_ms: 9.0,
+        });
+        assert!(s.contains("\"pen_frames\":40") && s.contains("\"pen_max_frame_ms\":3.500"));
+        assert_eq!(report_json(Report::AllClosed), "{\"editors_closed\":true}");
     }
 }

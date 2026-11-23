@@ -3,18 +3,21 @@
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::process::{self, Snapr};
-use crate::report::{json_number, Result as Measured};
+use crate::report::Result as Measured;
 use crate::watch::{self, ClipboardWatch};
-use crate::{input, Args, Target};
+use crate::{input, snapr, Args, Target};
 
-const SETTLE: Duration = Duration::from_millis(400);
-const WAIT: Duration = Duration::from_secs(4);
+pub const SETTLE: Duration = Duration::from_millis(400);
+pub const WAIT: Duration = Duration::from_secs(4);
 /// Pause after the overlay appears before dragging, identical for both tools.
 const BEFORE_DRAG: Duration = Duration::from_millis(150);
 
-fn ms(d: Duration) -> f64 {
+pub fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
+}
+
+fn is_snapr(r: &Measured) -> bool {
+    r.name.starts_with("snapr")
 }
 
 pub fn main(args: Args) -> i32 {
@@ -27,18 +30,24 @@ pub fn main(args: Args) -> i32 {
     let mut results = Vec::new();
     for t in &args.targets {
         let r = match t {
-            Target::Snapr => bench_snapr(&args, &clip),
-            Target::SnippingTool => Ok(bench_snipping_tool(&args, &clip)),
+            Target::Snapr => snapr::bench(&args, &clip, false).and_then(|plain| {
+                results.push(plain);
+                if args.scenario.autosave {
+                    sleep(Duration::from_secs(1));
+                    snapr::bench(&args, &clip, true).map(Some)
+                } else {
+                    Ok(None)
+                }
+            }),
+            Target::SnippingTool => Ok(Some(bench_snipping_tool(&args, &clip))),
         };
         match r {
-            Ok(r) => results.push(r),
+            Ok(Some(r)) => results.push(r),
+            Ok(None) => {}
             Err(e) => return fail(&e),
         }
     }
-    let json: Vec<String> = results
-        .iter()
-        .map(|r| r.to_json(r.name == "snapr"))
-        .collect();
+    let json: Vec<String> = results.iter().map(|r| r.to_json(is_snapr(r))).collect();
     let out = format!("{{\"results\":[{}]}}", json.join(","));
     println!("{out}");
     if let Some(path) = &args.json {
@@ -50,11 +59,12 @@ pub fn main(args: Args) -> i32 {
         }
     }
     let mut ok = true;
-    for r in results.iter().filter(|r| r.name == "snapr") {
+    for r in results.iter().filter(|r| is_snapr(r)) {
+        eprintln!("{}:", r.name);
         for c in r.checks() {
             let v = c.value.map_or("n/a".into(), |v| format!("{v:.2}"));
             eprintln!(
-                "{} {:<48} {:>8} (limit {:.2})",
+                "{} {:<62} {:>8} (limit {:.2})",
                 if c.pass { "PASS" } else { "FAIL" },
                 c.name,
                 v,
@@ -80,13 +90,23 @@ fn drag_points() -> ((i32, i32), (i32, i32)) {
     ((w / 5, h / 5), (w * 3 / 5, h * 3 / 5))
 }
 
-/// Presses the hotkey, waits for the overlay, drags, and times the release → clipboard.
+/// One capture as seen from outside, in milliseconds.
+pub struct Shot {
+    pub visible: f64,
+    pub clipboard: f64,
+    /// Release → snapr's toast visible, when asked for.
+    pub toast: Option<f64>,
+}
+
+/// Presses the hotkey, waits for the overlay, drags, and times the release → clipboard (and
+/// → toast). It drags only once the overlay is up, so the drag never lands on another app.
 /// On failure, says which step did not happen.
-fn one_capture(
+pub fn one_capture(
     clip: &ClipboardWatch,
     press: impl Fn(),
     overlay_up: impl FnMut() -> bool,
-) -> std::result::Result<(f64, f64), &'static str> {
+    toast: bool,
+) -> std::result::Result<Shot, &'static str> {
     clip.arm();
     let t_key = Instant::now();
     press();
@@ -98,70 +118,18 @@ fn one_capture(
     let t_up = Instant::now();
     input::release(to);
     let t_clip = clip.wait(WAIT).ok_or("no clipboard change after release")?;
-    Ok((ms(t_visible - t_key), ms(t_clip - t_up)))
-}
-
-fn bench_snapr(args: &Args, clip: &ClipboardWatch) -> std::result::Result<Measured, String> {
-    if process::already_running() {
-        return Err("snapr is already running; quit it from the tray first".into());
-    }
-    let app = args
-        .app
-        .clone()
-        .or_else(process::default_app)
-        .ok_or("snapr.exe not found; build it or pass --app")?;
-    let trace = std::env::temp_dir().join(format!("snapr-bench-{}.jsonl", std::process::id()));
-    let _ = std::fs::remove_file(&trace);
-    let mut snapr =
-        Snapr::launch(&app, &trace).map_err(|e| format!("cannot start {}: {e}", app.display()))?;
-    sleep(Duration::from_millis(1500));
-    if !snapr.is_alive() {
-        return Err("snapr exited at startup".into());
-    }
-    let mut r = Measured {
-        name: "snapr",
-        runs: args.runs,
-        refresh_ms: watch::refresh_ms(),
-        ..Default::default()
+    let toast = if toast {
+        let t = watch::wait_until(WAIT, || watch::visible(watch::TOAST))
+            .ok_or("toast never appeared")?;
+        Some(ms(t - t_up))
+    } else {
+        None
     };
-    for i in 0..args.runs {
-        match one_capture(clip, input::snapr_hotkey, watch::snapr_overlay_visible) {
-            Ok((visible, clipboard)) => {
-                r.key_to_visible.push(visible);
-                r.up_to_clipboard.push(clipboard);
-            }
-            Err(step) => {
-                r.failures += 1;
-                eprintln!("run {}: snapr: {step}", i + 1);
-                input::escape();
-            }
-        }
-        sleep(SETTLE);
-    }
-    sleep(Duration::from_secs(2));
-    if let Some((ws, private)) = snapr.memory_mb() {
-        r.idle_mb = Some(ws);
-        r.idle_private_mb = Some(private);
-    }
-    drop(snapr);
-    let lines = std::fs::read_to_string(&trace).unwrap_or_default();
-    for line in lines.lines() {
-        if line.contains("\"copied\":false") {
-            eprintln!("snapr reported a capture it could not copy: {line}");
-        }
-        let n = |k: &str| json_number(line, k);
-        if let (Some(o), Some(c), Some(f)) = (
-            n("hotkey_to_overlay_ms"),
-            n("up_to_clipboard_ms"),
-            n("max_frame_ms"),
-        ) {
-            r.internal_overlay.push(o);
-            r.internal_clipboard.push(c);
-            r.max_frame.push(f);
-        }
-    }
-    let _ = std::fs::remove_file(&trace);
-    Ok(r)
+    Ok(Shot {
+        visible: ms(t_visible - t_key),
+        clipboard: ms(t_clip - t_up),
+        toast,
+    })
 }
 
 fn bench_snipping_tool(args: &Args, clip: &ClipboardWatch) -> Measured {
@@ -174,10 +142,10 @@ fn bench_snipping_tool(args: &Args, clip: &ClipboardWatch) -> Measured {
     for i in 0..args.runs {
         let before = watch::foreground();
         let up = || watch::fullscreen_foreground_other_than(before);
-        match one_capture(clip, input::snipping_tool_hotkey, up) {
-            Ok((visible, clipboard)) => {
-                r.key_to_visible.push(visible);
-                r.up_to_clipboard.push(clipboard);
+        match one_capture(clip, input::snipping_tool_hotkey, up, false) {
+            Ok(s) => {
+                r.key_to_visible.push(s.visible);
+                r.up_to_clipboard.push(s.clipboard);
             }
             Err(step) => {
                 r.failures += 1;

@@ -1,9 +1,4 @@
-//! Statistics, targets and the JSON report. Platform-free so it is unit tested.
-
-/// Targets from task SNAPR-001 (R7).
-pub const MAX_OVERLAY_MS: f64 = 50.0;
-pub const MAX_CLIPBOARD_MS: f64 = 30.0;
-pub const MAX_IDLE_MB: f64 = 15.0;
+//! Statistics and the JSON report. Platform-free so it is unit tested.
 
 pub fn median(values: &[f64]) -> Option<f64> {
     if values.is_empty() {
@@ -31,93 +26,111 @@ pub fn json_number(line: &str, key: &str) -> Option<f64> {
     rest[..end].trim().parse().ok()
 }
 
-/// Measurements of one tool.
+/// Measurements of one tool (or of snapr with auto-save on).
 #[derive(Debug, Default, Clone)]
 pub struct Result {
     pub name: &'static str,
     pub runs: usize,
     pub failures: usize,
+    /// snapr ran with auto-save on.
+    pub autosave: bool,
     /// Synthetic hotkey → overlay window visible (outside view, both tools).
     pub key_to_visible: Vec<f64>,
     /// Synthetic mouse release → clipboard changed (outside view, both tools).
     pub up_to_clipboard: Vec<f64>,
+    /// snapr only: mouse release → toast window visible (outside view).
+    pub up_to_toast: Vec<f64>,
     /// snapr only: its own trace.
     pub internal_overlay: Vec<f64>,
     pub internal_clipboard: Vec<f64>,
+    pub internal_toast: Vec<f64>,
     pub max_frame: Vec<f64>,
     pub idle_mb: Option<f64>,
     /// Private commit while idle (informational; not trimmed like the working set).
     pub idle_private_mb: Option<f64>,
     pub refresh_ms: f64,
+    /// With auto-save on: (captures copied, files found in the folder).
+    pub files: Option<(usize, usize)>,
+    pub editor: Option<Editor>,
 }
 
-#[derive(Debug, PartialEq)]
-pub struct Check {
-    pub name: String,
-    pub value: Option<f64>,
-    pub limit: f64,
-    pub pass: bool,
+/// Editor rounds: capture, click the toast, draw with the pen, close.
+#[derive(Debug, Default, Clone)]
+pub struct Editor {
+    pub rounds: usize,
+    pub failures: usize,
+    /// snapr's trace: toast click → first frame shown, first window and the rest.
+    pub cold: Vec<f64>,
+    pub warm: Vec<f64>,
+    /// Synthetic click → editor window visible (outside view).
+    pub click_to_visible: Vec<f64>,
+    /// Per pen stroke: slowest frame (input to present) and longest gap between frames.
+    pub pen_max_frame: Vec<f64>,
+    pub pen_max_gap: Vec<f64>,
+    pub pen_frames: Vec<f64>,
+    /// Working set after every editor window was closed.
+    pub after_mb: Option<f64>,
+    pub after_private_mb: Option<f64>,
 }
 
-fn check(name: &str, value: Option<f64>, limit: f64) -> Check {
-    Check {
-        name: name.into(),
-        pass: value.is_some_and(|v| v <= limit),
-        value,
-        limit,
+pub fn num(v: Option<f64>) -> String {
+    v.map_or("null".to_string(), |v| format!("{v:.3}"))
+}
+
+impl Editor {
+    fn to_json(&self) -> String {
+        let fields = [
+            ("cold_first_frame_ms", max(&self.cold)),
+            ("warm_first_frame_median_ms", median(&self.warm)),
+            ("warm_first_frame_max_ms", max(&self.warm)),
+            ("click_to_visible_median_ms", median(&self.click_to_visible)),
+            ("pen_max_frame_ms", max(&self.pen_max_frame)),
+            ("pen_max_gap_ms", max(&self.pen_max_gap)),
+            ("pen_frames_median", median(&self.pen_frames)),
+            ("after_close_working_set_mb", self.after_mb),
+            ("after_close_private_mb", self.after_private_mb),
+        ];
+        let mut s = format!(
+            "{{\"rounds\":{},\"failures\":{}",
+            self.rounds, self.failures
+        );
+        for (k, v) in fields {
+            s += &format!(",\"{k}\":{}", num(v));
+        }
+        s + "}"
     }
 }
 
 impl Result {
-    /// The R7 checks. Only meaningful for snapr.
-    pub fn checks(&self) -> Vec<Check> {
-        vec![
-            check("failed runs", Some(self.failures as f64), 0.0),
-            check(
-                "hotkey to overlay on screen, median ms",
-                median(&self.internal_overlay),
-                MAX_OVERLAY_MS,
-            ),
-            check(
-                "hotkey to overlay visible (outside), median ms",
-                median(&self.key_to_visible),
-                MAX_OVERLAY_MS,
-            ),
-            check(
-                "release to clipboard (outside), median ms",
-                median(&self.up_to_clipboard),
-                MAX_CLIPBOARD_MS,
-            ),
-            check(
-                "slowest frame while dragging, ms",
-                max(&self.max_frame),
-                self.refresh_ms,
-            ),
-            check("idle working set, MB", self.idle_mb, MAX_IDLE_MB),
-        ]
-    }
-
     pub fn to_json(&self, with_checks: bool) -> String {
-        let f = |v: Option<f64>| v.map_or("null".to_string(), |v| format!("{v:.3}"));
-        let mut s = format!(
-            concat!(
-                "{{\"name\":\"{}\",\"runs\":{},\"failures\":{},",
-                "\"key_to_visible_median_ms\":{},\"up_to_clipboard_median_ms\":{},",
-                "\"internal_overlay_median_ms\":{},\"internal_clipboard_median_ms\":{},",
-                "\"max_frame_ms\":{},\"idle_working_set_mb\":{},\"idle_private_mb\":{},\"refresh_ms\":{:.3}"
+        let fields = [
+            ("key_to_visible_median_ms", median(&self.key_to_visible)),
+            ("up_to_clipboard_median_ms", median(&self.up_to_clipboard)),
+            ("up_to_toast_median_ms", median(&self.up_to_toast)),
+            ("internal_overlay_median_ms", median(&self.internal_overlay)),
+            (
+                "internal_clipboard_median_ms",
+                median(&self.internal_clipboard),
             ),
-            self.name,
-            self.runs,
-            self.failures,
-            f(median(&self.key_to_visible)),
-            f(median(&self.up_to_clipboard)),
-            f(median(&self.internal_overlay)),
-            f(median(&self.internal_clipboard)),
-            f(max(&self.max_frame)),
-            f(self.idle_mb),
-            f(self.idle_private_mb),
-            self.refresh_ms
+            ("internal_toast_median_ms", median(&self.internal_toast)),
+            ("max_frame_ms", max(&self.max_frame)),
+            ("idle_working_set_mb", self.idle_mb),
+            ("idle_private_mb", self.idle_private_mb),
+            ("refresh_ms", Some(self.refresh_ms)),
+        ];
+        let mut s = format!(
+            "{{\"name\":\"{}\",\"runs\":{},\"failures\":{},\"autosave\":{}",
+            self.name, self.runs, self.failures, self.autosave
         );
+        for (k, v) in fields {
+            s += &format!(",\"{k}\":{}", num(v));
+        }
+        if let Some((copied, found)) = self.files {
+            s += &format!(",\"autosave_copied\":{copied},\"autosave_files\":{found}");
+        }
+        if let Some(e) = &self.editor {
+            s += &format!(",\"editor\":{}", e.to_json());
+        }
         if with_checks {
             let checks: Vec<String> = self
                 .checks()
@@ -126,7 +139,7 @@ impl Result {
                     format!(
                         "{{\"check\":\"{}\",\"value\":{},\"limit\":{:.3},\"pass\":{}}}",
                         c.name,
-                        f(c.value),
+                        num(c.value),
                         c.limit,
                         c.pass
                     )
@@ -159,24 +172,22 @@ mod tests {
     }
 
     #[test]
-    fn checks_fail_on_missing_data_or_slow_numbers() {
+    fn json_has_editor_and_files_only_when_measured() {
         let mut r = Result {
             name: "snapr",
-            refresh_ms: 6.9,
-            idle_mb: Some(9.0),
             ..Default::default()
         };
-        assert!(
-            r.checks().iter().any(|c| !c.pass),
-            "no samples must not pass"
-        );
-        r.internal_overlay = vec![20.0, 25.0];
-        r.key_to_visible = vec![10.0];
-        r.up_to_clipboard = vec![8.0];
-        r.max_frame = vec![3.0, 5.0];
-        assert!(r.checks().iter().all(|c| c.pass), "{:?}", r.checks());
-        r.up_to_clipboard = vec![31.0];
-        assert!(!r.checks().iter().all(|c| c.pass));
-        assert!(r.to_json(true).contains("\"pass\":false"));
+        let j = r.to_json(false);
+        assert!(!j.contains("editor") && !j.contains("autosave_files"));
+        assert!(j.contains("\"up_to_toast_median_ms\":null"));
+        r.files = Some((3, 3));
+        r.editor = Some(Editor {
+            cold: vec![60.0],
+            ..Default::default()
+        });
+        let j = r.to_json(false);
+        assert!(j.contains("\"autosave_files\":3"));
+        assert!(j.contains("\"cold_first_frame_ms\":60.000"));
+        assert!(j.starts_with('{') && j.ends_with('}'));
     }
 }

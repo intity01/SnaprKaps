@@ -36,8 +36,9 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 "first frame composited" time is shown too. Your numbers will differ. Run the benchmark
 yourself (see below).
 
-These numbers are from before the editor was added; the benchmark for the editor, the toast
-and auto-save has not been run yet.
+These numbers are from before the editor was added. The benchmark now also covers the toast,
+the editor, pen frames, memory after the editor and auto-save (`--scenario all`), but it has
+not been run on that build yet.
 
 ## Use
 
@@ -140,8 +141,15 @@ any running snapr first.
 ```powershell
 cargo build --release --workspace
 .\target\release\snapr-bench.exe --runs 20                        # snapr, with pass/fail targets
+.\target\release\snapr-bench.exe --runs 20 --scenario all         # + auto-save, toast and editor
 .\target\release\snapr-bench.exe --runs 5 --target snippingtool   # the Windows Snipping Tool
 ```
+
+`--scenario autosave` runs the captures a second time with auto-save on, into a temporary
+folder, and checks that every capture was written. `--scenario editor` then opens the editor
+from the toast in each run, draws one pen stroke and closes it. snapr runs with its own
+temporary settings file (`snapr --settings`), so your `settings.toml` is not used or changed,
+and everything the benchmark writes is deleted when it ends.
 
 ## How it works
 

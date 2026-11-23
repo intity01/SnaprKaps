@@ -49,6 +49,11 @@ pub fn escape() {
     chord(&[VK_ESCAPE]);
 }
 
+/// The editor's pen tool key.
+pub fn pen_tool() {
+    chord(&[VK_P]);
+}
+
 fn mouse(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
     // SAFETY: plain metric queries.
     let (vx, vy, vw, vh) = unsafe {
@@ -90,5 +95,14 @@ pub fn drag_to_release(from: (i32, i32), to: (i32, i32), steps: i32, step_ms: u6
 }
 
 pub fn release(at: (i32, i32)) {
+    send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTUP)]);
+}
+
+/// Moves to `at`, then presses and releases the left button there.
+pub fn click(at: (i32, i32)) {
+    send(&[mouse(at.0, at.1, MOUSE_EVENT_FLAGS(0))]);
+    sleep(Duration::from_millis(30));
+    send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTDOWN)]);
+    sleep(Duration::from_millis(30));
     send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTUP)]);
 }

@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOW
 use crate::gfx::{Gpu, Surface};
 use crate::ui::{self, TextBox};
 use crate::win;
-use crate::Config;
+use crate::{ms, Config, Report, Reporter};
 
 pub struct View {
     pub hwnd: HWND,
@@ -31,6 +31,19 @@ pub struct View {
     start: Instant,
     next_paint: Option<Instant>,
     shown: bool,
+    /// When the window was asked for, and whether it is the first since the thread started;
+    /// taken when the first frame is shown.
+    opened: Option<(Instant, bool)>,
+    report: Option<Reporter>,
+    stroke: Option<Stroke>,
+}
+
+/// Frame times while the primary button is held.
+struct Stroke {
+    frames: u32,
+    max_frame: Duration,
+    max_gap: Duration,
+    last: Instant,
 }
 
 pub enum Status {
@@ -45,6 +58,7 @@ impl View {
         fonts: Option<std::rc::Rc<Fonts>>,
         config: &Config,
         outer: RECT,
+        opened: (Instant, bool),
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("snapr", outer)?;
         let surface = Surface::new(gpu, hwnd, win::client_size(hwnd)).map_err(|e| {
@@ -78,6 +92,9 @@ impl View {
             start: Instant::now(),
             next_paint: Some(Instant::now()),
             shown: false,
+            opened: Some(opened),
+            report: config.report.clone(),
+            stroke: None,
         })
     }
 
@@ -130,6 +147,7 @@ impl View {
     }
 
     pub fn paint(&mut self, gpu: &Gpu) -> Status {
+        let t0 = Instant::now();
         let ib = win::with_inbox(self.hwnd, std::mem::take);
         if ib.close {
             // SAFETY: destroying our own window on its thread.
@@ -166,10 +184,42 @@ impl View {
             }
         }
 
+        let (down, up) = primary(&raw.events);
+        if down && self.report.is_some() {
+            self.stroke = Some(Stroke {
+                frames: 0,
+                max_frame: Duration::ZERO,
+                max_gap: Duration::ZERO,
+                last: t0,
+            });
+        }
+
         let ctx = self.ctx.clone();
         let out = ctx.run(raw, |ctx| ui::frame(self, ctx));
         self.after_frame(gpu, out, ppp);
+        self.track_stroke(t0, up);
         Status::Open
+    }
+
+    fn track_stroke(&mut self, t0: Instant, up: bool) {
+        let Some(s) = self.stroke.as_mut() else {
+            return;
+        };
+        if s.frames > 0 {
+            s.max_gap = s.max_gap.max(t0 - s.last);
+        }
+        s.frames += 1;
+        s.max_frame = s.max_frame.max(t0.elapsed());
+        s.last = t0;
+        if up {
+            if let (Some(s), Some(r)) = (self.stroke.take(), &self.report) {
+                r(Report::Stroke {
+                    frames: s.frames,
+                    max_frame_ms: ms(s.max_frame),
+                    max_gap_ms: ms(s.max_gap),
+                });
+            }
+        }
     }
 
     fn after_frame(&mut self, gpu: &Gpu, out: egui::FullOutput, ppp: f32) {
@@ -196,6 +246,12 @@ impl View {
             // SAFETY: showing our own window after its first frame is ready.
             let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNORMAL) };
             self.shown = true;
+            if let (Some((t, cold)), Some(r)) = (self.opened.take(), &self.report) {
+                r(Report::FirstFrame {
+                    ms: ms(t.elapsed()),
+                    cold,
+                });
+            }
         }
         let delay = viewports.get(&ViewportId::ROOT).map(|v| v.repaint_delay);
         self.next_paint = match delay {
@@ -211,4 +267,25 @@ impl View {
             }
         }
     }
+}
+
+/// Whether the primary button went down and up among `events`.
+fn primary(events: &[egui::Event]) -> (bool, bool) {
+    let mut down = false;
+    let mut up = false;
+    for e in events {
+        if let egui::Event::PointerButton {
+            button: egui::PointerButton::Primary,
+            pressed,
+            ..
+        } = e
+        {
+            if *pressed {
+                down = true;
+            } else {
+                up = true;
+            }
+        }
+    }
+    (down, up)
 }

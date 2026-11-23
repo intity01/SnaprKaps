@@ -58,12 +58,12 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
         settings,
         mut problems,
         saver,
-    } = config::load(hwnd, WM_SAVE_FAILED);
+        path,
+    } = config::load(hwnd, WM_SAVE_FAILED, opts.settings);
     register_hotkey(hwnd, settings.hotkey, &mut problems);
     add_tray_icon(hwnd);
     if !problems.is_empty() {
-        let file =
-            config::settings_path().map_or("settings.toml".into(), |p| p.display().to_string());
+        let file = path.map_or("settings.toml".into(), |p| p.display().to_string());
         warn_async(format!(
             "Some settings in {file} were not used:\n\n{}",
             problems.join("\n")

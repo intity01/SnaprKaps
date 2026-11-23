@@ -26,7 +26,7 @@ cargo test --workspace
 If your change touches the capture path, also run the benchmark and paste the result in the PR:
 
 ```powershell
-cargo run --release -p snapr-bench -- --runs 20
+cargo run --release -p snapr-bench -- --runs 20 --scenario all
 ```
 
 ## Code rules

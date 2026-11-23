@@ -22,7 +22,7 @@ fn main() {
     let opts = match Options::parse(std::env::args().skip(1)) {
         Ok(o) => o,
         Err(msg) => {
-            eprintln!("{msg}\n\nusage: snapr [--trace <file.jsonl>]");
+            eprintln!("{msg}\n\nusage: snapr [--trace <file.jsonl>] [--settings <file.toml>]");
             std::process::exit(2);
         }
     };
@@ -43,6 +43,8 @@ fn main() {
 pub struct Options {
     /// Append one JSON line of timings per capture to this file (used by snapr-bench).
     pub trace: Option<std::path::PathBuf>,
+    /// Read this settings file instead of `%APPDATA%\snapr\settings.toml`.
+    pub settings: Option<std::path::PathBuf>,
 }
 
 impl Options {
@@ -51,6 +53,9 @@ impl Options {
         while let Some(a) = args.next() {
             match a.as_str() {
                 "--trace" => o.trace = Some(args.next().ok_or("--trace needs a file")?.into()),
+                "--settings" => {
+                    o.settings = Some(args.next().ok_or("--settings needs a file")?.into())
+                }
                 other => return Err(format!("unknown argument: {other}")),
             }
         }
@@ -78,6 +83,11 @@ mod tests {
             Some("t.jsonl")
         );
         assert!(parse(&["--trace"]).is_err());
+        assert_eq!(
+            parse(&["--settings", "s.toml"]).unwrap().settings,
+            Some("s.toml".into())
+        );
+        assert!(parse(&["--settings"]).is_err());
         assert!(parse(&["--nope"]).is_err());
     }
 }

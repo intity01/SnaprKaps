@@ -146,3 +146,32 @@ Built with the defaults written in QUESTIONS.md H2 (owner said go ahead before a
 Not verified: nothing was tried by hand or with real input yet (owner asked not to while away).
 To check later: hover highlight, click on a window, on the desktop, on the taskbar, on a
 window spanning two monitors, and on a dialog.
+
+## Milestone 6 — R10 benchmark scenarios (2026-11-23)
+
+The DoD command `snapr-bench --scenario all` did not exist yet; built it without running it
+(it moves the mouse, and the owner is away).
+- Editor: `Config.report` (an `Arc<dyn Fn(Report)>`) gets `FirstFrame{ms, cold}` (from the
+  toast click, passed to `Editors::open`, to the window shown after its first present),
+  `Stroke{frames, max_frame_ms, max_gap_ms}` per press-drag-release (frame = input to present),
+  and `AllClosed`. With no `--trace` there is no reporter and no cost.
+- When the last editor window closes, the editor thread trims the working set (R10 "after
+  closing the editor ≤ 15 MB"; before, nothing trimmed it).
+- App: `--settings <file>` reads another settings file. The trace gets `up_to_toast_ms`,
+  `autosave`, and the editor's lines (one write per line, the two threads never mix).
+- Bench: snapr always runs with its own temporary settings file (default hotkey; auto-save off
+  or on into a temporary folder), so the owner's `%APPDATA%\snapr\settings.toml` is never read,
+  created or changed. Trace, settings and folder are deleted at the end.
+  Scenarios: captures (now also release → toast visible, from outside); `autosave` = a second
+  snapr with auto-save on, the same capture checks plus "files written = captures copied";
+  `editor` = per run: capture, click the toast, wait for the editor, press P only if the editor
+  window is in front (otherwise the round fails and nothing is drawn), one 60-step pen stroke
+  in the middle of the canvas, close; then the working set after all windows are closed.
+- Checks: toast ≤ 50 ms (median, outside), first editor ≤ 150 ms, later editors median
+  ≤ 150 ms, slowest pen frame ≤ one refresh interval, working set after the editor ≤ 15 MB,
+  auto-save files missing = 0. report.rs split into report.rs + checks.rs (300-line limit).
+- Tests: bench 11 (scenario parsing, checks with missing or slow numbers, trace routing, the
+  settings file snapr-settings parses without problems), app trace 2.
+Evidence: fmt, clippy -D warnings, cargo test --workspace and release build all pass.
+Not verified: the benchmark itself has not been run; P reaching the editor and the editor
+taking the foreground after a toast click are assumptions the first run will test.

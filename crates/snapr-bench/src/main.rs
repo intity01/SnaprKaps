@@ -1,8 +1,12 @@
 //! Measures capture latency the way a user feels it, for snapr and for the Windows Snipping
-//! Tool, with the same synthetic keypress and drag.
+//! Tool, with the same synthetic keypress and drag; and, for snapr, the toast, the editor,
+//! pen frames, memory and auto-save.
 //!
 //! It **moves your mouse and presses keys**: do not touch the mouse while it runs.
 
+mod checks;
+#[cfg(windows)]
+mod editor;
 #[cfg(windows)]
 mod input;
 #[cfg(windows)]
@@ -10,6 +14,8 @@ mod process;
 mod report;
 #[cfg(windows)]
 mod run;
+#[cfg(windows)]
+mod snapr;
 #[cfg(windows)]
 mod watch;
 
@@ -21,6 +27,15 @@ pub enum Target {
     SnippingTool,
 }
 
+/// What to measure for snapr. Captures with auto-save off always run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scenario {
+    /// A second snapr run with auto-save on (to a temporary folder).
+    pub autosave: bool,
+    /// Editor rounds after the captures: click the toast, draw with the pen, close.
+    pub editor: bool,
+}
+
 #[derive(Debug)]
 pub struct Args {
     pub runs: usize,
@@ -28,6 +43,7 @@ pub struct Args {
     pub assert: bool,
     pub targets: Vec<Target>,
     pub app: Option<PathBuf>,
+    pub scenario: Scenario,
 }
 
 impl Args {
@@ -38,6 +54,7 @@ impl Args {
             assert: false,
             targets: vec![Target::Snapr],
             app: None,
+            scenario: Scenario::default(),
         };
         while let Some(arg) = it.next() {
             let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
@@ -58,6 +75,21 @@ impl Args {
                         t => return Err(format!("unknown target: {t}")),
                     }
                 }
+                "--scenario" => {
+                    let s = &mut a.scenario;
+                    match value("--scenario")?.as_str() {
+                        "capture" => {}
+                        "autosave" => s.autosave = true,
+                        "editor" => s.editor = true,
+                        "all" => {
+                            *s = Scenario {
+                                autosave: true,
+                                editor: true,
+                            }
+                        }
+                        t => return Err(format!("unknown scenario: {t}")),
+                    }
+                }
                 other => return Err(format!("unknown argument: {other}")),
             }
         }
@@ -69,7 +101,7 @@ impl Args {
 }
 
 const USAGE: &str = "usage: snapr-bench [--runs N] [--target snapr|snippingtool|both] \
-[--json out.json] [--assert] [--app path\\to\\snapr.exe]";
+[--scenario capture|autosave|editor|all]... [--json out.json] [--assert] [--app path\\to\\snapr.exe]";
 
 #[cfg(windows)]
 fn main() {
@@ -101,8 +133,8 @@ mod tests {
     fn defaults_and_flags() {
         let a = parse(&[]).unwrap();
         assert_eq!(
-            (a.runs, a.assert, a.targets.clone()),
-            (20, false, vec![Target::Snapr])
+            (a.runs, a.assert, a.targets.clone(), a.scenario),
+            (20, false, vec![Target::Snapr], Scenario::default())
         );
         let a = parse(&[
             "--runs", "5", "--target", "both", "--assert", "--json", "o.json",
@@ -113,5 +145,19 @@ mod tests {
         assert_eq!(a.targets, vec![Target::Snapr, Target::SnippingTool]);
         assert!(parse(&["--runs", "0"]).is_err());
         assert!(parse(&["--target", "paint"]).is_err());
+    }
+
+    #[test]
+    fn scenarios_add_up() {
+        let all = Scenario {
+            autosave: true,
+            editor: true,
+        };
+        assert_eq!(parse(&["--scenario", "all"]).unwrap().scenario, all);
+        let s = parse(&["--scenario", "editor", "--scenario", "autosave"]).unwrap();
+        assert_eq!(s.scenario, all);
+        let s = parse(&["--scenario", "capture"]).unwrap();
+        assert_eq!(s.scenario, Scenario::default());
+        assert!(parse(&["--scenario", "video"]).is_err());
     }
 }
