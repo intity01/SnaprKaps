@@ -175,3 +175,23 @@ The DoD command `snapr-bench --scenario all` did not exist yet; built it without
 Evidence: fmt, clippy -D warnings, cargo test --workspace and release build all pass.
 Not verified: the benchmark itself has not been run; P reaching the editor and the editor
 taking the foreground after a toast click are assumptions the first run will test.
+
+## Milestone 7 — owner's bench run and hand test (2026-11-23, 17:30)
+
+Bench (owner ran `snapr-bench --runs 20 --scenario all`, evidence `tasks/SNAPR-002.evidence/bench.json`):
+21 of 22 checks pass. hotkey→overlay 9.3 ms (inside) / 5.8 ms (outside), release→clipboard
+5.7 ms, release→toast 7.7 ms, first editor 107 ms, later editors median 28 ms, idle working set
+2.9 MB, after closing the editor 0.7 MB, auto-save on: same speed and 20/20 files.
+**FAIL: slowest editor frame during a pen stroke 14.8 ms (limit 6.94 ms at 144 Hz)**; longest
+gap between frames 15.3 ms. The owner drew with the pen by hand and felt no stutter.
+Owner's hand test (in chat):
+- A: "look at the log" (above). B toast: pass. E click to capture a window: pass.
+- C editor: works, but the owner reports usability problems (not defects of R2–R7):
+  no zoom; did not find pen or crop (toolbar has icons only, names in tooltips); white
+  Windows title bar against the dark app; toolbar cramped, not grouped; small capture opens
+  in a wide window (MIN_WIDTH 980); a full-screen capture is shrunk and soft; not clear what to
+  do after editing; selecting/moving shapes needs the V tool first. Screenshot sent in chat.
+  These go to SNAPR-004 (editor v2), not back into 002.
+- D settings file + auto-save: not tried by the owner. Covered by my live run earlier
+  (hotkey Ctrl+Alt+D, palette, width, warnings, auto-save files, Milestone 4) and the bench's
+  auto-save scenario (20/20 files). Recorded as verified by me, not by the owner.
