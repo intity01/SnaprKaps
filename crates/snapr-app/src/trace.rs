@@ -57,6 +57,11 @@ impl Trace {
     }
 }
 
+/// A duration in milliseconds, as the trace records it.
+pub fn ms(d: std::time::Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::Timings;

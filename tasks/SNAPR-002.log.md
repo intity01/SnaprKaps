@@ -123,3 +123,26 @@ Ctrl+S `_edited` by hand; Pictures default folder (only the configured folder wa
 Testing note: the input script now refuses to drag unless snapr's overlay is visible. One
 earlier run used a hotkey that did not register, and its drag went to whatever window was
 under the mouse (Explorer was in front afterwards).
+
+## Milestone 5 — R9 click to capture a window (2026-11-23)
+
+Built with the defaults written in QUESTIONS.md H2 (owner said go ahead before answering):
+- Click without drag (4 logical px threshold, unchanged) = the topmost visible window under
+  the pointer, clipped to the desktop; no window there = the monitor under the pointer.
+- The image is what is on screen inside the window's frame (taken from the frozen canvas),
+  so parts covered by other windows show the covering window. No per-window capture.
+- Bounds: DWM extended frame bounds (no drop shadow; Windows 11 rounded corners keep a few
+  background pixels). Fallback GetWindowRect.
+- Skipped: snapr's own windows (toast, editor, overlay), minimised, cloaked (other virtual
+  desktops, suspended UWP), click-through (WS_EX_TRANSPARENT), and the desktop
+  (Progman / WorkerW → monitor). The taskbar counts as a window.
+- Hover: the overlay highlights what a click would pick, using the same cut-out + border as a
+  drag (no new drawing code). The first highlight is drawn from the cursor position at once.
+- Pure logic in snapr-core `Selection::{set_windows, target_at, highlight}` with 4 new tests;
+  selection tests moved to `selection_tests.rs` (300-line limit). `ms()` moved to trace.rs.
+- Listing windows: median 0.03 ms, max 0.39 ms for 6 windows (`list_windows` example, 20
+  runs). It runs after the overlay is shown and the capture started, so hotkey→overlay is not
+  affected.
+Not verified: nothing was tried by hand or with real input yet (owner asked not to while away).
+To check later: hover highlight, click on a window, on the desktop, on the taskbar, on a
+window spanning two monitors, and on a dialog.

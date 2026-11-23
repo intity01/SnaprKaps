@@ -1,0 +1,150 @@
+//! Tests for the selection state machine.
+
+use super::*;
+use crate::monitor::Monitor;
+
+fn desktop() -> Desktop {
+    Desktop::new(vec![
+        Monitor {
+            rect: Rect::from_size(0, 0, 1920, 1080),
+            dpi: 96,
+            primary: true,
+        },
+        Monitor {
+            rect: Rect::from_size(1920, 0, 3840, 2160),
+            dpi: 144,
+            primary: false,
+        },
+    ])
+}
+
+fn run(events: &[SelectionEvent]) -> SelectionOutcome {
+    let mut s = Selection::new(desktop(), 4);
+    events.iter().map(|e| s.handle(*e)).last().unwrap()
+}
+
+use SelectionEvent::*;
+
+#[test]
+fn drag_across_monitors_selects_region() {
+    let out = run(&[
+        Down(Point::new(1800, 10)),
+        Move(Point::new(2000, 50)),
+        Up(Point::new(2100, 99)),
+    ]);
+    assert_eq!(
+        out,
+        SelectionOutcome::Region(Rect::new(1800, 10, 2101, 100))
+    );
+}
+
+#[test]
+fn click_without_drag_selects_monitor_under_pointer() {
+    let out = run(&[
+        Down(Point::new(3000, 900)),
+        Move(Point::new(3001, 901)),
+        Up(Point::new(3002, 900)),
+    ]);
+    assert_eq!(
+        out,
+        SelectionOutcome::Region(Rect::from_size(1920, 0, 3840, 2160))
+    );
+}
+
+#[test]
+fn cancel_at_any_time_gives_cancelled_and_then_nothing() {
+    let mut s = Selection::new(desktop(), 4);
+    s.handle(Down(Point::new(5, 5)));
+    s.handle(Move(Point::new(500, 500)));
+    assert_eq!(s.handle(Cancel), SelectionOutcome::Cancelled);
+    assert_eq!(
+        s.handle(Up(Point::new(600, 600))),
+        SelectionOutcome::Pending
+    );
+}
+
+#[test]
+fn drag_past_the_screen_edge_is_clipped() {
+    let out = run(&[
+        Down(Point::new(100, 100)),
+        Move(Point::new(-500, -500)),
+        Up(Point::new(-500, -500)),
+    ]);
+    assert_eq!(out, SelectionOutcome::Region(Rect::new(0, 0, 101, 101)));
+}
+
+#[test]
+fn current_rect_only_after_threshold() {
+    let mut s = Selection::new(desktop(), 4);
+    s.handle(Down(Point::new(10, 10)));
+    s.handle(Move(Point::new(12, 12)));
+    assert_eq!(s.current_rect(), None);
+    s.handle(Move(Point::new(30, 12)));
+    assert_eq!(s.current_rect(), Some(Rect::new(10, 10, 31, 13)));
+}
+
+#[test]
+fn move_without_press_does_nothing() {
+    assert_eq!(
+        run(&[Move(Point::new(1, 1)), Up(Point::new(5, 5))]),
+        SelectionOutcome::Pending
+    );
+}
+
+fn with_windows() -> Selection {
+    let mut s = Selection::new(desktop(), 4);
+    s.set_windows(vec![
+        Rect::new(100, 100, 400, 300),   // topmost
+        Rect::new(50, 50, 900, 700),     // behind it
+        Rect::new(1800, -20, 2500, 500), // spans both monitors, above the top edge
+    ]);
+    s
+}
+
+#[test]
+fn click_picks_the_topmost_window_under_the_pointer() {
+    let mut s = with_windows();
+    s.handle(Down(Point::new(200, 200)));
+    assert_eq!(
+        s.handle(Up(Point::new(201, 200))),
+        SelectionOutcome::Region(Rect::new(100, 100, 400, 300))
+    );
+    let mut s = with_windows();
+    s.handle(Down(Point::new(800, 600)));
+    assert_eq!(
+        s.handle(Up(Point::new(800, 600))),
+        SelectionOutcome::Region(Rect::new(50, 50, 900, 700))
+    );
+}
+
+#[test]
+fn picked_window_is_clipped_to_the_desktop() {
+    let mut s = with_windows();
+    s.handle(Down(Point::new(2000, 10)));
+    assert_eq!(
+        s.handle(Up(Point::new(2000, 10))),
+        SelectionOutcome::Region(Rect::new(1800, 0, 2500, 500))
+    );
+}
+
+#[test]
+fn click_with_no_window_picks_the_monitor() {
+    let mut s = with_windows();
+    s.handle(Down(Point::new(3000, 1500)));
+    assert_eq!(
+        s.handle(Up(Point::new(3000, 1500))),
+        SelectionOutcome::Region(Rect::from_size(1920, 0, 3840, 2160))
+    );
+}
+
+#[test]
+fn hover_highlights_the_target_and_a_drag_replaces_it() {
+    let mut s = with_windows();
+    assert_eq!(s.highlight(), None);
+    s.handle(Move(Point::new(150, 150)));
+    assert_eq!(s.highlight(), Some(Rect::new(100, 100, 400, 300)));
+    s.handle(Down(Point::new(150, 150)));
+    assert_eq!(s.highlight(), Some(Rect::new(100, 100, 400, 300)));
+    s.handle(Move(Point::new(600, 500)));
+    assert_eq!(s.highlight(), Some(Rect::new(150, 150, 601, 501)));
+}

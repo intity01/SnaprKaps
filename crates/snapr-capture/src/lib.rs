@@ -13,6 +13,7 @@ mod gpu;
 mod job;
 pub mod monitors;
 pub mod readback;
+pub mod toplevel;
 
 pub use gpu::Gpu;
 pub use job::{Canvas, CaptureJob};

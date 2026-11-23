@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use snapr_annotate::Rgba;
 use snapr_capture::readback::{self, Mapped};
-use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
-use snapr_core::{Desktop, Rect, Selection, SelectionEvent, SelectionOutcome};
+use snapr_capture::{monitors, toplevel, Canvas, CaptureJob, Gpu};
+use snapr_core::{Desktop, Point, Rect, Selection, SelectionEvent, SelectionOutcome};
 use snapr_overlay::{Overlay, OverlayEvent};
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use crate::pixels::to_image;
 use crate::toast::Toast;
-use crate::trace::{Timings, Trace};
+use crate::trace::{ms, Timings, Trace};
 
 /// How long to wait for the screen capture before giving up.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -117,8 +117,17 @@ impl App {
             .iter()
             .find(|m| m.primary)
             .map_or(4, |m| m.px(DRAG_THRESHOLD));
+        // After the overlay is up and the capture started, so neither waits for this.
+        let mut selection = Selection::new(desktop.clone(), threshold);
+        selection.set_windows(toplevel::visible_windows(std::process::id()));
+        let mut at = POINT::default();
+        // SAFETY: plain query with a valid out pointer.
+        if unsafe { GetCursorPos(&mut at) }.is_ok() {
+            selection.handle(SelectionEvent::Move(Point::new(at.x, at.y)));
+            let _ = self.overlay.draw(selection.highlight());
+        }
         self.session = Some(Session {
-            selection: Selection::new(desktop.clone(), threshold),
+            selection,
             desktop,
             job: Some(job),
             canvas: None,
@@ -154,7 +163,7 @@ impl App {
                 crate::host::stop_watchdog(self.owner);
                 s.job = None;
                 s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
-                let rect = s.selection.current_rect();
+                let rect = s.selection.highlight();
                 let shown = self
                     .overlay
                     .set_canvas(&canvas)
@@ -186,7 +195,7 @@ impl App {
             };
             match s.selection.handle(sel_event) {
                 SelectionOutcome::Pending => {
-                    let rect = s.selection.current_rect();
+                    let rect = s.selection.highlight();
                     let _ = self.overlay.draw(rect);
                 }
                 SelectionOutcome::Region(r) => self.finish(Some(r)),
@@ -279,10 +288,6 @@ impl App {
         self.gpu = None;
         trim_memory();
     }
-}
-
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1000.0
 }
 
 /// Hands unused pages back to Windows after a capture, so the idle footprint stays small.

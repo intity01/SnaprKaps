@@ -1,4 +1,7 @@
 //! The drag-to-select state machine, free of any window or input API.
+//!
+//! A press released without dragging picks the window under the pointer (from the list the
+//! caller gives, topmost first), or the whole monitor when no window is there.
 
 use crate::geometry::{Point, Rect};
 use crate::monitor::Desktop;
@@ -26,7 +29,10 @@ pub enum SelectionOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
-    Idle,
+    /// Not pressed; `hover` is the last pointer position seen, if any.
+    Idle {
+        hover: Option<Point>,
+    },
     Pressed {
         anchor: Point,
         current: Point,
@@ -40,6 +46,8 @@ enum State {
 pub struct Selection {
     desktop: Desktop,
     drag_threshold: i32,
+    /// Visible top-level windows, topmost first, in physical pixels.
+    windows: Vec<Rect>,
     state: State,
 }
 
@@ -50,12 +58,42 @@ impl Selection {
         Self {
             desktop,
             drag_threshold: drag_threshold.max(1),
-            state: State::Idle,
+            windows: Vec::new(),
+            state: State::Idle { hover: None },
         }
     }
 
     pub fn desktop(&self) -> &Desktop {
         &self.desktop
+    }
+
+    /// Sets the windows a click can pick: visible top-level windows, topmost first.
+    pub fn set_windows(&mut self, windows: Vec<Rect>) {
+        self.windows = windows;
+    }
+
+    /// What a click at `p` would capture: the topmost window there (clipped to the desktop),
+    /// else the monitor under `p`.
+    pub fn target_at(&self, p: Point) -> Option<Rect> {
+        let bounds = self.desktop.bounds();
+        self.windows
+            .iter()
+            .find(|w| w.contains(p))
+            .and_then(|w| w.intersect(&bounds))
+            .or_else(|| self.desktop.nearest_monitor(p).map(|m| m.rect))
+    }
+
+    /// The rectangle to highlight now: the drag in progress, or else what a click would pick.
+    pub fn highlight(&self) -> Option<Rect> {
+        match self.state {
+            State::Idle { hover: Some(p) } => self.target_at(p),
+            State::Pressed {
+                anchor,
+                dragged: false,
+                ..
+            } => self.target_at(anchor),
+            _ => self.current_rect(),
+        }
     }
 
     /// The rectangle to draw right now, if a drag is in progress.
@@ -76,7 +114,13 @@ impl Selection {
         }
         match (self.state, event) {
             (_, SelectionEvent::Cancel) => self.finish(SelectionOutcome::Cancelled),
-            (State::Idle, SelectionEvent::Down(p)) => {
+            (State::Idle { .. }, SelectionEvent::Move(p)) => {
+                self.state = State::Idle {
+                    hover: Some(self.on_screen(p)),
+                };
+                SelectionOutcome::Pending
+            }
+            (State::Idle { .. }, SelectionEvent::Down(p)) => {
                 let p = self.on_screen(p);
                 self.state = State::Pressed {
                     anchor: p,
@@ -110,8 +154,8 @@ impl Selection {
                 let region = if dragged || self.far_enough(anchor, p) {
                     self.clip(anchor, p)
                 } else {
-                    match self.desktop.nearest_monitor(anchor) {
-                        Some(m) => m.rect,
+                    match self.target_at(anchor) {
+                        Some(r) => r,
                         None => return self.finish(SelectionOutcome::Cancelled),
                     }
                 };
@@ -141,95 +185,5 @@ impl Selection {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::monitor::Monitor;
-
-    fn desktop() -> Desktop {
-        Desktop::new(vec![
-            Monitor {
-                rect: Rect::from_size(0, 0, 1920, 1080),
-                dpi: 96,
-                primary: true,
-            },
-            Monitor {
-                rect: Rect::from_size(1920, 0, 3840, 2160),
-                dpi: 144,
-                primary: false,
-            },
-        ])
-    }
-
-    fn run(events: &[SelectionEvent]) -> SelectionOutcome {
-        let mut s = Selection::new(desktop(), 4);
-        events.iter().map(|e| s.handle(*e)).last().unwrap()
-    }
-
-    use SelectionEvent::*;
-
-    #[test]
-    fn drag_across_monitors_selects_region() {
-        let out = run(&[
-            Down(Point::new(1800, 10)),
-            Move(Point::new(2000, 50)),
-            Up(Point::new(2100, 99)),
-        ]);
-        assert_eq!(
-            out,
-            SelectionOutcome::Region(Rect::new(1800, 10, 2101, 100))
-        );
-    }
-
-    #[test]
-    fn click_without_drag_selects_monitor_under_pointer() {
-        let out = run(&[
-            Down(Point::new(3000, 900)),
-            Move(Point::new(3001, 901)),
-            Up(Point::new(3002, 900)),
-        ]);
-        assert_eq!(
-            out,
-            SelectionOutcome::Region(Rect::from_size(1920, 0, 3840, 2160))
-        );
-    }
-
-    #[test]
-    fn cancel_at_any_time_gives_cancelled_and_then_nothing() {
-        let mut s = Selection::new(desktop(), 4);
-        s.handle(Down(Point::new(5, 5)));
-        s.handle(Move(Point::new(500, 500)));
-        assert_eq!(s.handle(Cancel), SelectionOutcome::Cancelled);
-        assert_eq!(
-            s.handle(Up(Point::new(600, 600))),
-            SelectionOutcome::Pending
-        );
-    }
-
-    #[test]
-    fn drag_past_the_screen_edge_is_clipped() {
-        let out = run(&[
-            Down(Point::new(100, 100)),
-            Move(Point::new(-500, -500)),
-            Up(Point::new(-500, -500)),
-        ]);
-        assert_eq!(out, SelectionOutcome::Region(Rect::new(0, 0, 101, 101)));
-    }
-
-    #[test]
-    fn current_rect_only_after_threshold() {
-        let mut s = Selection::new(desktop(), 4);
-        s.handle(Down(Point::new(10, 10)));
-        s.handle(Move(Point::new(12, 12)));
-        assert_eq!(s.current_rect(), None);
-        s.handle(Move(Point::new(30, 12)));
-        assert_eq!(s.current_rect(), Some(Rect::new(10, 10, 31, 13)));
-    }
-
-    #[test]
-    fn move_without_press_does_nothing() {
-        assert_eq!(
-            run(&[Move(Point::new(1, 1)), Up(Point::new(5, 5))]),
-            SelectionOutcome::Pending
-        );
-    }
-}
+#[path = "selection_tests.rs"]
+mod tests;
