@@ -26,8 +26,8 @@ synthetic keypress and drag for both tools):
 snapr's overlay reaches its first composited frame in 10.1 ms (a stricter inside view), and
 `snapr.exe` is about 220 KB.
 
-Memory while idle: the working set is about 1.5 MB because snapr trims it after each capture,
-but the private memory is about 110–125 MB. Almost all of that is the Direct3D device and
+Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
+but the private memory is about 130 MB. Almost all of that is the Direct3D device and
 overlay renderer, which snapr keeps ready so the overlay appears in milliseconds instead of
 over 100 ms.
 
@@ -36,9 +36,21 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 "first frame composited" time is shown too. Your numbers will differ. Run the benchmark
 yourself (see below).
 
-These numbers are from before the editor was added. The benchmark now also covers the toast,
-the editor, pen frames, memory after the editor and auto-save (`--scenario all`), but it has
-not been run on that build yet.
+The race above was measured before the editor was added. On the current build
+(`--scenario all`, 20 runs, 2026-11-23), snapr alone:
+
+| | median |
+| --- | --- |
+| Hotkey to overlay visible | 5.2 ms |
+| Release to clipboard | 5.9 ms |
+| Release to thumbnail toast | 8.6 ms |
+| Toast click to editor, first window / later windows | 109 ms / 39 ms |
+| Slowest editor frame while drawing with the pen (work, not counting the wait for the display) | 2.2 ms (max) |
+| Working set after closing every editor | 0.8 MB |
+
+With auto-save on, capture times stay the same (release to clipboard 5.9 ms) and all 20
+files are written. After an editor has been opened, snapr keeps about 270 MB of private
+memory (the editor's Direct3D device, driver caches and fonts), against about 130 MB before.
 
 ## Use
 

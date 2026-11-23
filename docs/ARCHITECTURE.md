@@ -37,8 +37,8 @@ clear the overlay frame, trim the working set
 ```
 
 Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
-context stay alive between captures. The working set is trimmed to ~1.5 MB, but the private
-commit is ~110–125 MB, mostly GPU driver allocations. Creating them on demand instead would
+context stay alive between captures. The working set is trimmed to ~3 MB, but the private
+commit is ~130 MB, mostly GPU driver allocations. Creating them on demand instead would
 make every capture start in over 100 ms.
 
 Two decisions make the overlay instant:
@@ -79,8 +79,15 @@ history (500 steps), rendering and export with `tiny-skia`, and has no `unsafe` 
 window. Every tool, undo/redo and the exported pixels are unit tested without a window. The
 editor window only turns input into model calls and shows the rendered canvas.
 
-**Drawing.** The canvas is rendered on the CPU only when the document changes; while a shape
-is being dragged, egui draws a live preview on top of the last canvas instead. Text in the
+**Drawing.** The canvas is rendered on the CPU only when the document changes, and when
+shapes are only added on top, only the new shapes are drawn onto the cached pixels. While a
+shape is being dragged, egui draws a live preview on top of the last canvas instead. On the
+GPU the canvas is 512-pixel tiles, each its own texture with a 1-pixel border from its
+neighbours (no seams with bilinear filtering); a change replaces only the tiles it touches.
+`egui-directx11` 0.8 cannot update part of a colour texture (its partial path handles only
+the font atlas and hits `unreachable!`, which aborts snapr), so whole tiles are replaced
+instead. When the last editor closes, the device context is cleared and flushed so the driver
+frees the closed windows' textures and swap chains at once. Text in the
 export uses Segoe UI → Leelawadee UI → Segoe UI Emoji glyphs without shaping.
 
 ### Choosing the editor's renderer
@@ -98,8 +105,10 @@ lazily. A spike measured egui on our own Win32 window with `egui-directx11` (rel
 The device itself was not counted there. Creating the first D3D11 device in a process takes
 about 205 ms, a second one about 17 ms (8 fresh processes, `examples/device_time.rs` in
 `snapr-capture`). snapr already has its capture device, so the editor's own device costs the
-smaller figure. The click-to-first-frame time in the real app is now measured by
-`snapr-bench --scenario editor`, but it has not been run yet.
+smaller figure. In the real app, `snapr-bench --scenario all` measures 109 ms
+from the toast click to the first editor frame of the process and 39 ms for later windows
+(medians, 2026-11-23); `examples/cycles.rs` in `snapr-editor` opens and closes editors
+without input to measure first frames and memory.
 
 Rejected: `eframe`/`winit` (brings its own event loop; snapr already runs a Win32 message
 loop) and `glow`/OpenGL (a new GL context per window, no reuse of Direct3D).
@@ -163,7 +172,7 @@ frame. See the README for current numbers.
 
 With `--scenario all` it also measures, from outside, release → toast visible; and from the
 trace, the toast click → first editor frame shown (the first window of the process and the
-later ones apart), the slowest editor frame (input to present) during a pen stroke, and the
+later ones apart), the slowest editor frame during a pen stroke (its work; the wait in `Present` for the display is reported apart), and the
 working set after every editor window is closed (the editor thread trims it then). A second
 snapr run with auto-save on into a temporary folder repeats the capture checks and counts the
 files. snapr gets its own temporary settings file through `--settings`, so the user's file is

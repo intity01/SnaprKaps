@@ -29,4 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `snapr-bench --scenario autosave|editor|all`: release to toast, toast click to the first
   editor frame (first and later windows), pen frame times, memory after closing the editor,
   and captures with auto-save on. `snapr --settings <file>` reads another settings file.
-- The working set is trimmed when the last editor window closes.
+- The working set is trimmed when the last editor window closes, after the Direct3D context
+  is flushed so the closed windows' GPU memory is freed.
+- The editor canvas is drawn incrementally (only new shapes) and kept on the GPU as 512-px
+  tiles; a stroke replaces only the tiles it touches.
+- `snapr-editor/examples/cycles.rs`: opens and closes editors without input, printing first
+  frame times and memory.
