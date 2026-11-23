@@ -228,8 +228,8 @@ impl View {
                 let _ = snapr_clipboard::copy_text(self.hwnd, t);
             }
         }
-        let cursor = win::cursor(platform.cursor_icon);
-        win::with_inbox(self.hwnd, |ib| ib.cursor = Some(cursor));
+        let cursor = crate::cursor::cursor(platform.cursor_icon);
+        win::with_inbox(self.hwnd, |ib| ib.cursor = cursor);
         if let Ok(rtv) = self.surface.target(gpu) {
             // SAFETY: clearing a live render target on the device's immediate context.
             unsafe {

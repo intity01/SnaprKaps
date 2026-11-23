@@ -6,6 +6,7 @@
 
 mod bar;
 mod canvas;
+mod cursor;
 mod gfx;
 mod keys;
 mod nav;

@@ -28,7 +28,7 @@ pub struct Inbox {
     pub dirty: bool,
     pub focused: Option<bool>,
     /// Set by the editor after each frame; shown on WM_SETCURSOR.
-    pub cursor: Option<PCWSTR>,
+    pub cursor: Option<HCURSOR>,
     tracking: bool,
     utf16: keys::Utf16,
 }
@@ -230,9 +230,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 return Some(LRESULT(0));
             }
             WM_SETCURSOR if (lp.0 & 0xFFFF) as u32 == HTCLIENT => {
-                let id = ib.cursor.unwrap_or(IDC_ARROW);
-                // SAFETY: loading a system cursor by id and showing it.
-                unsafe { SetCursor(LoadCursorW(None, id).ok()) };
+                let c = ib
+                    .cursor
+                    .or_else(|| crate::cursor::cursor(egui::CursorIcon::Default));
+                // SAFETY: showing a live cursor handle.
+                unsafe { SetCursor(c) };
                 return Some(LRESULT(1));
             }
             _ => return None,
@@ -267,23 +269,5 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         Some(r) if msg != WM_SIZE && msg != WM_SETFOCUS && msg != WM_KILLFOCUS => r,
         // SAFETY: default handling for everything we do not fully own.
         _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
-    }
-}
-
-/// The Win32 cursor for an egui cursor icon.
-pub fn cursor(icon: egui::CursorIcon) -> PCWSTR {
-    use egui::CursorIcon as C;
-    match icon {
-        C::Text => IDC_IBEAM,
-        C::Crosshair => IDC_CROSS,
-        C::PointingHand => IDC_HAND,
-        C::Move | C::Grab | C::Grabbing | C::AllScroll => IDC_SIZEALL,
-        C::NotAllowed | C::NoDrop => IDC_NO,
-        C::Wait | C::Progress => IDC_WAIT,
-        C::ResizeHorizontal | C::ResizeEast | C::ResizeWest | C::ResizeColumn => IDC_SIZEWE,
-        C::ResizeVertical | C::ResizeNorth | C::ResizeSouth | C::ResizeRow => IDC_SIZENS,
-        C::ResizeNeSw | C::ResizeNorthEast | C::ResizeSouthWest => IDC_SIZENESW,
-        C::ResizeNwSe | C::ResizeNorthWest | C::ResizeSouthEast => IDC_SIZENWSE,
-        _ => IDC_ARROW,
     }
 }
