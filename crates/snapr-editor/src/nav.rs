@@ -1,5 +1,5 @@
 //! Zooming and panning the canvas with the mouse: Ctrl+wheel zooms about the pointer, the
-//! wheel scrolls (Shift+wheel sideways), and Space+drag or a middle-button drag pans.
+//! wheel scrolls (Shift+wheel sideways), and Space+drag or a middle- or right-button drag pans.
 
 use egui::{Event, Key, PointerButton, Rect};
 use snapr_annotate::shape::{Pt, RectF};
@@ -59,15 +59,21 @@ pub fn navigate(v: &mut View, ui: &egui::Ui, resp: &egui::Response, ppp: f32) ->
     }
     let typing = ui.ctx().wants_keyboard_input();
     let space = !typing && ui.input(|i| i.key_down(Key::Space));
-    let (primary_pressed, middle_pressed) = ui.input(|i| {
+    let (primary_pressed, primary_down, other_pressed) = ui.input(|i| {
+        let other = [PointerButton::Middle, PointerButton::Secondary]
+            .into_iter()
+            .find(|b| i.pointer.button_pressed(*b));
         (
             i.pointer.button_pressed(PointerButton::Primary),
-            i.pointer.button_pressed(PointerButton::Middle),
+            i.pointer.button_down(PointerButton::Primary),
+            other,
         )
     });
     if v.pan.is_none() && hovered {
-        if middle_pressed {
-            v.pan = Some(PointerButton::Middle);
+        // Middle or right button: hold to grab the image, release to let go. Not during a
+        // left-button drag, whose release the drawing tools still need.
+        if let Some(b) = other_pressed.filter(|_| !primary_down) {
+            v.pan = Some(b);
         } else if primary_pressed && space {
             v.pan = Some(PointerButton::Primary);
         }
