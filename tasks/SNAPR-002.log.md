@@ -230,3 +230,23 @@ interval. Fixed for real, not only measured:
   then patches its CPU copy and re-uploads the texture (no new texture, no full conversion).
 - Bench: editor rounds now capture the whole primary monitor (corner to corner).
 Not measured yet: the owner's rerun of `--scenario editor`.
+
+## Fix round 2 — snapr aborted after the first editor round (2026-11-23)
+
+Owner's rerun of `--scenario editor` (evidence `bench-editor.json`): round 1 worked at full
+screen with pen frame work **1.0 ms** (limit 6.94; Present wait 13.2 ms reported apart), then
+rounds 2–20 "overlay never appeared", and the working set read 0.03 MB: snapr had exited.
+Root cause (read in the dependency source, not guessed): egui-directx11 0.8
+`texture.rs::update_partial` handles only `ImageData::Font`; a partial update of a colour
+image reaches `unreachable!()`. snapr's release profile is `panic = "abort"`, so the editor
+thread's panic ended the process right after the first stroke committed (the frame after the
+release, when the texture delta was applied).
+Fix: no partial texture updates at all. `snapr-editor/src/tiles.rs` holds the canvas as
+512-px tiles, each its own egui texture with a 1-px border from its neighbours (no seams with
+bilinear filtering); a dirty area replaces only the whole tiles it touches, which uses the
+renderer's whole-texture path that was already in use. 3 tests (layout covers the image,
+border and UV, a change at a tile edge refreshes both tiles).
+Rejected: vendoring a patched egui-directx11 (486-line file under crates/** breaks the
+300-line rule, or needs a path outside this contract's scope).
+Lesson for the retro: a dependency's `unreachable!` plus `panic = "abort"` turns into a silent
+exit; the bench caught it only because it checks every round.

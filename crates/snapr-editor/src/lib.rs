@@ -10,6 +10,7 @@ mod keys;
 mod output;
 mod paint;
 mod stroke;
+mod tiles;
 mod ui;
 mod view;
 mod win;

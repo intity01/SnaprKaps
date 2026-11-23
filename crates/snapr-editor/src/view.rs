@@ -1,8 +1,8 @@
-//! One editor window: its document, egui context, canvas texture and swap chain.
+//! One editor window: its document, egui context, canvas tiles and swap chain.
 
 use std::time::{Duration, Instant};
 
-use egui::{ColorImage, TextureHandle, TextureOptions, ViewportId};
+use egui::ViewportId;
 use snapr_annotate::canvas::{Canvas, Dirty};
 use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Shape};
 use snapr_settings::Saver;
@@ -11,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOW
 
 use crate::gfx::{Gpu, Surface};
 use crate::stroke::{primary, Stroke};
+use crate::tiles::Tiles;
 use crate::ui::{self, TextBox};
 use crate::win;
 use crate::{ms, Config, Report, Reporter};
@@ -28,7 +29,7 @@ pub struct View {
     ctx: egui::Context,
     renderer: egui_directx11::Renderer,
     surface: Surface,
-    canvas: Option<TextureHandle>,
+    canvas: Option<Tiles>,
     /// The canvas pixels on the CPU, kept so new shapes can be drawn on top.
     cpu: Option<Canvas>,
     rendered: Option<(u64, Option<usize>)>,
@@ -108,9 +109,9 @@ impl View {
         }
     }
 
-    /// The canvas texture, rendered again when the document changed. A text shape being
-    /// edited is hidden: the text box shows it instead.
-    pub fn canvas(&mut self) -> TextureHandle {
+    /// Draws the canvas into `rect` at `scale`, rendering it again first if the document
+    /// changed. A text shape being edited is hidden: the text box shows it instead.
+    pub fn paint_canvas(&mut self, painter: &egui::Painter, rect: egui::Rect, scale: f32) {
         let editing = self.text.as_ref().and_then(|t| t.index);
         let key = (self.ed.revision, editing);
         if self.rendered != Some(key) || self.canvas.is_none() {
@@ -130,25 +131,15 @@ impl View {
                 }
             };
             let cpu = self.cpu.as_ref().expect("set just above");
-            let (w, h) = (cpu.width(), cpu.height());
-            let opts = TextureOptions::LINEAR;
-            let image = |x, y, w: u32, h: u32| {
-                ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &cpu.rgba(x, y, w, h))
-            };
-            match (&mut self.canvas, dirty) {
-                (Some(_), Dirty::None) => {}
-                (Some(t), Dirty::Area { x, y, w, h }) => {
-                    t.set_partial([x as usize, y as usize], image(x, y, w, h), opts)
-                }
-                (Some(t), Dirty::All) => t.set(image(0, 0, w, h), opts),
-                (None, _) => {
-                    let all = image(0, 0, w, h);
-                    self.canvas = Some(self.ctx.load_texture("canvas", all, opts))
-                }
+            match &mut self.canvas {
+                Some(t) => t.update(cpu, dirty),
+                None => self.canvas = Some(Tiles::new(&self.ctx, cpu)),
             }
             self.rendered = Some(key);
         }
-        self.canvas.clone().expect("set just above")
+        if let Some(t) = &self.canvas {
+            t.paint(painter, rect, scale);
+        }
     }
 
     /// The image as it would be exported now.

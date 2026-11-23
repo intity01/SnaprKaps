@@ -1,6 +1,6 @@
 //! The canvas: the rendered image, live previews, pointer gestures and the text box.
 
-use egui::{Color32, Key, Modifiers, Rect, Sense};
+use egui::{Key, Modifiers, Rect, Sense};
 use phantom_kit::theme::ACCENT;
 use snapr_annotate::shape::Pt;
 use snapr_annotate::{Gesture, Rgba, Shape, Tool};
@@ -33,7 +33,6 @@ fn fit(avail: Rect, img: (u32, u32), ppp: f32) -> Map {
 }
 
 pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
-    let tex = v.canvas();
     let m = fit(
         ui.available_rect_before_wrap(),
         (v.base.width, v.base.height),
@@ -41,12 +40,7 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
     );
     let resp = ui.allocate_rect(m.rect, Sense::click_and_drag());
     let painter = ui.painter_at(m.rect);
-    painter.image(
-        tex.id(),
-        m.rect,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
-    );
+    v.paint_canvas(&painter, m.rect, m.scale);
     pointer(v, ui, &resp, m);
     if let Some(s) = v.ed.preview() {
         paint::preview(&painter, m, s);
