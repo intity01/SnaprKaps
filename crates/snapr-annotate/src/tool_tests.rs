@@ -1,4 +1,5 @@
 use super::*;
+use crate::handles::Handle;
 
 fn pt(x: f32, y: f32) -> Pt {
     Pt::new(x, y)
@@ -122,13 +123,68 @@ fn a_press_that_does_not_move_records_nothing() {
 }
 
 #[test]
-fn drawing_tools_start_a_new_shape_over_an_unselected_one() {
-    let mut ed = Editor::new(100, 100);
+fn any_tool_grabs_a_shape_and_draws_on_empty_space() {
+    let mut ed = Editor::new(200, 200);
     ed.tool = Tool::Rect;
     drag(&mut ed, pt(10.0, 10.0), pt(50.0, 50.0));
     ed.selected = None;
-    drag(&mut ed, pt(10.0, 30.0), pt(80.0, 80.0));
+    // On the outline: selects and moves it, with the rectangle tool still chosen.
+    ed.tool = Tool::Arrow;
+    drag(&mut ed, pt(10.0, 30.0), pt(20.0, 40.0));
+    assert_eq!(ed.doc.shapes.len(), 1);
+    assert_eq!(ed.selected, Some(0));
+    assert!(matches!(ed.doc.shapes[0], Shape::Rect { rect, .. } if rect.min == pt(20.0, 20.0)));
+    // Inside the box is empty space: a new arrow.
+    drag(&mut ed, pt(35.0, 35.0), pt(45.0, 45.0));
     assert_eq!(ed.doc.shapes.len(), 2);
+    assert_eq!(ed.tool, Tool::Arrow);
+}
+
+#[test]
+fn handles_resize_the_selection_in_one_undo_step() {
+    let mut ed = Editor::new(200, 200);
+    ed.tool = Tool::Blur;
+    drag(&mut ed, pt(10.0, 10.0), pt(50.0, 50.0));
+    assert_eq!(ed.selected, Some(0));
+    assert_eq!(
+        ed.hover(pt(50.0, 50.0), 4.0),
+        Some(Hover::Handle(Handle::Rect(4)))
+    );
+    drag(&mut ed, pt(51.0, 49.0), pt(90.0, 70.0));
+    assert_eq!(
+        ed.doc.shapes[0].bounds(),
+        RectF::from_points(pt(10.0, 10.0), pt(90.0, 70.0))
+    );
+    assert!(ed.undo());
+    assert_eq!(
+        ed.doc.shapes[0].bounds(),
+        RectF::from_points(pt(10.0, 10.0), pt(50.0, 50.0))
+    );
+}
+
+#[test]
+fn arrow_ends_drag_on_their_own() {
+    let mut ed = Editor::new(200, 200);
+    drag(&mut ed, pt(10.0, 10.0), pt(100.0, 10.0));
+    drag(&mut ed, pt(100.0, 10.0), pt(100.0, 80.0));
+    assert!(matches!(ed.doc.shapes[0], Shape::Arrow { from, to, .. }
+        if from == pt(10.0, 10.0) && to == pt(100.0, 80.0)));
+}
+
+#[test]
+fn the_crop_resizes_by_its_handles_and_draws_over_shapes() {
+    let mut ed = Editor::new(400, 300);
+    ed.tool = Tool::Rect;
+    drag(&mut ed, pt(50.0, 50.0), pt(150.0, 150.0));
+    ed.tool = Tool::Crop;
+    // Starting on the rectangle's outline still crops.
+    drag(&mut ed, pt(50.0, 100.0), pt(200.0, 200.0));
+    assert!(matches!(ed.doc.shapes[0], Shape::Rect { rect, .. } if rect.min == pt(50.0, 50.0)));
+    assert_eq!(ed.doc.output_rect(), (50, 100, 150, 100));
+    drag(&mut ed, pt(200.0, 150.0), pt(300.0, 150.0));
+    assert_eq!(ed.doc.output_rect(), (50, 100, 250, 100));
+    assert!(ed.undo());
+    assert_eq!(ed.doc.output_rect(), (50, 100, 150, 100));
 }
 
 #[test]
@@ -183,7 +239,7 @@ fn crop_delete_and_two_hundred_undo_steps() {
     assert_eq!(ed.doc.output_rect(), (10, 10, 100, 50));
     ed.tool = Tool::Pen;
     for i in 0..250 {
-        drag(&mut ed, pt(i as f32, 1.0), pt(i as f32, 9.0));
+        drag(&mut ed, pt(i as f32 * 10.0, 1.0), pt(i as f32 * 10.0, 9.0));
     }
     ed.delete_selected();
     assert_eq!(ed.doc.shapes.len(), 249);

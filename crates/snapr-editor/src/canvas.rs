@@ -1,9 +1,10 @@
 //! The canvas: the rendered image, live previews, pointer gestures and the text box.
 
-use egui::{Key, Modifiers, Sense};
+use egui::{CursorIcon, Key, Modifiers, Sense};
 use phantom_kit::theme::ACCENT;
+use snapr_annotate::handles::Handle;
 use snapr_annotate::shape::Pt;
-use snapr_annotate::{Gesture, Rgba, Shape, Tool};
+use snapr_annotate::{Gesture, Hover, Rgba, Shape, Tool};
 
 use crate::nav;
 use crate::paint::{self, Map};
@@ -41,14 +42,32 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
     if let Some(s) = v.ed.selected.and_then(|i| v.ed.doc.shapes.get(i)) {
         paint::selection(&painter, m, s);
     }
+    paint::handles(&painter, m, &v.ed.handles());
     text_box(v, ui, m);
     if resp.hovered() && !panning && !ui.input(|i| i.key_down(Key::Space)) {
-        let icon = if v.ed.tool == Tool::Select {
-            egui::CursorIcon::Default
-        } else {
-            egui::CursorIcon::Crosshair
-        };
-        ui.ctx().set_cursor_icon(icon);
+        let hover = ui.input(|i| i.pointer.hover_pos());
+        let over = hover.and_then(|p| v.ed.hover(m.to_image(p), reach(m)));
+        ui.ctx().set_cursor_icon(cursor(v.ed.tool, over));
+    }
+}
+
+/// How close, in image pixels, the pointer must be to grab a shape: 5 points on screen.
+fn reach(m: Map) -> f32 {
+    5.0 / m.scale
+}
+
+fn cursor(tool: Tool, over: Option<Hover>) -> CursorIcon {
+    match over {
+        Some(Hover::Handle(Handle::Rect(i))) => match i % 4 {
+            0 => CursorIcon::ResizeNwSe,
+            1 => CursorIcon::ResizeVertical,
+            2 => CursorIcon::ResizeNeSw,
+            _ => CursorIcon::ResizeHorizontal,
+        },
+        Some(Hover::Handle(_)) => CursorIcon::Crosshair,
+        Some(Hover::Shape) => CursorIcon::Move,
+        None if tool == Tool::Select => CursorIcon::Default,
+        None => CursorIcon::Crosshair,
     }
 }
 
@@ -66,7 +85,7 @@ fn pointer(v: &mut View, ui: &egui::Ui, resp: &egui::Response, m: Map) {
     let p = m.to_image(pos);
     if pressed && resp.hovered() {
         commit_text(v);
-        match v.ed.press(p, double) {
+        match v.ed.press_within(p, double, reach(m)) {
             Some(Gesture::PlaceText(at)) => {
                 let size = (v.ed.width * 6.0).clamp(10.0, 200.0);
                 v.text = Some(TextBox {

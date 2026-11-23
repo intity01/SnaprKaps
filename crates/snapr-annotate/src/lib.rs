@@ -8,8 +8,10 @@
 
 pub mod canvas;
 pub mod doc;
+pub mod edit;
 pub mod effects;
 pub mod export;
+pub mod handles;
 pub mod image;
 pub mod kind;
 pub mod png;
@@ -22,5 +24,5 @@ pub use doc::{Doc, History};
 pub use image::Image;
 pub use shape::{Pt, RectF, Rgba, Shape, Style};
 pub use text::Fonts;
-pub use tool::{Editor, Gesture, Tool};
+pub use tool::{Editor, Gesture, Hover, Tool};
 pub use zoom::Zoom;

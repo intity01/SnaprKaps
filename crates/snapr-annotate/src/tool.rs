@@ -1,7 +1,9 @@
-//! What the pointer does in the editor: draw a new shape, select and move one, or crop.
-//! Pure logic in image pixel coordinates, so every gesture is testable without a window.
+//! What the pointer does in the editor: grab a shape or a handle with any tool, draw a new
+//! shape on empty space, or crop. Pure logic in image pixel coordinates, so every gesture is
+//! testable without a window.
 
 use crate::doc::{Doc, History};
+use crate::handles::{self, Handle};
 use crate::shape::{Pt, RectF, Rgba, Shape, Style};
 
 /// Undo steps kept per editor window (R5 asks for at least 200).
@@ -11,10 +13,38 @@ use crate::kind::big_enough;
 pub use crate::kind::{Gesture, Tool};
 
 #[derive(Clone, Debug, PartialEq)]
-enum Drag {
-    New { start: Pt, shape: Shape },
-    Move { index: usize, last: Pt, moved: bool },
-    Crop { start: Pt, now: Pt },
+pub(crate) enum Drag {
+    New {
+        start: Pt,
+        shape: Shape,
+    },
+    Move {
+        index: usize,
+        last: Pt,
+        moved: bool,
+    },
+    Resize {
+        index: usize,
+        handle: Handle,
+        original: Shape,
+        moved: bool,
+    },
+    Crop {
+        start: Pt,
+        now: Pt,
+    },
+    CropResize {
+        handle: Handle,
+        original: RectF,
+        moved: bool,
+    },
+}
+
+/// What is under the pointer, for the cursor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hover {
+    Handle(Handle),
+    Shape,
 }
 
 /// The editor's document, history and pointer state.
@@ -28,12 +58,12 @@ pub struct Editor {
     pub selected: Option<usize>,
     /// Bumped on every document change, so the canvas knows when to render again.
     pub revision: u64,
-    drag: Option<Drag>,
+    pub(crate) drag: Option<Drag>,
 }
 
 /// Translucency of the highlighter (40 %).
 const HIGHLIGHT_ALPHA: u8 = 102;
-/// How close (in image pixels) a press must be to a shape to grab it.
+/// How close (in image pixels) a press must be to a shape to grab it, at 100 % zoom.
 pub const HIT_TOLERANCE: f32 = 4.0;
 
 impl Editor {
@@ -57,26 +87,53 @@ impl Editor {
         }
     }
 
-    fn changed(&mut self) {
-        self.revision += 1;
-    }
-
-    /// Records the current state for undo; call just before a change.
-    fn record(&mut self) {
-        self.history.record(&self.doc);
-    }
-
     pub fn press(&mut self, p: Pt, double_click: bool) -> Option<Gesture> {
-        // Only Select grabs shapes: drawing tools always draw, so a new stroke that starts
-        // on the previous one does not drag it away. The new shape is still selected, so a
-        // colour or width change right after drawing applies to it.
-        let hit = self.doc.hit(p, HIT_TOLERANCE);
+        self.press_within(p, double_click, HIT_TOLERANCE)
+    }
+
+    /// A press with any tool: on a handle of the selection it resizes, on a shape it selects
+    /// and moves it (a double-click on text edits it), on empty space it draws. The crop tool
+    /// does not grab shapes, so a crop can be dragged across them. `tol` is in image pixels.
+    pub fn press_within(&mut self, p: Pt, double_click: bool, tol: f32) -> Option<Gesture> {
+        let reach = tol * 1.5;
+        let cropping = self.tool == Tool::Crop;
+        if let Some(i) = self
+            .selected
+            .filter(|i| !cropping && *i < self.doc.shapes.len())
+        {
+            let original = self.doc.shapes[i].clone();
+            if let Some(handle) = handles::hit(&handles::of_shape(&original), p, reach) {
+                self.drag = Some(Drag::Resize {
+                    index: i,
+                    handle,
+                    original,
+                    moved: false,
+                });
+                return None;
+            }
+        }
+        if self.tool == Tool::Crop {
+            if let Some(original) = self.doc.crop {
+                if let Some(handle) = handles::hit(&handles::of_rect(original), p, reach) {
+                    self.drag = Some(Drag::CropResize {
+                        handle,
+                        original,
+                        moved: false,
+                    });
+                    return None;
+                }
+            }
+        } else if let Some(i) = self.doc.hit(p, tol) {
+            return self.grab(i, p, double_click);
+        }
+        self.selected = None;
+        self.start_new(p)
+    }
+
+    fn start_new(&mut self, p: Pt) -> Option<Gesture> {
         let style = self.style();
         let shape = match self.tool {
-            Tool::Select => {
-                self.selected = None;
-                return hit.and_then(|i| self.grab(i, p, double_click));
-            }
+            Tool::Select => return None,
             Tool::Crop => {
                 self.drag = Some(Drag::Crop { start: p, now: p });
                 return None;
@@ -119,7 +176,6 @@ impl Editor {
                 rect: RectF::from_points(p, p),
             },
         };
-        self.selected = None;
         self.drag = Some(Drag::New { start: p, shape });
         None
     }
@@ -138,7 +194,13 @@ impl Editor {
     }
 
     pub fn drag_to(&mut self, p: Pt) {
-        let mut moved_now = None;
+        enum Change {
+            Translate(usize, f32, f32),
+            Set(usize, Shape),
+            Crop(RectF),
+        }
+        let mut change = None;
+        let mut first = false;
         match &mut self.drag {
             None => {}
             Some(Drag::New { start, shape }) => match shape {
@@ -156,20 +218,46 @@ impl Editor {
             Some(Drag::Move { index, last, moved }) => {
                 let (dx, dy) = (p.x - last.x, p.y - last.y);
                 if dx != 0.0 || dy != 0.0 {
-                    moved_now = Some((*index, dx, dy, !*moved));
-                    *moved = true;
+                    change = Some(Change::Translate(*index, dx, dy));
+                    first = !std::mem::replace(moved, true);
                     *last = p;
                 }
             }
-            Some(Drag::Crop { now, .. }) => *now = p,
-        }
-        if let Some((index, dx, dy, first)) = moved_now {
-            if first {
-                self.record();
+            Some(Drag::Resize {
+                index,
+                handle,
+                original,
+                moved,
+            }) => {
+                let s = handles::drag_shape(original, *handle, p);
+                if self.doc.shapes.get(*index) != Some(&s) {
+                    change = Some(Change::Set(*index, s));
+                    first = !std::mem::replace(moved, true);
+                }
             }
-            self.doc.shapes[index].translate(dx, dy);
-            self.changed();
+            Some(Drag::Crop { now, .. }) => *now = p,
+            Some(Drag::CropResize {
+                handle,
+                original,
+                moved,
+            }) => {
+                let r = handles::drag_rect(*original, *handle, p);
+                if !r.is_empty() && self.doc.crop != Some(r) {
+                    change = Some(Change::Crop(r));
+                    first = !std::mem::replace(moved, true);
+                }
+            }
         }
+        let Some(change) = change else { return };
+        if first {
+            self.record();
+        }
+        match change {
+            Change::Translate(i, dx, dy) => self.doc.shapes[i].translate(dx, dy),
+            Change::Set(i, s) => self.doc.shapes[i] = s,
+            Change::Crop(r) => self.doc.crop = Some(r),
+        }
+        self.changed();
     }
 
     pub fn release(&mut self, p: Pt) {
@@ -186,104 +274,6 @@ impl Editor {
             }
             _ => {}
         }
-    }
-
-    /// The shape being drawn right now (not in the document yet), for the live preview.
-    pub fn preview(&self) -> Option<&Shape> {
-        match &self.drag {
-            Some(Drag::New { shape, .. }) => Some(shape),
-            _ => None,
-        }
-    }
-
-    /// The crop rectangle being dragged right now.
-    pub fn crop_preview(&self) -> Option<RectF> {
-        match self.drag {
-            Some(Drag::Crop { start, now }) => Some(RectF::from_points(start, now)),
-            _ => None,
-        }
-    }
-
-    pub fn add(&mut self, shape: Shape) {
-        self.record();
-        self.doc.shapes.push(shape);
-        self.selected = Some(self.doc.shapes.len() - 1);
-        self.changed();
-    }
-
-    /// Replaces a shape (a text edit); an empty text deletes it.
-    pub fn replace(&mut self, index: usize, shape: Shape) {
-        if self.doc.shapes.get(index) == Some(&shape) {
-            return;
-        }
-        self.record();
-        match shape {
-            Shape::Text { ref text, .. } if text.trim().is_empty() => {
-                self.doc.shapes.remove(index);
-                self.selected = None;
-            }
-            s => self.doc.shapes[index] = s,
-        }
-        self.changed();
-    }
-
-    pub fn delete_selected(&mut self) {
-        if let Some(i) = self.selected.take() {
-            self.record();
-            self.doc.shapes.remove(i);
-            self.changed();
-        }
-    }
-
-    /// Sets the colour for new shapes and recolours the selected one.
-    pub fn set_color(&mut self, c: Rgba) {
-        self.color = c;
-        self.edit_selected(|s| s.set_color(c));
-    }
-
-    /// Sets the stroke width for new shapes and for the selected one.
-    pub fn set_width(&mut self, w: f32) {
-        self.width = w;
-        self.edit_selected(|s| s.set_width(w));
-    }
-
-    fn edit_selected(&mut self, f: impl FnOnce(&mut Shape)) {
-        let Some(i) = self.selected else { return };
-        let mut s = self.doc.shapes[i].clone();
-        f(&mut s);
-        if s != self.doc.shapes[i] {
-            self.record();
-            self.doc.shapes[i] = s;
-            self.changed();
-        }
-    }
-
-    pub fn clear_crop(&mut self) {
-        if self.doc.crop.is_some() {
-            self.record();
-            self.doc.crop = None;
-            self.changed();
-        }
-    }
-
-    pub fn undo(&mut self) -> bool {
-        self.drag = None;
-        let done = self.history.undo(&mut self.doc);
-        self.after_history(done)
-    }
-
-    pub fn redo(&mut self) -> bool {
-        self.drag = None;
-        let done = self.history.redo(&mut self.doc);
-        self.after_history(done)
-    }
-
-    fn after_history(&mut self, done: bool) -> bool {
-        if done {
-            self.selected = None;
-            self.changed();
-        }
-        done
     }
 }
 

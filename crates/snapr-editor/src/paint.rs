@@ -218,3 +218,21 @@ pub fn history_icon(p: &Painter, r: Rect, redo: bool, c: Color32) {
         Stroke::new(1.6_f32, c),
     );
 }
+
+/// Small squares on the handles of the selection or the crop.
+pub fn handles(
+    p: &Painter,
+    m: Map,
+    hs: &[(snapr_annotate::handles::Handle, snapr_annotate::shape::Pt)],
+) {
+    for (_, at) in hs {
+        let r = Rect::from_center_size(m.to_screen(*at), egui::vec2(8.0, 8.0));
+        p.rect_filled(r, 1.5, Color32::WHITE);
+        p.rect_stroke(
+            r,
+            1.5,
+            Stroke::new(1.0_f32, phantom_kit::theme::ACCENT),
+            StrokeKind::Inside,
+        );
+    }
+}
