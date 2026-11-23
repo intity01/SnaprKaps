@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 use egui::ViewportId;
 use snapr_annotate::canvas::{Canvas, Dirty};
-use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Shape};
+use snapr_annotate::shape::RectF;
+use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Shape, Zoom};
 use snapr_settings::Saver;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
@@ -13,8 +14,8 @@ use crate::gfx::{Gpu, Surface};
 use crate::stroke::{primary, Stroke};
 use crate::tiles::Tiles;
 use crate::ui::{self, TextBox};
-use crate::win;
 use crate::{ms, Config, Report, Reporter};
+use crate::{place, win};
 
 pub struct View {
     pub hwnd: HWND,
@@ -26,6 +27,11 @@ pub struct View {
     pub note: Option<(String, Instant)>,
     pub palette: Vec<Rgba>,
     pub saver: Option<Saver>,
+    /// Zoom and pan of the canvas, and the canvas area in screen pixels (last frame's).
+    pub zoom: Zoom,
+    pub viewport: RectF,
+    /// The button dragging the image, while panning.
+    pub pan: Option<egui::PointerButton>,
     ctx: egui::Context,
     renderer: egui_directx11::Renderer,
     surface: Surface,
@@ -60,6 +66,7 @@ impl View {
         opened: (Instant, bool),
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("snapr", outer)?;
+        place::dark_title(hwnd);
         let surface = Surface::new(gpu, hwnd, win::client_size(hwnd)).map_err(|e| {
             windows::core::Error::new(windows::core::HRESULT(e.code().0), e.message())
         })?;
@@ -68,12 +75,15 @@ impl View {
         })?;
         let ctx = egui::Context::default();
         phantom_kit::theme::apply_theme(&ctx);
+        // Ctrl+0, Ctrl+plus and Ctrl+minus zoom the canvas, not egui's interface.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         ui::install_fonts(&ctx);
         let mut ed = Editor::new(base.width, base.height);
         if let Some(c) = config.palette.first() {
             ed.color = *c;
         }
         ed.width = config.width;
+        let zoom = Zoom::new((base.width, base.height));
         Ok(Self {
             hwnd,
             base,
@@ -83,6 +93,9 @@ impl View {
             note: None,
             palette: config.palette.clone(),
             saver: config.saver.clone(),
+            zoom,
+            viewport: RectF::default(),
+            pan: None,
             ctx,
             renderer,
             surface,

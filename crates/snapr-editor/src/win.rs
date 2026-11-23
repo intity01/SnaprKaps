@@ -183,21 +183,27 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 ib.tracking = false;
                 ib.events.push(Event::PointerGone);
             }
-            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP => {
-                let pressed = msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN;
-                let b = if msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP {
-                    PointerButton::Primary
-                } else {
-                    PointerButton::Secondary
+            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN
+            | WM_MBUTTONUP => {
+                let pressed = matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN);
+                let b = match msg {
+                    WM_LBUTTONDOWN | WM_LBUTTONUP => PointerButton::Primary,
+                    WM_MBUTTONDOWN | WM_MBUTTONUP => PointerButton::Middle,
+                    _ => PointerButton::Secondary,
                 };
                 ib.events.push(button(hwnd, lp, b, pressed));
                 after = After::Capture(pressed);
             }
-            WM_MOUSEWHEEL => {
-                let delta = ((wp.0 >> 16) & 0xFFFF) as u16 as i16 as f32 / 120.0;
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                let d = ((wp.0 >> 16) & 0xFFFF) as u16 as i16 as f32 / 120.0;
+                let h = msg == WM_MOUSEHWHEEL;
                 ib.events.push(Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Line,
-                    delta: egui::vec2(0.0, delta),
+                    delta: if h {
+                        egui::vec2(d, 0.0)
+                    } else {
+                        egui::vec2(0.0, d)
+                    },
                     modifiers: modifiers(),
                 });
             }

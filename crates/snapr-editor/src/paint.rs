@@ -198,3 +198,23 @@ pub fn tool_icon(p: &Painter, r: Rect, tool: Tool, c: Color32) {
         }
     }
 }
+
+/// Undo (a curved arrow turning left) or redo (turning right), centred in `r`.
+pub fn history_icon(p: &Painter, r: Rect, redo: bool, c: Color32) {
+    let k = r.width().min(r.height()) * 0.3;
+    let o = r.center() + egui::vec2(0.0, k * 0.2);
+    let dir = if redo { 1.0 } else { -1.0 };
+    let at = |a: f32| o + egui::vec2(-dir * a.cos(), -a.sin()) * k;
+    let pts: Vec<Pos2> = (0..=10).map(|i| at(i as f32 / 10.0 * 3.4)).collect();
+    p.add(egui::Shape::line(pts, Stroke::new(1.6_f32, c)));
+    let tip = at(0.0);
+    let h = k * 0.55;
+    p.line_segment(
+        [tip, tip + egui::vec2(dir * h, -h * 0.2)],
+        Stroke::new(1.6_f32, c),
+    );
+    p.line_segment(
+        [tip, tip + egui::vec2(dir * h * 0.3, -h)],
+        Stroke::new(1.6_f32, c),
+    );
+}

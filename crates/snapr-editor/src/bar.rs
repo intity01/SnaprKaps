@@ -1,0 +1,219 @@
+//! Toolbar layout without a window: which groups go on which row at a given width, whether
+//! there is room for names under the icons, and the names in English or Thai.
+
+use snapr_annotate::Tool;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Group {
+    Tools,
+    History,
+    Style,
+    Zoom,
+    /// Copy and Save, kept at the right of the first row when there is room.
+    Output,
+}
+
+/// Sizes in points.
+pub const GAP: f32 = 4.0;
+pub const SEP: f32 = 17.0;
+pub const MARGIN: f32 = 10.0;
+pub const PAD: f32 = 6.0;
+pub const ROW_GAP: f32 = 4.0;
+pub const LABELLED: f32 = 46.0;
+pub const ICON: f32 = 32.0;
+pub const DOT: f32 = 20.0;
+pub const WIDTH_BTN: f32 = 24.0;
+pub const PERCENT: f32 = 52.0;
+pub const COPY: f32 = 118.0;
+pub const SAVE: f32 = 104.0;
+/// The narrowest window, in points: the tools fit on one row as icons.
+pub const MIN_WIDTH: f32 = 380.0;
+
+fn run(n: usize, w: f32) -> f32 {
+    n as f32 * w + n.saturating_sub(1) as f32 * GAP
+}
+
+/// Button side: with names under the icons, or icons only.
+pub fn button(labels: bool) -> f32 {
+    if labels {
+        LABELLED
+    } else {
+        ICON
+    }
+}
+
+pub fn width(g: Group, labels: bool) -> f32 {
+    let b = button(labels);
+    match g {
+        Group::Tools => run(Tool::ALL.len(), b),
+        // Undo, redo, uncrop.
+        Group::History => run(3, b),
+        Group::Style => run(8, DOT) + 2.0 * GAP + run(3, WIDTH_BTN),
+        Group::Zoom => 2.0 * ICON + PERCENT + 2.0 * GAP,
+        Group::Output => COPY + GAP + SAVE,
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Plan {
+    pub labels: bool,
+    pub rows: Vec<Vec<Group>>,
+}
+
+fn pack(avail: f32, labels: bool) -> Option<Vec<Vec<Group>>> {
+    let main = [Group::Tools, Group::History, Group::Style, Group::Zoom];
+    if main
+        .iter()
+        .chain([Group::Output].iter())
+        .any(|g| width(*g, labels) > avail)
+    {
+        return None;
+    }
+    let out = width(Group::Output, labels) + SEP;
+    let mut rows: Vec<Vec<Group>> = vec![Vec::new()];
+    let mut used = 0.0;
+    let mut cap = avail - out;
+    if width(Group::Tools, labels) > cap {
+        cap = avail;
+    }
+    for g in main {
+        let w = width(g, labels) + if used > 0.0 { SEP } else { 0.0 };
+        if used > 0.0 && used + w > cap {
+            rows.push(Vec::new());
+            used = 0.0;
+            cap = avail;
+        }
+        used += if used > 0.0 { w } else { width(g, labels) };
+        rows.last_mut().expect("never empty").push(g);
+    }
+    // Copy and Save: top right when the first row kept room for them, else wherever they fit.
+    if avail - row_width(&rows[0], labels) >= out {
+        rows[0].push(Group::Output);
+    } else if let Some(last) = rows
+        .last_mut()
+        .filter(|r| avail - row_width(r, labels) >= out)
+    {
+        last.push(Group::Output);
+    } else {
+        rows.push(vec![Group::Output]);
+    }
+    Some(rows)
+}
+
+fn row_width(row: &[Group], labels: bool) -> f32 {
+    let sum: f32 = row.iter().map(|g| width(*g, labels)).sum();
+    sum + row.len().saturating_sub(1) as f32 * SEP
+}
+
+/// The layout for a toolbar `width` points wide. Names under the icons unless they would
+/// need more rows than icons alone.
+pub fn plan(width: f32) -> Plan {
+    let avail = width.max(MIN_WIDTH) - 2.0 * MARGIN;
+    let icons = pack(avail, false).unwrap_or_else(|| {
+        vec![vec![
+            Group::Tools,
+            Group::History,
+            Group::Style,
+            Group::Zoom,
+            Group::Output,
+        ]]
+    });
+    match pack(avail, true) {
+        Some(rows) if rows.len() <= icons.len() => Plan { labels: true, rows },
+        _ => Plan {
+            labels: false,
+            rows: icons,
+        },
+    }
+}
+
+/// Toolbar height in points for a window `width` points wide.
+pub fn height(width: f32) -> f32 {
+    let p = plan(width);
+    let n = p.rows.len() as f32;
+    n * button(p.labels) + (n - 1.0) * ROW_GAP + 2.0 * PAD
+}
+
+/// Names shown in the toolbar.
+pub struct Names {
+    pub thai: bool,
+}
+
+impl Names {
+    pub fn tool(&self, t: Tool) -> &'static str {
+        let (en, th) = match t {
+            Tool::Select => ("Select", "เลือก"),
+            Tool::Arrow => ("Arrow", "ลูกศร"),
+            Tool::Rect => ("Box", "กรอบ"),
+            Tool::Pen => ("Pen", "ปากกา"),
+            Tool::Highlight => ("Marker", "ไฮไลต์"),
+            Tool::Text => ("Text", "ข้อความ"),
+            Tool::Step => ("Step", "ลำดับ"),
+            Tool::Blur => ("Blur", "เบลอ"),
+            Tool::Pixelate => ("Mosaic", "โมเสก"),
+            Tool::Crop => ("Crop", "ครอป"),
+        };
+        self.pick(en, th)
+    }
+
+    pub fn pick(&self, en: &'static str, th: &'static str) -> &'static str {
+        if self.thai {
+            th
+        } else {
+            en
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wide_window_has_one_labelled_row_with_copy_at_the_right() {
+        let p = plan(1400.0);
+        assert!(p.labels);
+        assert_eq!(p.rows.len(), 1);
+        assert_eq!(p.rows[0].last(), Some(&Group::Output));
+    }
+
+    #[test]
+    fn copy_stays_on_the_first_row_when_the_rest_wraps() {
+        let p = plan(1000.0);
+        assert!(p.labels);
+        assert_eq!(p.rows.len(), 2);
+        assert!(p.rows[0].contains(&Group::Output));
+    }
+
+    #[test]
+    fn every_width_fits_every_row() {
+        let mut last = usize::MAX;
+        for w in (380..2000).step_by(10) {
+            let w = w as f32;
+            let p = plan(w);
+            for row in &p.rows {
+                assert!(row_width(row, p.labels) <= w - 2.0 * MARGIN, "{w}: {row:?}");
+            }
+            let n: usize = p.rows.iter().map(|r| r.len()).sum();
+            assert_eq!(n, 5, "{w}: every group once");
+            assert!(
+                p.rows.len() <= last,
+                "{w}: a wider window never needs more rows"
+            );
+            last = p.rows.len();
+        }
+    }
+
+    #[test]
+    fn the_narrowest_window_still_shows_everything() {
+        let p = plan(MIN_WIDTH);
+        assert!(!p.rows.is_empty());
+        assert!(height(100.0) == height(MIN_WIDTH));
+    }
+
+    #[test]
+    fn names_follow_the_language() {
+        assert_eq!(Names { thai: false }.tool(Tool::Pen), "Pen");
+        assert_eq!(Names { thai: true }.tool(Tool::Pen), "ปากกา");
+    }
+}

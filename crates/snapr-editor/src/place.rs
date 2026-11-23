@@ -1,0 +1,135 @@
+//! Where a new editor window goes and how big it is, its dark title bar, and the Windows
+//! display language.
+
+use std::ffi::c_void;
+
+use snapr_annotate::Image;
+use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW};
+
+use crate::toolbar;
+
+/// The window's outer rectangle on the monitor under the cursor, centred in its work area:
+/// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
+/// as large as the work area (the canvas then opens fitted).
+pub fn placement(img: &Image) -> RECT {
+    let mut pt = POINT::default();
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut dpi, mut dpi_y) = (96u32, 96u32);
+    // SAFETY: plain queries with valid out pointers.
+    unsafe {
+        let _ = GetCursorPos(&mut pt);
+        let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        let _ = GetMonitorInfoW(mon, &mut mi);
+        let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    let dpi = dpi.max(96);
+    let ppp = dpi as f32 / 96.0;
+    let mut frame = RECT::default();
+    // SAFETY: valid in/out pointer; plain computation.
+    let _ = unsafe {
+        AdjustWindowRectExForDpi(&mut frame, WS_OVERLAPPEDWINDOW, false, WS_EX_APPWINDOW, dpi)
+    };
+    let (fw, fh) = (frame.right - frame.left, frame.bottom - frame.top);
+    let work = mi.rcWork;
+    let (max_w, max_h) = (work.right - work.left, work.bottom - work.top);
+    let size = client_size(img, ppp, (max_w - fw, max_h - fh));
+    let (w, h) = (size.0 + fw, size.1 + fh);
+    let left = work.left + (max_w - w) / 2;
+    let top = work.top + (max_h - h) / 2;
+    RECT {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}
+
+/// Client size in pixels for `img` at `ppp` pixels per point, at most `max`.
+pub fn client_size(img: &Image, ppp: f32, max: (i32, i32)) -> (i32, i32) {
+    let min_w = ((toolbar::MIN_WIDTH * ppp).ceil() as i32).min(max.0);
+    let w = (img.width as i32).clamp(min_w, max.0.max(min_w));
+    let bar = (toolbar::height(w as f32 / ppp) * ppp).ceil() as i32;
+    let h = (img.height as i32 + bar).clamp((240.0 * ppp) as i32, max.1.max(240));
+    (w, h)
+}
+
+fn colorref(c: egui::Color32) -> COLORREF {
+    COLORREF(c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16)
+}
+
+/// A dark title bar in the toolbar's colour (Windows 11; older builds ignore the colours).
+pub fn dark_title(hwnd: HWND) {
+    let on: i32 = 1;
+    let caption = colorref(phantom_kit::theme::BG_WINDOW);
+    let text = colorref(phantom_kit::theme::TEXT_PRIMARY);
+    // SAFETY: each pointer is to a live local of the size passed.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &on as *const i32 as *const c_void,
+            4,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR,
+            &caption as *const COLORREF as *const c_void,
+            4,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_TEXT_COLOR,
+            &text as *const COLORREF as *const c_void,
+            4,
+        );
+    }
+}
+
+/// Whether Windows shows its interface in Thai.
+pub fn thai_ui() -> bool {
+    // SAFETY: plain query.
+    let lang = unsafe { GetUserDefaultUILanguage() };
+    lang & 0x3FF == 0x1E
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn img(w: u32, h: u32) -> Image {
+        Image::from_bgra(w, h, vec![0; (w * h * 4) as usize]).expect("image")
+    }
+
+    #[test]
+    fn a_small_image_gets_a_window_that_fits_it() {
+        let (w, h) = client_size(&img(800, 500), 1.0, (1900, 1000));
+        assert_eq!(w, 800);
+        assert_eq!(h, 500 + toolbar::height(800.0).ceil() as i32);
+    }
+
+    #[test]
+    fn a_tiny_image_still_gets_room_for_the_toolbar() {
+        let (w, _) = client_size(&img(50, 50), 1.5, (1900, 1000));
+        assert_eq!(w, (toolbar::MIN_WIDTH * 1.5).ceil() as i32);
+    }
+
+    #[test]
+    fn a_large_image_is_limited_to_the_work_area() {
+        assert_eq!(
+            client_size(&img(3840, 2160), 1.25, (1900, 1000)),
+            (1900, 1000)
+        );
+    }
+}

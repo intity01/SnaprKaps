@@ -16,9 +16,11 @@ pub mod png;
 pub mod shape;
 pub mod text;
 pub mod tool;
+pub mod zoom;
 
 pub use doc::{Doc, History};
 pub use image::Image;
 pub use shape::{Pt, RectF, Rgba, Shape, Style};
 pub use text::Fonts;
 pub use tool::{Editor, Gesture, Tool};
+pub use zoom::Zoom;

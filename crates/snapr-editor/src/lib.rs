@@ -4,13 +4,17 @@
 //! All editor windows live on one editor thread, started the first time an editor opens, so
 //! the capture thread never waits for the editor and egui costs nothing until it is used.
 
+mod bar;
 mod canvas;
 mod gfx;
 mod keys;
+mod nav;
 mod output;
 mod paint;
+mod place;
 mod stroke;
 mod tiles;
+mod toolbar;
 mod ui;
 mod view;
 mod win;
@@ -22,14 +26,10 @@ use std::time::{Duration, Instant};
 
 use snapr_annotate::{Fonts, Image, Rgba};
 use snapr_settings::Saver;
-use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, SetProcessWorkingSetSize, INFINITE,
 };
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub use output::default_name;
@@ -126,39 +126,6 @@ impl Editors {
     }
 }
 
-/// The window's outer rectangle: the image at one image pixel per screen pixel plus the
-/// toolbar, inside the work area of the monitor under the cursor, centred.
-fn placement(img: &Image) -> RECT {
-    let mut pt = POINT::default();
-    let mut mi = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: plain queries with valid out pointers.
-    let dpi = unsafe {
-        let _ = GetCursorPos(&mut pt);
-        let _ = GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi);
-        GetDpiForSystem()
-    };
-    let work = mi.rcWork;
-    let ppp = dpi as f32 / 96.0;
-    let frame_w = 16;
-    let frame_h = 39 + (ui::TOOLBAR * ppp) as i32;
-    let max_w = work.right - work.left;
-    let max_h = work.bottom - work.top;
-    let min_w = (ui::MIN_WIDTH * ppp) as i32 + frame_w;
-    let w = (img.width as i32 + frame_w).clamp(min_w.min(max_w), max_w);
-    let h = (img.height as i32 + frame_h).clamp(360.min(max_h), max_h);
-    let left = work.left + (max_w - w) / 2;
-    let top = work.top + (max_h - h) / 2;
-    RECT {
-        left,
-        top,
-        right: left + w,
-        bottom: top + h,
-    }
-}
-
 fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: Config) {
     let mut msg = MSG::default();
     // SAFETY: creates this thread's message queue before its id is published.
@@ -181,7 +148,7 @@ fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize
             }
             if msg.message == WM_OPEN {
                 while let Ok((img, clicked)) = rx.try_recv() {
-                    let outer = placement(&img);
+                    let outer = place::placement(&img);
                     let opened = (clicked, std::mem::replace(&mut cold, false));
                     match view::View::open(&gpu, img, fonts.clone(), &config, outer, opened) {
                         Ok(v) => views.push(v),

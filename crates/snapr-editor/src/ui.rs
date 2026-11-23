@@ -2,16 +2,15 @@
 
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Key, Modifiers, Sense};
-use phantom_kit::theme::{ACCENT, BG_CARD, BG_WINDOW, TEXT_PRIMARY, TEXT_SECONDARY};
+use egui::{Color32, Key, Modifiers};
 use snapr_annotate::{Rgba, Tool};
 
 use crate::output;
-use crate::paint;
+use crate::toolbar;
 use crate::view::View;
 
 use crate::canvas::canvas;
-pub use crate::canvas::{commit_text, TextBox};
+pub use crate::canvas::TextBox;
 
 pub const PALETTE: [Rgba; 8] = [
     Rgba(255, 59, 48, 255),
@@ -24,10 +23,6 @@ pub const PALETTE: [Rgba; 8] = [
     Rgba(255, 255, 255, 255),
 ];
 pub const WIDTHS: [f32; 3] = [2.0, 4.0, 8.0];
-/// Toolbar height in points (also used to size the window).
-pub const TOOLBAR: f32 = 48.0;
-/// Narrowest client width, in points, that fits every toolbar item without overlap.
-pub const MIN_WIDTH: f32 = 980.0;
 
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
@@ -44,14 +39,7 @@ pub fn install_fonts(ctx: &egui::Context) {
 
 pub fn frame(v: &mut View, ctx: &egui::Context) {
     shortcuts(v, ctx);
-    egui::TopBottomPanel::top("toolbar")
-        .exact_height(TOOLBAR)
-        .frame(
-            egui::Frame::new()
-                .fill(BG_WINDOW)
-                .inner_margin(egui::Margin::symmetric(10, 8)),
-        )
-        .show(ctx, |ui| ui.horizontal_centered(|ui| toolbar(v, ui)));
+    toolbar::show(v, ctx);
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(Color32::from_rgb(18, 18, 21)))
         .show(ctx, |ui| canvas(v, ui));
@@ -79,6 +67,20 @@ fn shortcuts(v: &mut View, ctx: &egui::Context) {
     if take(Modifiers::NONE, Key::Escape) {
         v.ed.selected = None;
     }
+    let vp = v.viewport;
+    if take(Modifiers::COMMAND, Key::Num0) {
+        v.zoom.fit(vp);
+    }
+    if take(Modifiers::COMMAND, Key::Num1) {
+        v.zoom.actual(vp);
+    }
+    if take(Modifiers::COMMAND, Key::Plus) || take(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus)
+    {
+        v.zoom.step(vp, true);
+    }
+    if take(Modifiers::COMMAND, Key::Minus) {
+        v.zoom.step(vp, false);
+    }
     for t in Tool::ALL {
         if let Some(k) = Key::from_name(&t.key().to_string()) {
             if take(Modifiers::NONE, k) {
@@ -95,7 +97,7 @@ fn autosave(v: &View, img: snapr_annotate::Image) {
     }
 }
 
-fn copy(v: &mut View) {
+pub fn copy(v: &mut View) {
     let img = v.exported();
     let msg = match output::copy(v.hwnd, &img) {
         Ok(()) => {
@@ -107,7 +109,7 @@ fn copy(v: &mut View) {
     v.note = Some((msg, Instant::now() + Duration::from_millis(1500)));
 }
 
-fn save(v: &mut View) {
+pub fn save(v: &mut View) {
     let img = v.exported();
     let msg = match output::save_dialog(v.hwnd, &img) {
         Ok(Some(path)) => {
@@ -118,84 +120,4 @@ fn save(v: &mut View) {
         Err(e) => format!("Save failed: {e}"),
     };
     v.note = Some((msg, Instant::now() + Duration::from_millis(2500)));
-}
-
-fn tool_button(ui: &mut egui::Ui, tool: Tool, on: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::click());
-    let bg = if on {
-        ACCENT
-    } else if resp.hovered() {
-        BG_CARD
-    } else {
-        Color32::TRANSPARENT
-    };
-    ui.painter().rect_filled(r, 8.0, bg);
-    let fg = if on { Color32::WHITE } else { TEXT_PRIMARY };
-    paint::tool_icon(ui.painter(), r, tool, fg);
-    resp.on_hover_text(format!("{} ({})", tool.name(), tool.key()))
-}
-
-fn toolbar(v: &mut View, ui: &mut egui::Ui) {
-    ui.spacing_mut().item_spacing.x = 4.0;
-    for t in Tool::ALL {
-        if tool_button(ui, t, v.ed.tool == t).clicked() {
-            commit_text(v);
-            v.ed.tool = t;
-        }
-    }
-    ui.add_space(10.0);
-    for c in v.palette.clone() {
-        let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::click());
-        ui.painter().circle_filled(r.center(), 8.0, paint::color(c));
-        if v.ed.color == c {
-            ui.painter()
-                .circle_stroke(r.center(), 10.0, egui::Stroke::new(1.5_f32, TEXT_PRIMARY));
-        }
-        if resp.clicked() {
-            v.ed.set_color(c);
-            if let Some(tb) = &mut v.text {
-                tb.color = c;
-            }
-        }
-    }
-    ui.add_space(8.0);
-    for w in WIDTHS {
-        let (r, resp) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::click());
-        let on = (v.ed.width - w).abs() < 0.01;
-        if on || resp.hovered() {
-            ui.painter().rect_filled(r, 6.0, BG_CARD);
-        }
-        ui.painter()
-            .circle_filled(r.center(), w / 2.0 + 1.0, TEXT_PRIMARY);
-        if resp.on_hover_text(format!("Width {w}")).clicked() {
-            v.ed.set_width(w);
-        }
-    }
-    ui.add_space(8.0);
-    if ui
-        .add_enabled(v.ed.history.can_undo(), egui::Button::new("Undo"))
-        .clicked()
-    {
-        v.ed.undo();
-    }
-    if ui
-        .add_enabled(v.ed.history.can_redo(), egui::Button::new("Redo"))
-        .clicked()
-    {
-        v.ed.redo();
-    }
-    if v.ed.doc.crop.is_some() && ui.button("Uncrop").clicked() {
-        v.ed.clear_crop();
-    }
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if phantom_kit::widgets::primary_button(ui, "Copy", false).clicked() {
-            copy(v);
-        }
-        if phantom_kit::widgets::quiet_button(ui, "Save").clicked() {
-            save(v);
-        }
-        if let Some((msg, _)) = &v.note {
-            ui.colored_label(TEXT_SECONDARY, msg);
-        }
-    });
 }

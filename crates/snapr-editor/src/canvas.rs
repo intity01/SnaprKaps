@@ -1,10 +1,11 @@
 //! The canvas: the rendered image, live previews, pointer gestures and the text box.
 
-use egui::{Key, Modifiers, Rect, Sense};
+use egui::{Key, Modifiers, Sense};
 use phantom_kit::theme::ACCENT;
 use snapr_annotate::shape::Pt;
 use snapr_annotate::{Gesture, Rgba, Shape, Tool};
 
+use crate::nav;
 use crate::paint::{self, Map};
 use crate::view::View;
 
@@ -18,30 +19,19 @@ pub struct TextBox {
     pub focus: bool,
 }
 
-/// The largest rect with the image's aspect ratio that fits `avail`, never upscaled
-/// beyond one image pixel per physical pixel.
-fn fit(avail: Rect, img: (u32, u32), ppp: f32) -> Map {
-    let natural = 1.0 / ppp;
-    let scale = (avail.width() / img.0 as f32)
-        .min(avail.height() / img.1 as f32)
-        .min(natural);
-    let size = egui::vec2(img.0 as f32, img.1 as f32) * scale;
-    Map {
-        rect: Rect::from_center_size(avail.center(), size),
-        scale,
-    }
-}
-
 pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
-    let m = fit(
-        ui.available_rect_before_wrap(),
-        (v.base.width, v.base.height),
-        ui.ctx().pixels_per_point(),
-    );
-    let resp = ui.allocate_rect(m.rect, Sense::click_and_drag());
-    let painter = ui.painter_at(m.rect);
+    let avail = ui.available_rect_before_wrap();
+    let ppp = ui.ctx().pixels_per_point();
+    v.viewport = nav::viewport(avail, ppp);
+    let resp = ui.allocate_rect(avail, Sense::click_and_drag());
+    let panning = nav::navigate(v, ui, &resp, ppp);
+    v.zoom.layout(v.viewport);
+    let m = nav::map(v, ppp);
+    let painter = ui.painter_at(avail);
     v.paint_canvas(&painter, m.rect, m.scale);
-    pointer(v, ui, &resp, m);
+    if !panning {
+        pointer(v, ui, &resp, m);
+    }
     if let Some(s) = v.ed.preview() {
         paint::preview(&painter, m, s);
     }
@@ -52,7 +42,7 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
         paint::selection(&painter, m, s);
     }
     text_box(v, ui, m);
-    if resp.hovered() {
+    if resp.hovered() && !panning && !ui.input(|i| i.key_down(Key::Space)) {
         let icon = if v.ed.tool == Tool::Select {
             egui::CursorIcon::Default
         } else {
