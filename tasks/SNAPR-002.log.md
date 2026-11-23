@@ -292,3 +292,17 @@ interval; the check reads frame work (2.0 ms), but the longest gap between frame
 The bench sends a move every `sleep(8 ms)` (already above 6.94 ms, and Windows' default
 timer can stretch it to ~15.6 ms) and the editor draws on input, so the gap may be the input
 pacing; not proven. Owner decides.
+
+## D1 investigation: pen frame gap (2026-11-23)
+
+Owner chose "prove it first". Bench drag changed to one move per 1 ms, paced by the clock
+(`input::drag_paced`), and the longest gap between moves sent is now reported
+(`pen_input_max_gap_ms`). Result (`bench-pen-1ms.json`): input gap 1.7 ms max, but the editor's
+frame gap went to 35.2 ms and Present waited 34.5 ms; work 3.2 ms. **Hypothesis disproved:**
+the gap is not the bench's input pacing.
+Reproduced without real input in `snapr-editor/examples/pen_stall.rs` (mouse messages posted to
+the window at 1 ms): gaps of 7.1 ms (one refresh) with one missed refresh (13.9 ms) in about
+half the strokes, on random frames. Tried: waitable swap chain with maximum frame latency 1
+(work 1.8→1.2 ms, Present wait 14→7.7 ms, misses unchanged, first frame +4 ms; reverted) and
+THREAD_PRIORITY_HIGHEST (no change; reverted). Evidence `pen-stall.txt`. Cause not found;
+the 35 ms with SendInput (system input path) vs 14 ms with posted messages is also unexplained.

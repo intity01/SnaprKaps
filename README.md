@@ -46,11 +46,13 @@ alone:
 | Release to clipboard (median) | 6.7 ms |
 | Release to thumbnail toast (median) | 8.7 ms |
 | Toast click to editor: first window of the process (one per run) / later windows (median) | 120 ms / 39 ms |
-| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0 ms / 15.0 ms |
+| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0 ms / 15.0 ms (3.2 ms / 35.2 ms with 1000 Hz input, `bench-pen-1ms.json`) |
 | Working set after closing every editor | 0.8 MB |
 
 The pen gap is longer than one refresh of this 144 Hz display (6.9 ms): the frame work is
-short, but `Present` waited up to 14.0 ms for the display.
+short, but now and then a frame misses a refresh and `Present` waits for the next one. It is
+not the drawing (under 2 ms) and not the benchmark's input pacing (1.7 ms apart at most);
+the cause is not found yet (`tasks/SNAPR-002.evidence/pen-stall.txt`).
 
 With auto-save on, capture times stay the same (release to clipboard 6.2 ms) and all 20
 files are written. After an editor has been opened, snapr keeps about 285 MB of private

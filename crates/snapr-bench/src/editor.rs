@@ -63,7 +63,10 @@ fn one_round(clip: &ClipboardWatch, e: &mut Editor) -> Result<(), &'static str> 
     let c = watch::client_rect(watch::EDITOR).ok_or("the editor window closed")?;
     let (cx, cy) = center(c);
     let (from, to) = ((cx - 200, cy - 60), (cx + 200, cy + 60));
-    input::drag_to_release(from, to, 60, 8);
+    // One move per millisecond for 0.5 s, like a 1000 Hz mouse, so the editor is never
+    // waiting for input longer than one refresh.
+    let input_gap = input::drag_paced(from, to, 500, Duration::from_millis(1));
+    e.pen_input_max_gap.push(input_gap);
     input::release(to);
     sleep(Duration::from_millis(300));
     watch::close(watch::EDITOR);

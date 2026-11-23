@@ -94,6 +94,32 @@ pub fn drag_to_release(from: (i32, i32), to: (i32, i32), steps: i32, step_ms: u6
     sleep(Duration::from_millis(step_ms));
 }
 
+/// Like [`drag_to_release`], but paced by the clock instead of `sleep` (which Windows may
+/// round up to ~15.6 ms): one move every `step`, like a 1000 Hz mouse at `step` = 1 ms.
+/// Returns the longest time between two moves actually sent, in ms.
+pub fn drag_paced(from: (i32, i32), to: (i32, i32), steps: i32, step: Duration) -> f64 {
+    send(&[mouse(from.0, from.1, MOUSE_EVENT_FLAGS(0))]);
+    sleep(Duration::from_millis(10));
+    send(&[mouse(from.0, from.1, MOUSEEVENTF_LEFTDOWN)]);
+    let start = std::time::Instant::now();
+    let mut last = start;
+    let mut longest = Duration::ZERO;
+    for i in 1..=steps {
+        let due = start + step * i as u32;
+        while std::time::Instant::now() < due {
+            std::hint::spin_loop();
+        }
+        let x = from.0 + (to.0 - from.0) * i / steps;
+        let y = from.1 + (to.1 - from.1) * i / steps;
+        send(&[mouse(x, y, MOUSE_EVENT_FLAGS(0))]);
+        let now = std::time::Instant::now();
+        longest = longest.max(now - last);
+        last = now;
+    }
+    sleep(Duration::from_millis(10));
+    longest.as_secs_f64() * 1000.0
+}
+
 pub fn release(at: (i32, i32)) {
     send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTUP)]);
 }

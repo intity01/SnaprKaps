@@ -70,6 +70,8 @@ pub struct Editor {
     pub pen_max_present: Vec<f64>,
     pub pen_max_gap: Vec<f64>,
     pub pen_frames: Vec<f64>,
+    /// Longest time between two synthetic mouse moves the bench sent during a stroke.
+    pub pen_input_max_gap: Vec<f64>,
     /// Working set after every editor window was closed.
     pub after_mb: Option<f64>,
     pub after_private_mb: Option<f64>,
@@ -90,6 +92,7 @@ impl Editor {
             ("pen_max_present_ms", max(&self.pen_max_present)),
             ("pen_max_gap_ms", max(&self.pen_max_gap)),
             ("pen_frames_median", median(&self.pen_frames)),
+            ("pen_input_max_gap_ms", max(&self.pen_input_max_gap)),
             ("after_close_working_set_mb", self.after_mb),
             ("after_close_private_mb", self.after_private_mb),
         ];
