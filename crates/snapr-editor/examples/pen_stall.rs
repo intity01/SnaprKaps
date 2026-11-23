@@ -1,5 +1,7 @@
 //! Draws pen strokes in one editor window by posting mouse messages to it (the real mouse and
-//! keyboard are not touched) and prints every stroke's frame timings.
+//! keyboard are not touched) and prints every stroke's frame timings. Each new stroke starts on
+//! empty canvas, away from earlier strokes and the selection's handles (a press on a shape
+//! grabs it). Then each stroke is grabbed and dragged, and those drags are timed too.
 //! The 1920×1080 image is synthetic. cargo run --release -p snapr-editor --example pen_stall [strokes]
 
 use std::sync::mpsc::channel;
@@ -90,20 +92,43 @@ fn main() {
     post(hwnd, WM_KEYDOWN, 0x50, 0, 0); // P: pen
     post(hwnd, WM_KEYUP, 0x50, 0, 0);
     std::thread::sleep(Duration::from_millis(100));
-    for i in 0..strokes {
-        let dy = (i as i32 % 10) * 30 - 150;
-        stroke(hwnd, (cx - 300, cy + dy), (cx + 300, cy + dy + 40), 500);
-        match wait(|r| matches!(r, Report::Stroke { .. })) {
-            Some(Report::Stroke {
-                frames,
-                max_frame_ms,
-                max_present_ms,
-                max_gap_ms,
-            }) => println!(
-                "stroke {:2}: frames {frames:3}, max work {max_frame_ms:5.2} ms, max present {max_present_ms:5.2} ms, max gap {max_gap_ms:5.2} ms",
+    // Flat strokes on rows far enough apart that a press never lands on an earlier one.
+    let rows = strokes.max(1) as i32;
+    let gap = (c.bottom * 8 / 10 / rows).max(12);
+    let top = cy - gap * (rows - 1) / 2;
+    let (left, right) = (cx - 300, cx + 300);
+    let report = |what: &str, i: usize| match wait(|r| matches!(r, Report::Stroke { .. })) {
+        Some(Report::Stroke {
+            frames,
+            max_frame_ms,
+            max_present_ms,
+            max_gap_ms,
+        }) => {
+            println!(
+                "{what} {:2}: frames {frames:3}, max work {max_frame_ms:5.2} ms, max present {max_present_ms:5.2} ms, max gap {max_gap_ms:5.2} ms",
                 i + 1
-            ),
-            _ => return eprintln!("no stroke report {}", i + 1),
+            );
+            true
+        }
+        _ => {
+            eprintln!("no {what} report {}", i + 1);
+            false
+        }
+    };
+    for i in 0..strokes {
+        let y = top + gap * i as i32;
+        stroke(hwnd, (left, y), (right, y), 500);
+        if !report("stroke", i) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // Grab each stroke in its middle and drag it a little to the right.
+    for i in 0..strokes {
+        let y = top + gap * i as i32;
+        stroke(hwnd, (cx, y), (cx + 40, y), 500);
+        if !report("drag  ", i) {
+            return;
         }
         std::thread::sleep(Duration::from_millis(200));
     }

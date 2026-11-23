@@ -17,6 +17,7 @@ pub mod image;
 pub mod kind;
 pub mod pdf;
 pub mod png;
+mod repaint;
 pub mod shape;
 pub mod text;
 pub mod tool;
