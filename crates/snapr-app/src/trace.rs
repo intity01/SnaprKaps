@@ -93,8 +93,8 @@ pub fn report_json(r: Report) -> String {
             max_gap_ms,
         } => format!(
             concat!(
-                "{{{{\"pen_frames\":{},\"pen_max_frame_ms\":{:.3},",
-                "\"pen_max_present_ms\":{:.3},\"pen_max_gap_ms\":{:.3}}}}}"
+                "{{\"pen_frames\":{},\"pen_max_frame_ms\":{:.3},",
+                "\"pen_max_present_ms\":{:.3},\"pen_max_gap_ms\":{:.3}}}"
             ),
             frames, max_frame_ms, max_present_ms, max_gap_ms
         ),
@@ -139,8 +139,10 @@ mod tests {
             max_present_ms: 7.0,
             max_gap_ms: 9.0,
         });
-        assert!(s.contains("\"pen_frames\":40") && s.contains("\"pen_max_frame_ms\":3.500"));
-        assert!(s.contains("\"pen_max_present_ms\":7.000") && s.ends_with('}'));
+        assert_eq!(
+            s,
+            "{\"pen_frames\":40,\"pen_max_frame_ms\":3.500,\"pen_max_present_ms\":7.000,\"pen_max_gap_ms\":9.000}"
+        );
         assert_eq!(report_json(Report::AllClosed), "{\"editors_closed\":true}");
     }
 }

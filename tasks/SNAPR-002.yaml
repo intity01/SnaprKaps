@@ -156,6 +156,14 @@ verification:
   packet_secret_files: []
   packet_exclude:
     - "Cargo.lock"
+    # blind: the author's decision log and the next tasks' notes are not sent
+    - "tasks/SNAPR-002.log.md"
+    - "tasks/SNAPR-003.interview.md"
+    - "tasks/SNAPR-003.spike-wgc.md"
+    - "tasks/SNAPR-004.interview.md"
+    - "tasks/SNAPR-004.yaml"
+    - "tasks/QUESTIONS.md"
+    - "docs/research/2026-11-23-agent-tooling-review.md"
   max_fix_iterations: 3
 
 # 8. ความเสี่ยงและสิทธิ์

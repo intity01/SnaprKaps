@@ -103,11 +103,11 @@ lazily. A spike measured egui on our own Win32 window with `egui-directx11` (rel
 | A device and a swap chain already made (as in snapr) | **34 / 42 ms** | 24 / 27 ms |
 
 The device itself was not counted there. Creating the first D3D11 device in a process takes
-about 205 ms, a second one about 17 ms (8 fresh processes, `examples/device_time.rs` in
-`snapr-capture`). snapr already has its capture device, so the editor's own device costs the
-smaller figure. In the real app, `snapr-bench --scenario all` measures 109 ms
-from the toast click to the first editor frame of the process and 39 ms for later windows
-(medians, 2026-11-23); `examples/cycles.rs` in `snapr-editor` opens and closes editors
+about 191 ms, a second one about 17 ms (medians of 8 fresh processes,
+`examples/device_time.rs` in `snapr-capture`, `tasks/SNAPR-002.evidence/device-time.txt`). snapr already has its capture device, so the editor's own device costs the
+smaller figure. In the real app, `snapr-bench --scenario all` measured 120 ms
+from the toast click to the first editor frame of the process (one sample per run) and a 39 ms
+median for later windows (2026-11-23, `tasks/SNAPR-002.evidence/bench-docs.json`); `examples/cycles.rs` in `snapr-editor` opens and closes editors
 without input to measure first frames and memory.
 
 Rejected: `eframe`/`winit` (brings its own event loop; snapr already runs a Win32 message

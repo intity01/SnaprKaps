@@ -24,7 +24,7 @@ synthetic keypress and drag for both tools):
 </p>
 
 snapr's overlay reaches its first composited frame in 10.1 ms (a stricter inside view), and
-`snapr.exe` is about 220 KB.
+`snapr.exe` is about 3 MB (the editor's egui and tiny-skia are linked in).
 
 Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
 but the private memory is about 130 MB. Almost all of that is the Direct3D device and
@@ -37,20 +37,26 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 yourself (see below).
 
 The race above was measured before the editor was added. On the current build
-(`--scenario all`, 20 runs, 2026-11-23), snapr alone:
+(`--scenario all`, 20 runs, 2026-11-23, `tasks/SNAPR-002.evidence/bench-docs.json`), snapr
+alone:
 
-| | median |
+| | |
 | --- | --- |
-| Hotkey to overlay visible | 5.2 ms |
-| Release to clipboard | 5.9 ms |
-| Release to thumbnail toast | 8.6 ms |
-| Toast click to editor, first window / later windows | 109 ms / 39 ms |
-| Slowest editor frame while drawing with the pen (work, not counting the wait for the display) | 2.2 ms (max) |
+| Hotkey to overlay visible (median) | 6.2 ms |
+| Release to clipboard (median) | 6.7 ms |
+| Release to thumbnail toast (median) | 8.7 ms |
+| Toast click to editor: first window of the process (one per run) / later windows (median) | 120 ms / 39 ms |
+| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0 ms / 15.0 ms |
 | Working set after closing every editor | 0.8 MB |
 
-With auto-save on, capture times stay the same (release to clipboard 5.9 ms) and all 20
-files are written. After an editor has been opened, snapr keeps about 270 MB of private
+The pen gap is longer than one refresh of this 144 Hz display (6.9 ms): the frame work is
+short, but `Present` waited up to 14.0 ms for the display.
+
+With auto-save on, capture times stay the same (release to clipboard 6.2 ms) and all 20
+files are written. After an editor has been opened, snapr keeps about 285 MB of private
 memory (the editor's Direct3D device, driver caches and fonts), against about 130 MB before.
+Opening and closing the editor 20 more times levels off instead of growing
+(`snapr-editor/examples/cycles.rs`).
 
 ## Use
 

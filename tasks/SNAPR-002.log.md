@@ -278,3 +278,17 @@ bound f32: From<f64> is not satisfied` (a future-incompatibility warning in 1.10
 error). Locally rustc 1.96.0 did not warn. Fix: `_f32` suffix on the width literals.
 Lesson for the retro: CI follows `stable`; the local toolchain was 5 releases behind, so
 "clippy clean locally" was not the same check as CI.
+
+## Blind verifier round 1: ACCEPT_WITH_FIXES (2026-11-23)
+
+claude-sonnet-5-5 subagent, read-only, packet without this log (`packet_exclude` now lists the
+author's log and the next tasks' notes). Report and the author's check of each defect:
+`tasks/SNAPR-002.evidence/verifier-r1.md`. Fixed: docs numbers now cite a frozen
+`bench-docs.json` (run-dod rewrites bench.json each time), exe size (3.17 MB, not 220 KB),
+device times re-measured (`device-time.txt`, 191/17 ms), private memory after the editor
+(~285 MB) and the 20-cycle level (`cycles.txt`), the `{{...}}` stroke trace line (test now
+exact), the cycles.rs comment. Open: D1, the pen gap. R10 says no frame over the refresh
+interval; the check reads frame work (2.0 ms), but the longest gap between frames is 15.0 ms.
+The bench sends a move every `sleep(8 ms)` (already above 6.94 ms, and Windows' default
+timer can stretch it to ~15.6 ms) and the editor draws on input, so the gap may be the input
+pacing; not proven. Owner decides.

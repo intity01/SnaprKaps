@@ -54,8 +54,9 @@ fn main() {
         ..Default::default()
     };
     let editors = Editors::start(config);
-    // snapr starts the editor thread at launch, long before the first click: let the
-    // Direct3D device and fonts be created first so round 1 measures what a user sees.
+    // Let the editor thread create its Direct3D device and fonts first, so round 1 measures
+    // opening a window only. In snapr the thread starts on the first toast click, so its
+    // cold first frame also includes the device (~17 ms, see docs/ARCHITECTURE.md).
     std::thread::sleep(Duration::from_secs(2));
     let (ws0, pv0) = memory_mb();
     println!("before: working set {ws0:.1} MB, private {pv0:.1} MB");
