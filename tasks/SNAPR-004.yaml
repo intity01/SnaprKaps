@@ -29,6 +29,8 @@ scope:
   allowed_paths:
     - "Cargo.toml"
     - "Cargo.lock"
+    # R13 asks for this file by name; added 2026-11-23 when it was created.
+    - "rust-toolchain.toml"
     - ".github/**"
     - "crates/**"
     - "docs/**"

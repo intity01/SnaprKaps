@@ -1,5 +1,6 @@
 //! Pass/fail targets: SNAPR-001 R7 for capture, SNAPR-002 R10 for the toast, editor, pen
-//! and auto-save. Platform-free so it is unit tested.
+//! and auto-save, SNAPR-004 R10 and R13 for the pen's frame gap and the bench's own input.
+//! Platform-free so it is unit tested.
 
 use crate::report::{max, median, Result};
 
@@ -8,6 +9,11 @@ pub const MAX_CLIPBOARD_MS: f64 = 30.0;
 pub const MAX_TOAST_MS: f64 = 50.0;
 pub const MAX_EDITOR_FIRST_FRAME_MS: f64 = 150.0;
 pub const MAX_IDLE_MB: f64 = 15.0;
+/// Longest gap between pen frames, in refresh intervals: no refresh skipped (SNAPR-004 R10).
+pub const MAX_PEN_GAP_REFRESHES: f64 = 1.5;
+/// Longest gap between the bench's own pen moves, in refresh intervals: input slower than
+/// this could not show a gap under the limit above, so the run is rejected (SNAPR-004 R13).
+pub const MAX_INPUT_GAP_REFRESHES: f64 = 0.5;
 
 #[derive(Debug, PartialEq)]
 pub struct Check {
@@ -85,6 +91,16 @@ impl Result {
                 self.refresh_ms,
             ));
             c.push(check(
+                "bench's own pen input: longest gap between moves, ms",
+                max(&e.pen_input_max_gap),
+                self.refresh_ms * MAX_INPUT_GAP_REFRESHES,
+            ));
+            c.push(check(
+                "longest gap between editor frames while drawing with the pen, ms",
+                max(&e.pen_max_gap),
+                self.refresh_ms * MAX_PEN_GAP_REFRESHES,
+            ));
+            c.push(check(
                 "working set after closing every editor, MB",
                 e.after_mb,
                 MAX_IDLE_MB,
@@ -150,10 +166,23 @@ mod tests {
             cold: vec![90.0],
             warm: vec![30.0, 40.0],
             pen_max_frame: vec![2.0, 4.0],
+            pen_max_gap: vec![7.5, 10.0],
+            pen_input_max_gap: vec![1.2, 3.4],
             after_mb: Some(8.0),
             ..Default::default()
         });
         assert!(r.checks().iter().all(|c| c.pass), "{:?}", r.checks());
+        // A skipped refresh (gap over 1.5 x 6.9 ms) fails.
+        if let Some(e) = r.editor.as_mut() {
+            e.pen_max_gap = vec![10.4];
+        }
+        assert!(!r.checks().iter().all(|c| c.pass));
+        // Input slower than half a refresh rejects the run even when the frames look fine.
+        if let Some(e) = r.editor.as_mut() {
+            e.pen_max_gap = vec![7.0];
+            e.pen_input_max_gap = vec![3.5];
+        }
+        assert!(!r.checks().iter().all(|c| c.pass));
         if let Some(e) = r.editor.as_mut() {
             e.cold = vec![151.0];
         }

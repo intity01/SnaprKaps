@@ -111,6 +111,48 @@ pub fn ms(d: std::time::Duration) -> f64 {
 mod tests {
     use super::{report_json, Report, Timings};
 
+    /// Every trace line must be one valid JSON object (a format slip once wrote `{{`).
+    fn parse(line: &str) -> serde_json::Map<String, serde_json::Value> {
+        match serde_json::from_str(line) {
+            Ok(serde_json::Value::Object(m)) => m,
+            other => panic!("not a JSON object: {line} ({other:?})"),
+        }
+    }
+
+    #[test]
+    fn every_line_parses_as_json_with_the_values_written() {
+        let t = Timings {
+            up_to_clipboard_ms: 1.5,
+            frames: 3,
+            copied: true,
+            ..Default::default()
+        };
+        let m = parse(&t.to_json());
+        assert_eq!(m["up_to_clipboard_ms"], 1.5);
+        assert_eq!(m["frames"], 3);
+        assert_eq!(m["copied"], true);
+        let reports = [
+            Report::FirstFrame {
+                ms: 51.25,
+                cold: true,
+            },
+            Report::Stroke {
+                frames: 40,
+                max_frame_ms: 3.5,
+                max_present_ms: 7.0,
+                max_gap_ms: 9.0,
+            },
+            Report::AllClosed,
+        ];
+        for r in reports {
+            let m = parse(&report_json(r));
+            assert!(!m.is_empty());
+        }
+        let m = parse(&report_json(reports[1]));
+        assert_eq!(m["pen_max_gap_ms"], 9.0);
+        assert_eq!(m["pen_frames"], 40);
+    }
+
     #[test]
     fn json_line_has_every_field() {
         let t = Timings {

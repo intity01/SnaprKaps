@@ -170,6 +170,15 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_same_numbers_a_json_parser_reads() {
+        let line = "{\"hotkey_to_overlay_ms\":12.500,\"frames\":7,\"pen_max_gap_ms\":9.125,\"copied\":true}";
+        let parsed: serde_json::Value = serde_json::from_str(line).expect("valid JSON");
+        for key in ["hotkey_to_overlay_ms", "frames", "pen_max_gap_ms"] {
+            assert_eq!(json_number(line, key), parsed[key].as_f64(), "{key}");
+        }
+    }
+
+    #[test]
     fn reads_trace_fields() {
         let line = "{\"hotkey_to_overlay_ms\":12.500,\"frames\":7,\"copied\":true}";
         assert_eq!(json_number(line, "hotkey_to_overlay_ms"), Some(12.5));
@@ -192,6 +201,8 @@ mod tests {
             ..Default::default()
         });
         let j = r.to_json(false);
+        let parsed: serde_json::Value = serde_json::from_str(&j).expect("the report is JSON");
+        assert!(parsed.is_object());
         assert!(j.contains("\"autosave_files\":3"));
         assert!(j.contains("\"cold_first_frame_ms\":60.000"));
         assert!(j.starts_with('{') && j.ends_with('}'));
