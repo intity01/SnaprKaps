@@ -7,6 +7,8 @@ mod app;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+mod toast;
+#[cfg(windows)]
 mod trace;
 
 #[cfg(windows)]

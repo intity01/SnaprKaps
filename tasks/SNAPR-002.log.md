@@ -60,3 +60,31 @@
 - ลบ example `cold_frame.rs` (spike) — ผลอยู่ใน log ข้างบน และโค้ดอยู่ใน commit 3cc622c; หลัง editor ใช้ windows 0.62 เป็นหลักมันไม่ compile แล้ว
 
 ยังไม่ทำใน SNAPR-002: toast + ต่อ editor กับ snapr-app (R1), settings.toml (R7), auto-save (R8), คลิกจับหน้าต่าง (R9), bench (R10), เอกสาร (R12), Ctrl+S ยังไม่ได้ทดสอบมือ (เปิด dialog)
+
+## Milestone 3 — R1 toast + hook-up (2026-11-23)
+
+Decisions:
+- Toast is plain GDI on the app's UI thread (`snapr-app/src/toast.rs`): WS_POPUP with
+  WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WM_MOUSEACTIVATE → MA_NOACTIVATE,
+  SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE). StretchDIBits HALFTONE from the full image.
+  Why: no egui/D3D cost before the first click (R2), nothing to warm up.
+- The image is copied out of the mapped staging texture only after `copy_image` returns and
+  after `up_to_clipboard_ms` is recorded, so the capture→clipboard metric does not include it.
+- Placement: bottom-right of the work area of the monitor under the cursor at release, max
+  280x180 logical px at that monitor's DPI, 16 px margin.
+- 4 s timer; hover kills it, leave (TrackMouseEvent) restarts it. Right-click dismisses.
+- A new hotkey press hides the old toast (it would cover the overlay and eat its clicks).
+- Click → WM_APP+3 to the main window → `Editors::start()` on first use, then `open(img)`.
+  The editor thread has its own D3D device (no sharing with the capture device; simpler,
+  no multithread protection needed). Cost: a second device on the first click only.
+- Found while testing: editor minimum width 640 px let Save/Copy cover Undo/Redo and the
+  width buttons. Minimum is now `ui::MIN_WIDTH` (980 logical px) when the work area allows.
+
+Evidence (SendInput + EnumWindows script, release build, 1920x1080 @ 96 dpi):
+- toast visible at 1624,857–1904,1032 after a 801x501 capture; foreground window unchanged.
+- trace line: up_to_clipboard_ms 8.5, copied true.
+- no hover: hidden after 5 s. Hovered 6 s: still visible; 5 s after leaving: hidden.
+- second capture while the toast was up: new toast (90x180 for a portrait region), process responsive.
+- click: toast hidden, `snapr-editor` window visible with the capture; screenshot checked by eye.
+Not verified: multi-monitor / non-96 dpi placement; exclusion from capture checked only
+indirectly (the toast is hidden on hotkey anyway).

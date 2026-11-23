@@ -26,6 +26,8 @@ pub const PALETTE: [Rgba; 8] = [
 pub const WIDTHS: [f32; 3] = [2.0, 4.0, 8.0];
 /// Toolbar height in points (also used to size the window).
 pub const TOOLBAR: f32 = 48.0;
+/// Narrowest client width, in points, that fits every toolbar item without overlap.
+pub const MIN_WIDTH: f32 = 980.0;
 
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();

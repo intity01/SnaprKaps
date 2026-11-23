@@ -90,7 +90,8 @@ fn placement(img: &Image) -> RECT {
     let frame_h = 39 + (ui::TOOLBAR * ppp) as i32;
     let max_w = work.right - work.left;
     let max_h = work.bottom - work.top;
-    let w = (img.width as i32 + frame_w).clamp(640.min(max_w), max_w);
+    let min_w = (ui::MIN_WIDTH * ppp) as i32 + frame_w;
+    let w = (img.width as i32 + frame_w).clamp(min_w.min(max_w), max_w);
     let h = (img.height as i32 + frame_h).clamp(360.min(max_h), max_h);
     let left = work.left + (max_w - w) / 2;
     let top = work.top + (max_h - h) / 2;

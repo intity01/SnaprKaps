@@ -6,12 +6,16 @@
 
 use std::time::{Duration, Instant};
 
-use snapr_capture::{monitors, readback, Canvas, CaptureJob, Gpu};
+use snapr_annotate::Image;
+use snapr_capture::readback::{self, Mapped};
+use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
 use snapr_core::{Desktop, Rect, Selection, SelectionEvent, SelectionOutcome};
 use snapr_overlay::{Overlay, OverlayEvent};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use crate::toast::Toast;
 use crate::trace::{Timings, Trace};
 
 /// How long to wait for the screen capture before giving up.
@@ -34,14 +38,18 @@ pub struct App {
     overlay: Overlay,
     session: Option<Session>,
     trace: Trace,
+    toast: Toast,
+    /// The editor thread, started the first time a toast is clicked.
+    editors: Option<snapr_editor::Editors>,
 }
 
 impl App {
-    pub fn new(owner: HWND, trace: Trace) -> windows_core::Result<Self> {
+    pub fn new(owner: HWND, trace: Trace, toast_clicked: u32) -> windows_core::Result<Self> {
         let gpu = Gpu::new()?;
         let mut overlay = Overlay::new()?;
         // Warm up now so the first hotkey press is as fast as the rest.
         overlay.prepare(&gpu, &monitors::current().0)?;
+        let toast = Toast::new(owner, toast_clicked)?;
         trim_memory();
         Ok(Self {
             owner,
@@ -49,6 +57,8 @@ impl App {
             overlay,
             session: None,
             trace,
+            toast,
+            editors: None,
         })
     }
 
@@ -59,6 +69,8 @@ impl App {
         }
         // Input left over from the previous session must not reach this one.
         self.overlay.take_events();
+        // The old toast would sit on top of the overlay and catch clicks meant for it.
+        self.toast.hide();
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
             crate::host::warn(&format!("Capture failed: {e}"));
@@ -169,6 +181,7 @@ impl App {
         let Some(mut s) = self.session.take() else {
             return;
         };
+        let mut copied = None;
         if let (Some(r), Some(gpu)) = (region, self.gpu.clone()) {
             // Released before every frame arrived (a very fast drag): wait for them now.
             let canvas = match (s.canvas.take(), s.job.take()) {
@@ -177,7 +190,8 @@ impl App {
                 (None, None) => Err(windows_core::Error::empty()),
             };
             match canvas.and_then(|c| self.copy(&gpu, &c, &s.desktop, r)) {
-                Ok(()) => {
+                Ok(mapped) => {
+                    copied = mapped;
                     s.timings.copied = true;
                     s.timings.width = r.width();
                     s.timings.height = r.height();
@@ -186,6 +200,14 @@ impl App {
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
+        // Only now, with the image already on the clipboard, copy it out for the toast.
+        if let Some(img) = copied.as_ref().and_then(to_image) {
+            let mut at = POINT::default();
+            // SAFETY: plain query with a valid out pointer.
+            let _ = unsafe { GetCursorPos(&mut at) };
+            self.toast.show(img, at);
+        }
+        drop(copied);
         // Clearing waits for a vertical blank, so it runs after the copy, not before.
         self.overlay.reset();
         s.timings.frames = stats.frames;
@@ -201,14 +223,26 @@ impl App {
         canvas: &Canvas,
         desktop: &Desktop,
         r: Rect,
-    ) -> windows_core::Result<()> {
+    ) -> windows_core::Result<Option<Mapped>> {
         let Some(on_canvas) = desktop.to_canvas(r) else {
-            return Ok(());
+            return Ok(None);
         };
         let mapped = readback::read_region(gpu, canvas, on_canvas)?;
         let view = mapped.view();
         let whole = Rect::from_size(0, 0, view.width as i32, view.height as i32);
-        snapr_clipboard::copy_image(self.owner, view, whole)
+        snapr_clipboard::copy_image(self.owner, view, whole)?;
+        Ok(Some(mapped))
+    }
+
+    /// The toast was clicked: open its image in an editor, starting the editor thread the
+    /// first time.
+    pub fn on_toast_clicked(&mut self) {
+        let Some(img) = self.toast.take_clicked() else {
+            return;
+        };
+        self.editors
+            .get_or_insert_with(snapr_editor::Editors::start)
+            .open(img);
     }
 
     fn abort(&mut self) {
@@ -219,6 +253,21 @@ impl App {
         self.gpu = None;
         trim_memory();
     }
+}
+
+/// Copies mapped pixels into a tightly packed image the toast and editor can own.
+fn to_image(m: &Mapped) -> Option<Image> {
+    let v = m.view();
+    let row = v.width as usize * 4;
+    let mut data = Vec::with_capacity(row * v.height as usize);
+    for y in 0..v.height as usize {
+        data.extend_from_slice(v.data.get(y * v.stride..y * v.stride + row)?);
+    }
+    // Capture alpha is meaningless; make it opaque so nothing shows through later.
+    for px in data.chunks_exact_mut(4) {
+        px[3] = 255;
+    }
+    Image::from_bgra(v.width, v.height, data)
 }
 
 fn ms(d: Duration) -> f64 {
