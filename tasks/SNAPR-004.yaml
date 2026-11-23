@@ -67,6 +67,8 @@ requirements:
     text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
   - id: R9
     text: "เอกสาร: README (ซูม, ชนิดไฟล์, การเลือกรูปทรง, Save แล้วปิด), CHANGELOG, docs/ARCHITECTURE.md (canvas, ซูม, encoder) ตัวเลขมาจากไฟล์หลักฐาน"
+  - id: R10
+    text: "ปากกาไม่ข้ามเฟรม (ย้ายมาจาก SNAPR-002 R10 ตามที่เจ้าของงานตัดสิน 2026-11-23): snapr-bench ลากปากกาด้วย input 1000 Hz บนภาพ 1920×1080; ช่วงห่างระหว่างเฟรมที่ยาวที่สุดในทุกเส้น ≤ 1.5 × refresh interval (คือไม่ข้าม refresh เลย; แค่ 1 × ทำไม่ได้เพราะเวลาจริงแกว่งรอบ refresh เล็กน้อยเสมอ) เป็นข้อตรวจใน --assert; หาสาเหตุก่อนแก้ด้วย examples/pen_stall.rs และบันทึกสาเหตุที่พิสูจน์แล้ว; ตอนเริ่ม: งานต่อเฟรม ≤ 3.2 ms แต่ช่วงห่าง 13.9 ms (posted messages) ถึง 35.2 ms (SendInput), tasks/SNAPR-002.evidence/pen-stall.txt และ bench-pen-1ms.json"
 
 constraints:
   - "Windows 11 เท่านั้น"
@@ -104,7 +106,7 @@ definition_of_done:
     proves: [R3]
   - check: "benchmark ถึงเป้าทุกข้อ"
     command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-004.evidence/bench.json --assert"
-    proves: [R7]
+    proves: [R7, R10]
   - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
     command: "python tasks/check_ci.py"
     proves: [R8]

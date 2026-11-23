@@ -306,3 +306,7 @@ half the strokes, on random frames. Tried: waitable swap chain with maximum fram
 (work 1.8→1.2 ms, Present wait 14→7.7 ms, misses unchanged, first frame +4 ms; reverted) and
 THREAD_PRIORITY_HIGHEST (no change; reverted). Evidence `pen-stall.txt`. Cause not found;
 the 35 ms with SendInput (system input path) vs 14 ms with posted messages is also unexplained.
+
+Owner's decision (2026-11-23, in chat): move the pen frame gap to SNAPR-004 (its R10, criterion:
+longest frame gap ≤ 1.5 × refresh with 1000 Hz input). SNAPR-002 closes with R10's pen item
+recorded as **not met** under the frame-gap reading (frame work passes: 2.0–3.2 ms ≤ 6.94 ms).
