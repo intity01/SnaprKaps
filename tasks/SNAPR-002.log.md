@@ -15,3 +15,24 @@
 - **แก้ test เดิม `blur_flattens_fine_detail_and_stays_inside`:** เดิมกำหนดค่าทุก pixel ต้องอยู่ 110..145 แต่ใกล้ขอบ region ค่าเพี้ยนไปทางสีขอบ (clamp) ได้ 91 ซึ่งยังอ่านไม่ออก
   เปลี่ยนเป็นตรวจคุณสมบัติที่ต้องการจริง: pixel ข้างกันต่างกันไม่เกิน 16 ระดับ (เดิมลายต่างกัน 255) = รายละเอียดหายแล้ว
 - test ข้อความ/ตัวเลขข้ามเงียบ ๆ ถ้าไม่มีฟอนต์ Windows (CI เป็น Windows จึงรันจริง)
+
+## 2026-11-23 — milestone 2a: spike ตรวจ assumption ข้อ 2 (editor เฟรมแรก ≤ 150 ms)
+
+ผล: **assumption เป็นจริง ไม่ต้องอุ่น editor ไว้ล่วงหน้า (lazy ตามคำตอบเดิมได้)**
+หลักฐาน: `tasks/SNAPR-002.evidence/spike-cold-frame.txt` (release, หน้าต่าง 1600×900, texture 1920×1080, 10 รอบต่อโหมด, แต่ละรอบเป็น process ใหม่)
+
+| สถานะ process | editor แรก median / max | editor ที่สอง median / max |
+|---|---|---|
+| มีแค่ D3D11 device | 104 / 111 ms | 25 / 30 ms |
+| มี device + swap chain อยู่แล้ว (แบบ snapr ที่ overlay อุ่นไว้) | **34 / 42 ms** | 24 / 27 ms |
+
+- ไม่นับเวลาสร้าง D3D11 device (~200 ms) เพราะ snapr อุ่นไว้ตลอดตามคำตอบ SNAPR-001
+- ต้นทุนใหญ่ของ editor แรกคือ swap chain แรกใน process (~63 ms) ซึ่ง snapr จ่ายไปแล้วตอนเริ่มโปรแกรม
+  เวลาที่เหลือส่วนใหญ่คือ Present + DwmFlush (รอ vsync) ส่วน egui context + theme + ฟอนต์ไทย + layout ใช้ไม่ถึง 5 ms
+- ยังไม่ใช่ตัวเลขของ DoD: ต้องวัดซ้ำใน snapr-bench กับแอปจริง (คลิก toast → เฟรมแรก)
+- **เลือก renderer: Win32 window ของเราเอง + `egui-directx11` 0.8** (MIT/Apache, รุ่นสุดท้ายที่รองรับ egui 0.31)
+  ไม่ใช้ eframe/winit เพราะ snapr มี message loop ของ Win32 อยู่แล้ว และ winit ต้องการ event loop ของตัวเอง
+  ไม่ใช้ glow (OpenGL) เพราะต้องสร้าง context ใหม่ ไม่ได้ใช้ device D3D11 ที่อุ่นไว้
+- ผลข้างเคียง: `egui-directx11` 0.8 ใช้ `windows` 0.61 แต่ workspace ใช้ 0.62 → crate `snapr-editor` ใช้ 0.61 เฉพาะส่วน Direct3D
+  การส่ง device ที่อุ่นไว้ข้ามเวอร์ชันต้องแปลงผ่าน raw COM pointer (`from_raw` + AddRef) = `unsafe` 1 จุด จะเขียน SAFETY comment ไว้ตรงนั้น
+- `python tasks/check_phantom.py` ผ่านแล้ว (phantom-kit เป็น git dependency ที่ล็อก rev a0edd06)
