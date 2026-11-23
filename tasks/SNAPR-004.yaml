@@ -1,0 +1,221 @@
+# Task Contract SNAPR-004 (template v1.0)
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-004"
+  title: "snapr: editor v2 — ซูม, แถบเครื่องมือมีชื่อ, เลือกรูปทรงได้ทุกเครื่องมือ, Save แล้วปิดพร้อม toast, PNG/JPG/PDF/WebP"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-23"
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "เปิด editor แล้วภาพคมเท่าขนาดจริง ซูมเข้าออกได้ หาเครื่องมือเจอเพราะมีชื่อ แถบจัดเป็นกลุ่มและเข้ากับธีมเข้ม คลิกรูปทรงเดิมเพื่อเลือก/ย้าย/ย่อขยายได้โดยไม่ต้องสลับเครื่องมือ Copy อยู่ขวาบนเด่นชัด Save เลือกได้ PNG/JPG/PDF/WebP แล้วหน้าต่างปิดเองและมี toast บอกชื่อไฟล์กับโฟลเดอร์ คลิกเพื่อเปิดหาไฟล์"
+  why_now: "เจ้าของงานลองใช้ editor ของ SNAPR-002 แล้ว (2026-11-23): หาปากกา/ครอปไม่เจอ แถบชื่อหน้าต่างสีขาว แถบเครื่องมือแน่น ภาพเต็มจอถูกย่อจนไม่คม ภาพเล็กเปิดในหน้าต่างกว้าง ไม่รู้ว่าต้องทำอะไรต่อ และต้องกด V ก่อนย้ายรูปทรง"
+  non_goals:
+    - "ออกแบบ icon และเว็บไซต์ (SNAPR-005)"
+    - "แถบเลือกโหมดตอนจับภาพ, หน้า setup และหน้าตั้งค่าแบบ GUI (SNAPR-003)"
+    - "editor แบบครอบทับจอ (overlay) — เจ้าของงานเลือกหน้าต่างปกติ"
+    - "อัดวิดีโอ, HDR tone-mapping, เปิดไฟล์ภาพจากดิสก์มาแก้"
+    - "PDF แบบ vector (PDF เป็นภาพหนึ่งหน้า)"
+    - "แก้ไขโฟลเดอร์หรือ repo phantom-kit"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - ".github/**"
+    - "crates/**"
+    - "docs/**"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "CONTRIBUTING.md"
+    - "tasks/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+  allowed_dependencies_change: true
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "หน้าต่าง: แถบชื่อหน้าต่างสีเข้มเข้ากับแอป (DWM immersive dark mode); ภาพที่พอดีพื้นที่ทำงานเปิดที่ 100% และหน้าต่างพอดีภาพ (ไม่มีความกว้างขั้นต่ำ 980 อีก แถบเครื่องมือปรับตัวเองเมื่อแคบ); ภาพที่ใหญ่กว่าเปิดแบบพอดีหน้าต่าง; ที่ 100% หนึ่งพิกเซลภาพ = หนึ่งพิกเซลจอ (คม)"
+  - id: R2
+    text: "ซูม: Ctrl+ล้อเมาส์ ซูมรอบตำแหน่งเมาส์ 10%–800%; Ctrl+0 พอดีหน้าต่าง, Ctrl+1 100%; ปุ่มและตัวเลข % บนแถบ; ล้อเมาส์เลื่อนขึ้นลง, Shift+ล้อเลื่อนซ้ายขวา, Space+ลาก หรือปุ่มกลางลากเพื่อเลื่อนภาพ; ซูมไม่เปลี่ยนภาพที่ export; เครื่องมือทุกตัวทำงานถูกตำแหน่งทุกระดับซูม (unit test ของการแปลงพิกัด)"
+  - id: R3
+    text: "แถบเครื่องมือ: ไอคอน + ชื่อสั้นใต้ไอคอน จัดเป็นกลุ่มคั่นชัด (เครื่องมือ | สีและความหนา | ย้อน/ทำซ้ำ | ซูม) และกลุ่มขวาบน: Copy เป็นปุ่มเด่นพร้อมป้าย Ctrl+C, Save พร้อมป้าย Ctrl+S; ชื่อเป็นไทยหรืออังกฤษตามภาษาของ Windows; คีย์ลัดเดิมใช้ได้ทั้งหมด"
+  - id: R4
+    text: "เลือกรูปทรง: ไม่ว่าใช้เครื่องมือไหน กดบนรูปทรงที่มีอยู่ = เลือก และลากเพื่อย้าย; ลากบนที่ว่าง = วาดใหม่; รูปทรงที่เลือกมีจุดจับเพื่อย่อขยาย (กรอบ, เบลอ, โมเสก, ครอป) หรือย้ายปลาย (ลูกศร); Delete ลบ, Esc ยกเลิกการเลือก; ทุกอย่าง undo ได้; unit test ใน snapr-annotate"
+  - id: R5
+    text: "Save: Ctrl+S หรือปุ่ม Save เปิด save dialog ที่เลือกชนิดไฟล์ PNG, JPG, PDF, WebP (จำชนิดล่าสุดไว้ระหว่างที่แอปเปิด); บันทึกสำเร็จ = หน้าต่างปิดเอง และ toast แสดงรูปย่อ + ชื่อไฟล์ + โฟลเดอร์ คลิก toast = เปิด Explorer โดยเลือกไฟล์นั้นไว้; บันทึกไม่สำเร็จ = หน้าต่างไม่ปิดและบอกเหตุผล; Copy ไม่ปิดหน้าต่าง"
+  - id: R6
+    text: "ชนิดไฟล์: PNG (เดิม), JPG (คุณภาพ 90), PDF (ภาพหนึ่งหน้า ไม่เสียคุณภาพ ขนาดหน้าเท่าภาพที่ 96 DPI), WebP (lossless); encoder เป็น Rust ไม่มีโค้ด C; unit test ว่าทุกชนิดอ่านกลับ/ตรวจ header ได้ และ PNG/WebP/PDF ได้พิกเซลเดิม; auto-save ยังเป็น PNG"
+  - id: R7
+    text: "ความเร็ว (snapr-bench --scenario all, เครื่องเจ้าของงาน): ตัวเลขของ SNAPR-002 R10 ต้องไม่แย่ลง (hotkey→overlay ≤ 50 ms, ปล่อย→clipboard ≤ 30 ms, ปล่อย→toast ≤ 50 ms, editor เฟรมแรก ≤ 150 ms, งานต่อเฟรมขณะลากปากกาบนภาพ 1920×1080 ≤ refresh interval, working set ≤ 15 MB ก่อนและหลัง editor); เพิ่ม: งานต่อเฟรมขณะซูมและเลื่อนภาพ 1920×1080 ≤ refresh interval"
+  - id: R8
+    text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
+  - id: R9
+    text: "เอกสาร: README (ซูม, ชนิดไฟล์, การเลือกรูปทรง, Save แล้วปิด), CHANGELOG, docs/ARCHITECTURE.md (canvas, ซูม, encoder) ตัวเลขมาจากไฟล์หลักฐาน"
+
+constraints:
+  - "Windows 11 เท่านั้น"
+  - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป"
+  - "เขียนดิสก์เฉพาะ: Save ที่ผู้ใช้เลือก, auto-save เมื่อเปิด; ไฟล์ตั้งค่ายังอ่านอย่างเดียว"
+  - "ทางเดิน capture→clipboard ห้ามช้าลง และห้ามโหลด egui ก่อนเปิด editor"
+  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "logic ของรูปทรง การเลือก ซูม/พิกัด และ encoder อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
+  - "ห้าม unwrap/panic นอก test (expect ได้)"
+
+assumptions:
+  - "มี encoder JPG และ WebP lossless ที่เป็น Rust ล้วนและ license MIT/Apache (จะตรวจก่อนเพิ่ม: เช่น jpeg-encoder, image-webp)"
+  - "PDF หนึ่งหน้าเขียนเองได้โดยใช้ deflate ที่มีอยู่แล้วใน dependency ของ png"
+  - "ชื่อเครื่องมือภาษาไทยแสดงได้ด้วยฟอนต์ที่ editor โหลดอยู่ (Leelawadee UI)"
+
+# 5. Definition of Done
+definition_of_done:
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R8]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R8]
+  - check: "test ทั้ง workspace ผ่าน (line limit, การเลือก/ย่อขยายรูปทรง, การแปลงพิกัดซูม, encoder ทุกชนิด)"
+    command: "cargo test --workspace"
+    proves: [R2, R4, R6, R8]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R8]
+  - check: "ไฟล์มาตรฐาน repo และโครง crate ครบ"
+    command: "python tasks/check_repo.py"
+    proves: [R9]
+  - check: "ใช้ phantom-kit แบบล็อก rev และไม่ได้แก้โฟลเดอร์ phantom-kit"
+    command: "python tasks/check_phantom.py"
+    proves: [R3]
+  - check: "benchmark ถึงเป้าทุกข้อ"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-004.evidence/bench.json --assert"
+    proves: [R7]
+  - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
+    command: "python tasks/check_ci.py"
+    proves: [R8]
+  - check: "เจ้าของงานลองใช้จริง: แถบชื่อเข้ม, ภาพคมที่ 100%, ซูม/เลื่อน, หาเครื่องมือเจอ, คลิกรูปทรงเพื่อเลือก/ย้าย/ย่อขยาย, Save ทุกชนิดแล้วหน้าต่างปิด + toast + คลิกเปิด Explorer, Copy ไม่ปิด — แนบภาพ"
+    proves: [R1, R2, R3, R4, R5, R6]
+  - check: "เอกสารตรงกับหลักฐาน (README/ARCHITECTURE/CHANGELOG)"
+    proves: [R9]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - benchmark
+  optional:
+    - screenshot_or_video
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/SNAPR-004.interview.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "Cargo.lock"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "เปลี่ยนวิธีโต้ตอบหลักของ editor (เลือก/ย้าย) อาจทำให้วาดหรือย้ายผิดรูปทรง"
+    - "dependency ใหม่ (JPG/WebP encoder)"
+    - "ปิดหน้าต่างเองหลัง Save: ถ้า Save ไม่สำเร็จแต่ปิดไป งานหาย"
+    - "push ขึ้น GitHub (ภายนอก)"
+  autonomy: "human_review"
+  rollback_plan: "โค้ดอยู่ใน git ย้อน commit ได้; ไม่มีการย้ายข้อมูลหรือไฟล์ตั้งค่าใหม่"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "crates.io"
+    - "static.crates.io"
+    - "index.crates.io"
+    - "github.com"
+    - "api.github.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 5000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "The phantom-kit folder would need a change"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Benchmark misses a target after 3 optimisation rounds"
+    - "About to push without owner approval in chat"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-004.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - lint_rule
+    - test
+    - type_or_api_change
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - human_approval_received
+  - retrospective_written
