@@ -12,7 +12,7 @@ WM_HOTKEY (Ctrl+Alt+S)
   │ list monitors (physical px + DPI)
   ▼
 overlay.show()  — draw dim frame, ShowWindow(SW_SHOWNA),
-                  DwmFlush                                   ~9 ms   ← user sees the overlay
+                  DwmFlush                                   ~9 ms*  ← user sees the overlay
   │
 CaptureJob::start() — one Windows.Graphics.Capture session
                       per monitor, all in parallel
@@ -27,7 +27,7 @@ drag … (Direct2D frame work < 2 ms per frame)
 WM_LBUTTONUP
   │ hide overlay
   │ copy *only the selected region* GPU → staging → CPU
-  │ write CF_DIBV5 straight into the clipboard's memory       ~7 ms   ← image is on the clipboard
+  │ write CF_DIBV5 straight into the clipboard's memory       ~7 ms*  ← image is on the clipboard
   │ (only now) copy the pixels out for the thumbnail toast,
   │ and queue them for auto-save when it is on
   ▼
@@ -36,13 +36,16 @@ WM_LBUTTONUP
 clear the overlay frame, trim the working set
 ```
 
-\* Measured in SNAPR-001 (`tasks/SNAPR-001.log.md`): the first capture's startup cost if it ran
-in front of the overlay, which is why the overlay goes up first.
+\* ~9 ms: snapr's own trace, hotkey to the first overlay frame composited (median 9.4 ms in
+`tasks/SNAPR-002.evidence/bench-docs.json`). ~7 ms: release to clipboard seen from outside
+(median 6.7 ms, same file). ~85 ms: measured in SNAPR-001 (`tasks/SNAPR-001.log.md`), the first
+capture's startup cost if it ran in front of the overlay, which is why the overlay goes up first.
 
 Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
 context stay alive between captures. The working set is trimmed to ~3 MB, but the private
 commit is ~130 MB, mostly GPU driver allocations. Creating them on demand instead would
-make every capture start in over 100 ms.
+add the device creation to a capture: about 191 ms for the first device in a process
+(`tasks/SNAPR-002.evidence/device-time.txt`).
 
 Two decisions make the overlay instant:
 

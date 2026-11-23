@@ -310,3 +310,15 @@ the 35 ms with SendInput (system input path) vs 14 ms with posted messages is al
 Owner's decision (2026-11-23, in chat): move the pen frame gap to SNAPR-004 (its R10, criterion:
 longest frame gap ≤ 1.5 × refresh with 1000 Hz input). SNAPR-002 closes with R10's pen item
 recorded as **not met** under the frame-gap reading (frame work passes: 2.0–3.2 ms ≤ 6.94 ms).
+
+## Verifier rounds 2 and 3, overlay A/B, close (2026-11-23)
+
+Rounds 2 and 3 (fresh Sonnet each, blind): ACCEPT_WITH_FIXES, no blockers; reports in
+`verifier-r2.md` and `verifier-r3.md`. Round 3 found no number conflicting with its evidence;
+wording fixes applied after it, by the owner's choice ("fix and close", no fourth round).
+Round 3 also noticed hotkey→overlay (outside) 4.3 → 5.0–6.2 ms. Owner chose "measure first":
+the SNAPR-001 app (f15969b, plus one line to ignore `--settings`, scratch only) and the current
+app, measured by one bench binary (scratch copy without the toast wait), 5 runs each in turn
+(`overlay-ab/`): window visible 4.58–4.73 vs 5.20–5.62 ms (+~0.7 ms every pair), first composited
+frame 9.58–9.96 vs 9.29–9.90 ms, clipboard 7.33–7.67 vs 7.15–8.03 ms. Owner's decision: judged by
+what is seen, passes; cause and a bench check against SNAPR-001 go to SNAPR-004.

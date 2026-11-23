@@ -46,22 +46,30 @@ alone:
 | Hotkey to overlay visible (median) | 6.2 ms |
 | Release to clipboard (median) | 6.7 ms |
 | Release to thumbnail toast (median) | 8.7 ms |
-| Toast click to editor: first window of the process (one per run) / later windows (median) | 120 ms / 39 ms |
-| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0–3.2 ms / 15.0–35.4 ms (three runs: `bench-docs.json`, `bench-pen-1ms.json`, `bench.json`) |
+| Toast click to editor: first window of the process (a single sample per benchmark run) / later windows (median) | 120 ms / 39 ms |
+| Pen stroke on a 1920×1080 image: slowest frame's work / longest gap between frames | 2.0–3.2 ms / 13–35 ms (`bench-docs.json`, `bench-pen-1ms.json`, `bench.json`, `pen-stall.txt`) |
 | Working set after closing every editor | 0.8 MB |
 
-The pen gap is longer than one refresh of this 144 Hz display (6.9 ms): the frame work is
-short, but now and then a frame misses a refresh and `Present` waits for the next one. It is
-not the drawing (at most 3.2 ms) and not the benchmark's input pacing (with 1000 Hz input the
-moves were at most 1.7–2.4 ms apart, and the gap was still 35 ms);
-the cause is not found yet (`tasks/SNAPR-002.evidence/pen-stall.txt`).
+**Known issue:** while drawing with the pen, frames sometimes arrive 13–35 ms apart, up to
+about five refreshes of this 144 Hz display (6.9 ms each), although each frame's work is at
+most 3.2 ms. In the benchmark that time is spent in `Present`, but a waitable swap chain cut the
+`Present` wait without removing the gap. It is not the benchmark's input either: with moves
+paced at 1 ms, they arrived at most 1.7–2.4 ms apart and the gap was still 35 ms. The cause is
+not found yet; fixing it is part of SNAPR-004 (`tasks/SNAPR-002.evidence/pen-stall.txt`).
+
+Against SNAPR-001, measured with the same benchmark binary, five runs each in turn
+(`tasks/SNAPR-002.evidence/overlay-ab/`): the overlay window is reported visible about 0.7 ms
+later (4.6–4.7 ms then, 5.2–5.6 ms now), but its first frame reaches the screen at the same
+time (9.6–10.0 ms then, 9.3–9.9 ms now) and release to clipboard is unchanged (7.3–7.7 ms
+then, 7.1–8.0 ms now).
 
 With auto-save on, capture times stay the same (release to clipboard 6.2 ms) and all 20
 files are written. After an editor has been opened, snapr keeps about 285 MB of private
 memory (the editor's Direct3D device, driver caches and fonts), against about 130 MB before.
-Opening and closing the editor 20 times in a row (`snapr-editor/examples/cycles.rs`,
-`tasks/SNAPR-002.evidence/cycles.txt`) adds about 15 MB after the first window and then grows
-slowly (167 → 175 MB over the next 17 cycles).
+Opening and closing the editor 20 times in a row in a test program with no capture device or
+overlay (`snapr-editor/examples/cycles.rs`, `tasks/SNAPR-002.evidence/cycles.txt`; it starts
+at 72 MB) adds about 15 MB after the first window and then grows slowly (167 → 175 MB over
+the next 17 cycles).
 
 ## Use
 
@@ -87,7 +95,7 @@ Each capture opens in its own window; several can be open at once.
 
 | Key | Tool |
 | --- | --- |
-| V | Select: click a shape to select, drag to move, Delete to remove |
+| V | Select: click a shape to select, drag to move, Delete or Backspace to remove |
 | A | Arrow |
 | R | Rectangle |
 | P | Pen |

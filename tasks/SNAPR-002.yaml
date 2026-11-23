@@ -77,6 +77,10 @@ requirements:
   # Owner's decision 2026-11-23 (in chat): the pen part of R10 ("no frame over the refresh
   # interval", read as the gap between frames) is moved to SNAPR-004 R10. SNAPR-002 reports it as
   # measured: frame work passes; the frame gap does not (13.9-35.2 ms, cause not found).
+  # Owner's decision 2026-11-23 (in chat): "the SNAPR-001 path must not get slower" is judged by what
+  # the user sees. Same bench binary, 5 runs each in turn: the overlay's first composited frame and
+  # release to clipboard are unchanged; the window's visible flag is ~0.7 ms later (4.6 -> 5.4 ms),
+  # recorded as passing; SNAPR-004 looks for the cause and adds a check against SNAPR-001.
   - id: R11
     text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
   - id: R12
