@@ -88,3 +88,38 @@ Evidence (SendInput + EnumWindows script, release build, 1920x1080 @ 96 dpi):
 - click: toast hidden, `snapr-editor` window visible with the capture; screenshot checked by eye.
 Not verified: multi-monitor / non-96 dpi placement; exclusion from capture checked only
 indirectly (the toast is hidden on hotkey anyway).
+
+## Milestone 4 — R7 settings.toml + R8 auto-save (2026-11-23)
+
+Decisions:
+- New crate `snapr-settings` (forbid(unsafe), no Win32): `parse`/`load`, `Hotkey`, and the
+  auto-save `Saver` (background thread, `create_new` so nothing is overwritten, `_2`, `_3`…).
+  Uses `toml` 1.2. Each field falls back to its default on its own; unknown keys are reported.
+  A UTF-8 BOM (PowerShell, old Notepad) is accepted.
+- Keys: `hotkey`, `palette` (1–16 `#RRGGBB[AA]`), `width` (1–64), `autosave`,
+  `autosave_folder` (full path). Default folder: Known Folder Pictures + `snapr`.
+- The file is only read, never created (constraint). The hotkey is registered from the file;
+  if it is taken, the default is tried and the user is told.
+- Problems are shown once, as a warning box on its own thread (capture keeps working, at most
+  one box at a time). Not a tray balloon: on the owner's machine Windows hides balloons from
+  every app — a .NET NotifyIcon probe also did not appear (screenshot, 2026-11-23). This also
+  answers QUESTIONS G "Settings (R7)" by evidence; the owner can still overrule.
+- Auto-save of captures is queued after `up_to_clipboard_ms` is recorded (image clone + send
+  only; encoding and writing happen on the writer thread). Editor Ctrl+C / Ctrl+S also queue
+  `..._edited.png` when auto-save is on. File times are local time (QUESTIONS G R8 default).
+- `host.rs` and `app.rs` went over 300 lines: split into `hotkey.rs` and `pixels.rs`.
+
+Evidence (release build, scratch APPDATA so the real settings were not touched):
+- hotkey = "Ctrl+Alt+D": Ctrl+Alt+S did nothing, Ctrl+Alt+D captured.
+- auto-save wrote `snapr_2026-11-23_12-41-42.png` and `..._12-41-44.png`; trace
+  up_to_clipboard_ms 5.5 / 4.7 with auto-save on.
+- toast → editor: palette from the file (3 colours, first selected), width 8 selected;
+  Ctrl+C wrote `snapr_2026-11-23_12-41-54_edited.png`.
+- unknown key → warning box at start; capture still worked while it was open.
+- auto-save folder that is a file → warning box naming the file; process kept responding.
+Not verified: `_2` naming against real same-second captures (covered by a unit test);
+Ctrl+S `_edited` by hand; Pictures default folder (only the configured folder was used).
+
+Testing note: the input script now refuses to drag unless snapr's overlay is visible. One
+earlier run used a hotkey that did not register, and its drag went to whatever window was
+under the mouse (Explorer was in front afterwards).

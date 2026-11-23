@@ -18,7 +18,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use snapr_annotate::{Fonts, Image};
+use snapr_annotate::{Fonts, Image, Rgba};
+use snapr_settings::Saver;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -31,6 +32,27 @@ pub use output::default_name;
 
 const WM_OPEN: u32 = WM_APP + 1;
 
+/// What every editor window starts with.
+#[derive(Clone)]
+pub struct Config {
+    /// Toolbar colours; the first is selected when a window opens.
+    pub palette: Vec<Rgba>,
+    /// Starting stroke width.
+    pub width: f32,
+    /// When auto-save is on: also writes `..._edited.png` on every Ctrl+C / Ctrl+S.
+    pub saver: Option<Saver>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            palette: ui::PALETTE.to_vec(),
+            width: 4.0,
+            saver: None,
+        }
+    }
+}
+
 /// Handle to the editor thread. Cheap to clone; opening is asynchronous.
 #[derive(Clone)]
 pub struct Editors {
@@ -42,14 +64,14 @@ pub struct Editors {
 impl Editors {
     /// Starts the editor thread (its Direct3D device, window class and fonts are created
     /// there, off the caller's thread).
-    pub fn start() -> Self {
+    pub fn start(config: Config) -> Self {
         let (tx, rx) = channel();
         let (id_tx, id_rx) = channel();
         let open = Arc::new(AtomicUsize::new(0));
         let count = open.clone();
         std::thread::Builder::new()
             .name("snapr-editor".into())
-            .spawn(move || run(rx, id_tx, count))
+            .spawn(move || run(rx, id_tx, count, config))
             .expect("spawning the editor thread");
         let thread = id_rx.recv().expect("the editor thread reports its id");
         Self { thread, tx, open }
@@ -103,7 +125,7 @@ fn placement(img: &Image) -> RECT {
     }
 }
 
-fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>) {
+fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: Config) {
     let mut msg = MSG::default();
     // SAFETY: creates this thread's message queue before its id is published.
     unsafe {
@@ -125,7 +147,7 @@ fn run(rx: Receiver<Image>, id_tx: Sender<u32>, open: Arc<AtomicUsize>) {
             if msg.message == WM_OPEN {
                 while let Ok(img) = rx.try_recv() {
                     let outer = placement(&img);
-                    match view::View::open(&gpu, img, fonts.clone(), outer) {
+                    match view::View::open(&gpu, img, fonts.clone(), &config, outer) {
                         Ok(v) => views.push(v),
                         Err(_) => {
                             open.fetch_sub(1, Ordering::SeqCst);

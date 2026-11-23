@@ -18,6 +18,7 @@ snapr-clipboard = { path = "crates/snapr-clipboard" }
 snapr-overlay = { path = "crates/snapr-overlay" }
 snapr-annotate = { path = "crates/snapr-annotate" }
 snapr-editor = { path = "crates/snapr-editor" }
+snapr-settings = { path = "crates/snapr-settings" }
 windows-core = "0.62"
 windows = { version = "0.62", features = [
   "Foundation",

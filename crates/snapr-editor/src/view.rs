@@ -3,13 +3,15 @@
 use std::time::{Duration, Instant};
 
 use egui::{ColorImage, TextureHandle, TextureOptions, ViewportId};
-use snapr_annotate::{export, Editor, Fonts, Image, Shape};
+use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Shape};
+use snapr_settings::Saver;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
 
 use crate::gfx::{Gpu, Surface};
 use crate::ui::{self, TextBox};
 use crate::win;
+use crate::Config;
 
 pub struct View {
     pub hwnd: HWND,
@@ -19,6 +21,8 @@ pub struct View {
     pub text: Option<TextBox>,
     /// A short status message ("Copied") and when it disappears.
     pub note: Option<(String, Instant)>,
+    pub palette: Vec<Rgba>,
+    pub saver: Option<Saver>,
     ctx: egui::Context,
     renderer: egui_directx11::Renderer,
     surface: Surface,
@@ -39,6 +43,7 @@ impl View {
         gpu: &Gpu,
         base: Image,
         fonts: Option<std::rc::Rc<Fonts>>,
+        config: &Config,
         outer: RECT,
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("snapr", outer)?;
@@ -51,7 +56,11 @@ impl View {
         let ctx = egui::Context::default();
         phantom_kit::theme::apply_theme(&ctx);
         ui::install_fonts(&ctx);
-        let ed = Editor::new(base.width, base.height);
+        let mut ed = Editor::new(base.width, base.height);
+        if let Some(c) = config.palette.first() {
+            ed.color = *c;
+        }
+        ed.width = config.width;
         Ok(Self {
             hwnd,
             base,
@@ -59,6 +68,8 @@ impl View {
             fonts,
             text: None,
             note: None,
+            palette: config.palette.clone(),
+            saver: config.saver.clone(),
             ctx,
             renderer,
             surface,

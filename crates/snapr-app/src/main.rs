@@ -5,7 +5,13 @@
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod config;
+#[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod hotkey;
+#[cfg(windows)]
+mod pixels;
 #[cfg(windows)]
 mod toast;
 #[cfg(windows)]

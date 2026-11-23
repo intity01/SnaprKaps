@@ -19,6 +19,7 @@ snapr-clipboard.workspace = true
 snapr-overlay.workspace = true
 snapr-annotate.workspace = true
 snapr-editor.workspace = true
+snapr-settings.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 

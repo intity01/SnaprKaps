@@ -12,6 +12,7 @@ authors.workspace = true
 snapr-annotate.workspace = true
 snapr-clipboard.workspace = true
 snapr-core.workspace = true
+snapr-settings.workspace = true
 phantom-kit = { git = "https://github.com/intity01/phantom-kit", rev = "a0edd06038872ec76bbe8215c557727c7fd456cb" }
 egui = { version = "0.31", default-features = false, features = ["default_fonts"] }
 egui-directx11 = "0.8"

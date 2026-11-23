@@ -1,0 +1,79 @@
+//! Settings at startup (`%APPDATA%\snapr\settings.toml`, read only) and the auto-save writer.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use snapr_settings::{Saver, Settings};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+/// Auto-save failures waiting to be shown on the UI thread.
+static FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub struct Loaded {
+    pub settings: Settings,
+    /// Problems with the file, to show once.
+    pub problems: Vec<String>,
+    /// The writer, when auto-save is on.
+    pub saver: Option<Saver>,
+}
+
+pub fn settings_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("snapr").join("settings.toml"))
+}
+
+/// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued
+/// and `failed_msg` is posted to `owner` so the UI thread can show them.
+pub fn load(owner: HWND, failed_msg: u32) -> Loaded {
+    let (settings, problems) = match settings_path() {
+        Some(p) => snapr_settings::load(&p),
+        None => (Settings::default(), Vec::new()),
+    };
+    let saver = settings.autosave.then(|| {
+        let folder = settings
+            .autosave_folder
+            .clone()
+            .unwrap_or_else(|| pictures().join("snapr"));
+        let raw = owner.0 as isize;
+        Saver::start(folder, move |msg| {
+            if let Ok(mut f) = FAILURES.lock() {
+                f.push(msg);
+            }
+            let hwnd = HWND(raw as *mut core::ffi::c_void);
+            // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
+            let _ = unsafe { PostMessageW(Some(hwnd), failed_msg, WPARAM(0), LPARAM(0)) };
+        })
+    });
+    Loaded {
+        settings,
+        problems,
+        saver,
+    }
+}
+
+/// Auto-save failures since the last call.
+pub fn take_failures() -> Vec<String> {
+    FAILURES
+        .lock()
+        .map(|mut f| std::mem::take(&mut *f))
+        .unwrap_or_default()
+}
+
+/// The user's Pictures folder (it may be redirected, e.g. to OneDrive).
+fn pictures() -> PathBuf {
+    // SAFETY: the returned string is freed with CoTaskMemFree after copying it.
+    unsafe {
+        if let Ok(p) = SHGetKnownFolderPath(&FOLDERID_Pictures, KNOWN_FOLDER_FLAG(0), None) {
+            let s = p.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(p.0 as *const _));
+            if !s.is_empty() {
+                return PathBuf::from(s);
+            }
+        }
+    }
+    std::env::var_os("USERPROFILE")
+        .map(|h| PathBuf::from(h).join("Pictures"))
+        .unwrap_or_else(|| PathBuf::from(r"C:\"))
+}

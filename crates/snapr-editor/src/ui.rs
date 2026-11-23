@@ -88,17 +88,32 @@ fn shortcuts(v: &mut View, ctx: &egui::Context) {
     }
 }
 
+/// With auto-save on, keeps a copy of what was just copied or saved.
+fn autosave(v: &View, img: snapr_annotate::Image) {
+    if let Some(s) = &v.saver {
+        s.save(img, output::default_name("_edited"));
+    }
+}
+
 fn copy(v: &mut View) {
-    let msg = match output::copy(v.hwnd, &v.exported()) {
-        Ok(()) => "Copied".to_string(),
+    let img = v.exported();
+    let msg = match output::copy(v.hwnd, &img) {
+        Ok(()) => {
+            autosave(v, img);
+            "Copied".to_string()
+        }
         Err(e) => format!("Copy failed: {e}"),
     };
     v.note = Some((msg, Instant::now() + Duration::from_millis(1500)));
 }
 
 fn save(v: &mut View) {
-    let msg = match output::save_dialog(v.hwnd, &v.exported()) {
-        Ok(Some(path)) => format!("Saved {}", path.display()),
+    let img = v.exported();
+    let msg = match output::save_dialog(v.hwnd, &img) {
+        Ok(Some(path)) => {
+            autosave(v, img);
+            format!("Saved {}", path.display())
+        }
         Ok(None) => return,
         Err(e) => format!("Save failed: {e}"),
     };
@@ -129,7 +144,7 @@ fn toolbar(v: &mut View, ui: &mut egui::Ui) {
         }
     }
     ui.add_space(10.0);
-    for c in PALETTE {
+    for c in v.palette.clone() {
         let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::click());
         ui.painter().circle_filled(r.center(), 8.0, paint::color(c));
         if v.ed.color == c {

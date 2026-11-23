@@ -1,6 +1,7 @@
 //! The hidden main window: single instance, global hotkey, tray icon and the message loop.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use snapr_capture::monitors;
 use windows::Win32::Foundation::{
@@ -8,25 +9,23 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
-};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{w, HSTRING, PCWSTR};
 
 use crate::app::App;
+use crate::config;
+use crate::hotkey::{hotkey_label, register_hotkey, HOTKEY_ID};
 use crate::trace::Trace;
 use crate::Options;
 
-const HOTKEY_ID: i32 = 1;
-const HOTKEY_VK: u32 = b'S' as u32;
-const HOTKEY_TEXT: &str = "Ctrl+Alt+S";
 const WM_TRAY: u32 = WM_APP + 1;
 /// Posted from a capture thread when a monitor frame has arrived.
 const WM_FRAMES: u32 = WM_APP + 2;
 /// Posted by the toast when it is clicked.
 const WM_TOAST_CLICKED: u32 = WM_APP + 3;
+/// Posted from the auto-save thread when a file could not be written.
+const WM_SAVE_FAILED: u32 = WM_APP + 4;
 /// Timer that gives up on a capture whose frames never arrive.
 const WATCHDOG_TIMER: usize = 1;
 const MENU_CAPTURE: usize = 1;
@@ -55,23 +54,28 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
         return Ok(());
     }
     let hwnd = create_main_window()?;
-    // SAFETY: registers a hotkey for our own window.
-    if unsafe {
-        RegisterHotKey(
-            Some(hwnd),
-            HOTKEY_ID,
-            MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-            HOTKEY_VK,
-        )
-    }
-    .is_err()
-    {
-        warn(&format!(
-            "{HOTKEY_TEXT} is already used by another app. Use the tray icon to capture."
+    let config::Loaded {
+        settings,
+        mut problems,
+        saver,
+    } = config::load(hwnd, WM_SAVE_FAILED);
+    register_hotkey(hwnd, settings.hotkey, &mut problems);
+    add_tray_icon(hwnd);
+    if !problems.is_empty() {
+        let file =
+            config::settings_path().map_or("settings.toml".into(), |p| p.display().to_string());
+        warn_async(format!(
+            "Some settings in {file} were not used:\n\n{}",
+            problems.join("\n")
         ));
     }
-    add_tray_icon(hwnd);
-    let app = App::new(hwnd, Trace::new(opts.trace), WM_TOAST_CLICKED)?;
+    let app = App::new(
+        hwnd,
+        Trace::new(opts.trace),
+        WM_TOAST_CLICKED,
+        &settings,
+        saver,
+    )?;
     APP.with(|a| *a.borrow_mut() = Some(app));
 
     let mut msg = MSG::default();
@@ -128,9 +132,13 @@ fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
         hIcon: unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default(),
         ..Default::default()
     };
-    let tip: Vec<u16> = format!("snapr — {HOTKEY_TEXT} to capture")
-        .encode_utf16()
-        .collect();
+    let label = hotkey_label();
+    let tip = if label.is_empty() {
+        "snapr — click to capture".to_string()
+    } else {
+        format!("snapr — {label} to capture")
+    };
+    let tip: Vec<u16> = tip.encode_utf16().collect();
     let n = tip.len().min(nid.szTip.len() - 1);
     nid.szTip[..n].copy_from_slice(&tip[..n]);
     nid
@@ -150,7 +158,7 @@ fn show_tray_menu(hwnd: HWND) {
     // SAFETY: a popup menu owned by this function, destroyed before returning.
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        let capture = HSTRING::from(format!("Capture\t{HOTKEY_TEXT}"));
+        let capture = HSTRING::from(format!("Capture\t{}", hotkey_label()));
         let _ = AppendMenuW(menu, MF_STRING, MENU_CAPTURE, PCWSTR(capture.as_ptr()));
         let _ = AppendMenuW(menu, MF_STRING, MENU_EXIT, w!("Exit"));
         let mut p = POINT::default();
@@ -179,6 +187,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_HOTKEY if wparam.0 as i32 == HOTKEY_ID => with_app(|app| app.begin()),
         WM_FRAMES => with_app(|app| app.on_frames()),
         WM_TOAST_CLICKED => with_app(|app| app.on_toast_clicked()),
+        WM_SAVE_FAILED => {
+            let failures = config::take_failures();
+            if !failures.is_empty() {
+                warn_async(failures.join("\n"));
+            }
+        }
         WM_TIMER if wparam.0 == WATCHDOG_TIMER => with_app(|app| app.on_watchdog()),
         // Explorer restarted: the taskbar forgot our icon.
         m if m == taskbar_created() => add_tray_icon(hwnd),
@@ -222,6 +236,27 @@ pub fn frame_waker(owner: HWND) -> impl Fn() + Send + Clone + 'static {
         let hwnd = HWND(raw as *mut core::ffi::c_void);
         // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
         let _ = unsafe { PostMessageW(Some(hwnd), WM_FRAMES, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// A warning box on its own thread, so capturing keeps working while it is open. At most one
+/// is open at a time; a later warning while one is up is dropped (failures repeat anyway).
+///
+/// Not a tray balloon: on the owner's machine Windows hides balloons from every app
+/// (checked 2026-11-23 with a .NET NotifyIcon probe), so a balloon could go unseen.
+pub fn warn_async(text: String) {
+    static OPEN: AtomicBool = AtomicBool::new(false);
+    if OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("snapr-warning".into())
+        .spawn(move || {
+            message_box(&text, MB_ICONWARNING | MB_TOPMOST);
+            OPEN.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        OPEN.store(false, Ordering::SeqCst);
     }
 }
 

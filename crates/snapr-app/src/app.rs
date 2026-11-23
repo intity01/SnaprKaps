@@ -6,15 +6,17 @@
 
 use std::time::{Duration, Instant};
 
-use snapr_annotate::Image;
+use snapr_annotate::Rgba;
 use snapr_capture::readback::{self, Mapped};
 use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
 use snapr_core::{Desktop, Rect, Selection, SelectionEvent, SelectionOutcome};
 use snapr_overlay::{Overlay, OverlayEvent};
+use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use crate::pixels::to_image;
 use crate::toast::Toast;
 use crate::trace::{Timings, Trace};
 
@@ -41,10 +43,20 @@ pub struct App {
     toast: Toast,
     /// The editor thread, started the first time a toast is clicked.
     editors: Option<snapr_editor::Editors>,
+    /// What editors start with (palette, width, auto-save of edits).
+    editor_config: snapr_editor::Config,
+    /// The auto-save writer, when auto-save is on.
+    saver: Option<Saver>,
 }
 
 impl App {
-    pub fn new(owner: HWND, trace: Trace, toast_clicked: u32) -> windows_core::Result<Self> {
+    pub fn new(
+        owner: HWND,
+        trace: Trace,
+        toast_clicked: u32,
+        settings: &Settings,
+        saver: Option<Saver>,
+    ) -> windows_core::Result<Self> {
         let gpu = Gpu::new()?;
         let mut overlay = Overlay::new()?;
         // Warm up now so the first hotkey press is as fast as the rest.
@@ -59,6 +71,16 @@ impl App {
             trace,
             toast,
             editors: None,
+            editor_config: snapr_editor::Config {
+                palette: settings
+                    .palette
+                    .iter()
+                    .map(|c| Rgba(c[0], c[1], c[2], c[3]))
+                    .collect(),
+                width: settings.width,
+                saver: saver.clone(),
+            },
+            saver,
         })
     }
 
@@ -202,6 +224,9 @@ impl App {
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
         // Only now, with the image already on the clipboard, copy it out for the toast.
         if let Some(img) = copied.as_ref().and_then(to_image) {
+            if let Some(saver) = &self.saver {
+                saver.save(img.clone(), snapr_editor::default_name(""));
+            }
             let mut at = POINT::default();
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
@@ -240,8 +265,9 @@ impl App {
         let Some(img) = self.toast.take_clicked() else {
             return;
         };
+        let config = &self.editor_config;
         self.editors
-            .get_or_insert_with(snapr_editor::Editors::start)
+            .get_or_insert_with(|| snapr_editor::Editors::start(config.clone()))
             .open(img);
     }
 
@@ -253,21 +279,6 @@ impl App {
         self.gpu = None;
         trim_memory();
     }
-}
-
-/// Copies mapped pixels into a tightly packed image the toast and editor can own.
-fn to_image(m: &Mapped) -> Option<Image> {
-    let v = m.view();
-    let row = v.width as usize * 4;
-    let mut data = Vec::with_capacity(row * v.height as usize);
-    for y in 0..v.height as usize {
-        data.extend_from_slice(v.data.get(y * v.stride..y * v.stride + row)?);
-    }
-    // Capture alpha is meaningless; make it opaque so nothing shows through later.
-    for px in data.chunks_exact_mut(4) {
-        px[3] = 255;
-    }
-    Image::from_bgra(v.width, v.height, data)
 }
 
 fn ms(d: Duration) -> f64 {
