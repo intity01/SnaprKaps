@@ -172,6 +172,7 @@ pub fn read_trace(lines: &str, r: &mut Measured) -> usize {
         {
             e.pen_max_frame.push(f);
             e.pen_max_gap.push(g);
+            e.pen_max_present.extend(n("pen_max_present_ms"));
             e.pen_frames.push(c);
         }
     }
@@ -210,7 +211,7 @@ mod tests {
             "\"up_to_toast_ms\":11.000,\"max_frame_ms\":2.000,\"copied\":true}\n",
             "{\"editor_first_frame_ms\":80.000,\"cold\":true}\n",
             "{\"editor_first_frame_ms\":30.000,\"cold\":false}\n",
-            "{\"pen_frames\":60,\"pen_max_frame_ms\":3.000,\"pen_max_gap_ms\":9.000}\n",
+            "{\"pen_frames\":60,\"pen_max_frame_ms\":3.000,\"pen_max_present_ms\":7.000,\"pen_max_gap_ms\":9.000}\n",
             "{\"editors_closed\":true}\n"
         );
         let mut r = Measured {
@@ -222,5 +223,6 @@ mod tests {
         let e = r.editor.unwrap();
         assert_eq!((e.cold, e.warm), (vec![80.0], vec![30.0]));
         assert_eq!(e.pen_frames, vec![60.0]);
+        assert_eq!(e.pen_max_present, vec![7.0]);
     }
 }

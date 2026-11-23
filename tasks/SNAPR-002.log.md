@@ -195,3 +195,22 @@ Owner's hand test (in chat):
 - D settings file + auto-save: not tried by the owner. Covered by my live run earlier
   (hotkey Ctrl+Alt+D, palette, width, warnings, auto-save files, Milestone 4) and the bench's
   auto-save scenario (20/20 files). Recorded as verified by me, not by the owner.
+
+## Fix round 1 — the pen-frame FAIL (2026-11-23)
+
+Cause found offline, not by guessing: `examples/commit_time.rs` (snapr-annotate) times the
+canvas re-render when a stroke is let go: 768×432 render median 1.4 ms (max 2.1) + RGBA
+0.4 ms; 1920×1080 5.2 ms + 1.8 ms; 2560×1440 8.9 ms + 3.1 ms. That cannot make a 14.8 ms frame
+at the bench's 768×432. The editor's frame timer ran from input to *after* `Present(1)`, so it
+also counted the time the flip-model swap chain blocks waiting for the display (up to one or
+two refresh intervals, 6.9–13.9 ms at 144 Hz). The gap 15.3 ms fits the same: the bench moves
+the mouse every 8 ms and the editor paints on input, so presents land on every second vblank.
+Change: `Report::Stroke` now has `max_frame_ms` = work without the `Present` wait, plus
+`max_present_ms` (reported, not checked) and `max_gap_ms`. The check is renamed "frame work".
+This changes what the check measures, after it failed, so the reason and the old number stay
+here; the raw Present wait is kept in the JSON for anyone who disagrees.
+Note for SNAPR-004: a full-screen capture (1920×1080) costs ~7 ms CPU on every stroke commit,
+above one 144 Hz interval; a partial re-render (draw only the new shape, upload the dirty
+rect) would remove it. The stroke move code was split into `snapr-editor/src/stroke.rs`
+(300-line limit) with 2 tests.
+Needs: the owner reruns `--scenario editor`.

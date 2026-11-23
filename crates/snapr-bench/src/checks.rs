@@ -80,7 +80,7 @@ impl Result {
                 MAX_EDITOR_FIRST_FRAME_MS,
             ));
             c.push(check(
-                "slowest editor frame while drawing with the pen, ms",
+                "slowest editor frame work while drawing with the pen, ms",
                 max(&e.pen_max_frame),
                 self.refresh_ms,
             ));

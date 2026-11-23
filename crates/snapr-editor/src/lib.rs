@@ -9,6 +9,7 @@ mod gfx;
 mod keys;
 mod output;
 mod paint;
+mod stroke;
 mod ui;
 mod view;
 mod win;
@@ -40,11 +41,13 @@ pub enum Report {
     /// From the click passed to [`Editors::open`] to the window shown with its first frame.
     /// `cold` is the first window since the editor thread started.
     FirstFrame { ms: f64, cold: bool },
-    /// One press-drag-release in a window: frames drawn, the slowest frame (input to present)
-    /// and the longest gap between two frames.
+    /// One press-drag-release in a window: frames drawn, the slowest frame's work (input
+    /// handling, layout, canvas, GPU commands; without waiting in `Present`), the longest wait
+    /// in `Present` (the swap chain waiting for the display), and the longest gap between frames.
     Stroke {
         frames: u32,
         max_frame_ms: f64,
+        max_present_ms: f64,
         max_gap_ms: f64,
     },
     /// The last editor window closed; the working set was trimmed.

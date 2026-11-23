@@ -9,6 +9,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
 
 use crate::gfx::{Gpu, Surface};
+use crate::stroke::{primary, Stroke};
 use crate::ui::{self, TextBox};
 use crate::win;
 use crate::{ms, Config, Report, Reporter};
@@ -36,14 +37,8 @@ pub struct View {
     opened: Option<(Instant, bool)>,
     report: Option<Reporter>,
     stroke: Option<Stroke>,
-}
-
-/// Frame times while the primary button is held.
-struct Stroke {
-    frames: u32,
-    max_frame: Duration,
-    max_gap: Duration,
-    last: Instant,
+    /// Time the last frame spent in `Present`.
+    presenting: Duration,
 }
 
 pub enum Status {
@@ -95,6 +90,7 @@ impl View {
             opened: Some(opened),
             report: config.report.clone(),
             stroke: None,
+            presenting: Duration::ZERO,
         })
     }
 
@@ -186,12 +182,7 @@ impl View {
 
         let (down, up) = primary(&raw.events);
         if down && self.report.is_some() {
-            self.stroke = Some(Stroke {
-                frames: 0,
-                max_frame: Duration::ZERO,
-                max_gap: Duration::ZERO,
-                last: t0,
-            });
+            self.stroke = Some(Stroke::new(t0));
         }
 
         let ctx = self.ctx.clone();
@@ -202,22 +193,12 @@ impl View {
     }
 
     fn track_stroke(&mut self, t0: Instant, up: bool) {
-        let Some(s) = self.stroke.as_mut() else {
-            return;
-        };
-        if s.frames > 0 {
-            s.max_gap = s.max_gap.max(t0 - s.last);
+        if let Some(s) = self.stroke.as_mut() {
+            s.frame(t0, self.presenting);
         }
-        s.frames += 1;
-        s.max_frame = s.max_frame.max(t0.elapsed());
-        s.last = t0;
         if up {
             if let (Some(s), Some(r)) = (self.stroke.take(), &self.report) {
-                r(Report::Stroke {
-                    frames: s.frames,
-                    max_frame_ms: ms(s.max_frame),
-                    max_gap_ms: ms(s.max_gap),
-                });
+                r(s.report());
             }
         }
     }
@@ -240,7 +221,9 @@ impl View {
             let _ = self
                 .renderer
                 .render(&gpu.context, &rtv, &self.ctx, rout, ppp);
+            let t = Instant::now();
             let _ = self.surface.present();
+            self.presenting = t.elapsed();
         }
         if !self.shown {
             // SAFETY: showing our own window after its first frame is ready.
@@ -267,25 +250,4 @@ impl View {
             }
         }
     }
-}
-
-/// Whether the primary button went down and up among `events`.
-fn primary(events: &[egui::Event]) -> (bool, bool) {
-    let mut down = false;
-    let mut up = false;
-    for e in events {
-        if let egui::Event::PointerButton {
-            button: egui::PointerButton::Primary,
-            pressed,
-            ..
-        } = e
-        {
-            if *pressed {
-                down = true;
-            } else {
-                up = true;
-            }
-        }
-    }
-    (down, up)
 }

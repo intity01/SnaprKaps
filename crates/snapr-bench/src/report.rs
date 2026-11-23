@@ -64,8 +64,10 @@ pub struct Editor {
     pub warm: Vec<f64>,
     /// Synthetic click → editor window visible (outside view).
     pub click_to_visible: Vec<f64>,
-    /// Per pen stroke: slowest frame (input to present) and longest gap between frames.
+    /// Per pen stroke: slowest frame's work (without waiting in Present), longest wait in
+    /// Present (the display's refresh), and longest gap between frames.
     pub pen_max_frame: Vec<f64>,
+    pub pen_max_present: Vec<f64>,
     pub pen_max_gap: Vec<f64>,
     pub pen_frames: Vec<f64>,
     /// Working set after every editor window was closed.
@@ -85,6 +87,7 @@ impl Editor {
             ("warm_first_frame_max_ms", max(&self.warm)),
             ("click_to_visible_median_ms", median(&self.click_to_visible)),
             ("pen_max_frame_ms", max(&self.pen_max_frame)),
+            ("pen_max_present_ms", max(&self.pen_max_present)),
             ("pen_max_gap_ms", max(&self.pen_max_gap)),
             ("pen_frames_median", median(&self.pen_frames)),
             ("after_close_working_set_mb", self.after_mb),
