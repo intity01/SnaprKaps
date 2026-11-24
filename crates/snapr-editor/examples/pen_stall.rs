@@ -2,7 +2,10 @@
 //! keyboard are not touched) and prints every stroke's frame timings. Each new stroke starts on
 //! empty canvas, away from earlier strokes and the selection's handles (a press on a shape
 //! grabs it). Then each stroke is grabbed and dragged, and those drags are timed too.
-//! The 1920×1080 image is synthetic. cargo run --release -p snapr-editor --example pen_stall [strokes]
+//! With `--real`, the strokes are real input instead (SendInput: press, a move every 1 ms,
+//! release), which moves the mouse: don't touch it while it runs. Drags stay posted.
+//! The 1920×1080 image is synthetic.
+//! cargo run --release -p snapr-editor --example pen_stall [strokes] [--real]
 
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
@@ -11,13 +14,19 @@ use std::time::{Duration, Instant};
 use snapr_annotate::Image;
 use snapr_editor::{Config, Editors, Report};
 use windows::core::w;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClientRect, PostMessageW, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE,
+    FindWindowW, GetClientRect, GetSystemMetrics, PostMessageW, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_CLOSE, WM_KEYDOWN, WM_KEYUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
 };
 
 const MK_LBUTTON: usize = 1;
@@ -45,14 +54,66 @@ fn stroke(hwnd: HWND, from: (i32, i32), to: (i32, i32), steps: i32) {
     post(hwnd, WM_LBUTTONUP, 0, to.0, to.1);
 }
 
+/// A real mouse event at screen point `p`.
+fn send(p: (i32, i32), flags: MOUSE_EVENT_FLAGS) {
+    // SAFETY: plain metric queries.
+    let (vx, vy, vw, vh) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2),
+        )
+    };
+    let mi = MOUSEINPUT {
+        dx: ((p.0 - vx) as i64 * 65535 / (vw - 1) as i64) as i32,
+        dy: ((p.1 - vy) as i64 * 65535 / (vh - 1) as i64) as i32,
+        dwFlags: flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_MOVE,
+        ..Default::default()
+    };
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi },
+    };
+    // SAFETY: one fully initialised INPUT.
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+/// Like [`stroke`], but with real input at the same pace.
+fn real_stroke(hwnd: HWND, from: (i32, i32), to: (i32, i32), steps: i32) {
+    let screen = |p: (i32, i32)| {
+        let mut pt = POINT { x: p.0, y: p.1 };
+        // SAFETY: a live window and a valid in/out pointer.
+        let _ = unsafe { ClientToScreen(hwnd, &mut pt) };
+        (pt.x, pt.y)
+    };
+    let (from, to) = (screen(from), screen(to));
+    send(from, MOUSE_EVENT_FLAGS(0));
+    std::thread::sleep(Duration::from_millis(20));
+    send(from, MOUSEEVENTF_LEFTDOWN);
+    let start = Instant::now();
+    for i in 1..=steps {
+        let due = start + Duration::from_millis(i as u64);
+        while Instant::now() < due {
+            std::hint::spin_loop();
+        }
+        let x = from.0 + (to.0 - from.0) * i / steps;
+        let y = from.1 + (to.1 - from.1) * i / steps;
+        send((x, y), MOUSE_EVENT_FLAGS(0));
+    }
+    std::thread::sleep(Duration::from_millis(10));
+    send(to, MOUSEEVENTF_LEFTUP);
+}
+
 fn main() {
     // SAFETY: plain process setting, before any window exists.
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
+    let real = std::env::args().any(|a| a == "--real");
     let strokes: usize = std::env::args()
-        .nth(1)
-        .and_then(|n| n.parse().ok())
+        .skip(1)
+        .find_map(|n| n.parse().ok())
         .unwrap_or(20);
     let (w, h) = (1920u32, 1080u32);
     let data: Vec<u8> = (0..w * h)
@@ -117,7 +178,11 @@ fn main() {
     };
     for i in 0..strokes {
         let y = top + gap * i as i32;
-        stroke(hwnd, (left, y), (right, y), 500);
+        if real {
+            real_stroke(hwnd, (left, y), (right, y), 500);
+        } else {
+            stroke(hwnd, (left, y), (right, y), 500);
+        }
         if !report("stroke", i) {
             return;
         }

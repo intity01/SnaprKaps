@@ -14,7 +14,7 @@ use windows61::Win32::Graphics::Dxgi::Common::{
 };
 use windows61::Win32::Graphics::Dxgi::{
     IDXGIDevice, IDXGIFactory2, IDXGISwapChain1, DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1,
-    DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+    DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
 
 pub struct Gpu {
@@ -47,7 +47,12 @@ impl Gpu {
     }
 }
 
-/// A flip-model swap chain for one window, with its render target view.
+/// A blt-model swap chain for one window, with its render target view.
+///
+/// Not flip model: during a real mouse drag, DWM kept moving a flip-model editor window
+/// between composition and independent flip / overlay planes, and Present blocked for 2-5
+/// refreshes at each switch (SNAPR-004 R10, tasks/SNAPR-004.log.md). A blt-model window is
+/// always composed, at the cost of one copy per frame.
 pub struct Surface {
     swap: IDXGISwapChain1,
     rtv: Option<ID3D11RenderTargetView>,
@@ -66,8 +71,8 @@ impl Surface {
                 Quality: 0,
             },
             BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-            BufferCount: 2,
-            SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            BufferCount: 1,
+            SwapEffect: DXGI_SWAP_EFFECT_DISCARD,
             ..Default::default()
         };
         let hwnd = windows61::Win32::Foundation::HWND(hwnd.0);

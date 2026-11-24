@@ -103,7 +103,10 @@ impl Editor {
         for (k, v) in fields {
             s += &format!(",\"{k}\":{}", num(v));
         }
-        s + "}"
+        // Every stroke's longest gap, in order: one late stroke and a late stroke in every
+        // round need different fixes.
+        let gaps: Vec<String> = self.pen_max_gap.iter().map(|g| num(Some(*g))).collect();
+        s + &format!(",\"pen_gaps_ms\":[{}]}}", gaps.join(","))
     }
 }
 
@@ -206,5 +209,23 @@ mod tests {
         assert!(j.contains("\"autosave_files\":3"));
         assert!(j.contains("\"cold_first_frame_ms\":60.000"));
         assert!(j.starts_with('{') && j.ends_with('}'));
+    }
+
+    #[test]
+    fn json_lists_every_stroke_gap() {
+        let e = Editor {
+            pen_max_gap: vec![7.5, 14.25],
+            ..Default::default()
+        };
+        let parsed: serde_json::Value = serde_json::from_str(&e.to_json()).expect("JSON");
+        let gaps: Vec<f64> = parsed["pen_gaps_ms"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(|g| g.as_f64())
+            .collect();
+        assert_eq!(gaps, vec![7.5, 14.25]);
+        let empty = Editor::default().to_json();
+        assert!(empty.contains("\"pen_gaps_ms\":[]"));
     }
 }

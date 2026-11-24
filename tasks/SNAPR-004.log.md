@@ -62,3 +62,15 @@ After the toast fix: visible 3.845 vs 3.824 ms (passes); composited 10.656 vs 10
 pairs both ways (+0.44, +0.13, -0.05, -0.72, +0.46) and SNAPR-001 alone at 10.22-10.84 ms. The
 toast is hidden after DwmFlush, outside that interval. The owner chose a +0.3 ms margin for the
 composited check, the same as the visible check; tasks/overlay_ab.py and R12 changed to match.
+
+## 2026-11-24 R10: the stall with real input is DWM switching the editor's flip mode
+ETW trace (wpr GPU + DesktopComposition, run by the owner as admin) of 10 real strokes in
+pen_stall --real: of 756 Presents, 639 were composed by DWM and 117 went by independent flip or
+a hardware overlay plane; the swap chain switched between the two every few frames, and the
+long Presents (59 over 9 ms) came right after a switch. Posted input never showed this.
+Not proven: why a real button-held drag makes DWM switch. Proven by test, same machine:
+  flip discard, real: 10 of 10 strokes over 10.41 ms (21-35 ms); flip sequential: 10 of 10
+  blt (DXGI_SWAP_EFFECT_DISCARD), real: 0 of 30 (max 9.76 ms); posted: 0 of 30 (max 9.17 ms)
+A blt-model window is always composed, never promoted, so it cannot switch. Cost: one copy of
+the back buffer per frame. The editor swap chain is now blt model. pen_stall has --real, and
+the bench JSON lists every stroke's gap (pen_gaps_ms).
