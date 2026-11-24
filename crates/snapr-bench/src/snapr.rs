@@ -98,7 +98,7 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
             clip,
             input::snapr_hotkey,
             watch::snapr_overlay_visible,
-            true,
+            !args.no_toast,
             drag_points(),
         ) {
             Ok(s) => {

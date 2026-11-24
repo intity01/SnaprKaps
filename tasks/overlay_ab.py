@@ -2,8 +2,9 @@
 
 Builds snapr at f15969b in a temporary worktree (its own target folder) and this checkout's
 snapr and snapr-bench, all with the same toolchain. Then runs the capture bench on each in
-turn, alternating which goes first, for --pairs pairs. SNAPR-001's snapr knows only --trace,
-so both get --no-settings: both run with the default hotkey and no auto-save.
+turn, alternating which goes first, for --pairs pairs. SNAPR-001's snapr knows only --trace
+and has no toast, so both get --no-settings and --no-toast: both run with the default hotkey,
+no auto-save, and no wait for a toast between captures.
 
 Pass (--assert): over the pairs, the median of
   key_to_visible_median_ms   (hotkey -> overlay window visible, outside view)
@@ -55,7 +56,7 @@ def build_old(work: Path) -> Path:
 
 def bench(bench_exe: Path, app: Path, runs: int, out: Path) -> dict:
     run([bench_exe, "--runs", str(runs), "--target", "snapr", "--scenario", "capture",
-         "--no-settings", "--app", app, "--json", out], ROOT)
+         "--no-settings", "--no-toast", "--app", app, "--json", out], ROOT)
     data = json.loads(out.read_text(encoding="utf-8"))
     r = next(x for x in data["results"] if x["name"] == "snapr")
     if r["failures"]:
