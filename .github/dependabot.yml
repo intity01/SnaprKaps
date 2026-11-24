@@ -7,6 +7,13 @@ updates:
     groups:
       windows-rs:
         patterns: ["windows*"]
+    ignore:
+      # windows-rs 0.100 shipped windows-core and the other support crates, but not the
+      # `windows` crate (still 0.62.2). Bumping them alone puts two windows-core versions
+      # in the tree and breaks the build (PR #2). Remove this once `windows` 0.100 exists
+      # and the migration has its own task.
+      - dependency-name: "windows*"
+        versions: [">= 0.100"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
