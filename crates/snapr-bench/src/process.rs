@@ -75,6 +75,9 @@ impl Drop for Snapr {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        // Wait until it is gone: the next run's snapr would find the single-instance mutex
+        // and the hotkey still held, and exit at startup.
         let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }

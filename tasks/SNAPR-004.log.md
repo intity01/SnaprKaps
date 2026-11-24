@@ -32,3 +32,12 @@ Soud.exe and AMD Radeon Software. The owner chose not to stop them ("one is the 
 ships with the machine anyway") and to go on with the rest of the task. R10 stands as: misses
 from snapr's own work removed (drags fixed); the periodic stall is outside snapr and not fixed.
 The bench's pen-gap check can still fail when it lands on that stall; see the R7 run.
+
+## 2026-11-24 R12: snapr took 1.2 s to quit and ended in a fail-fast
+The first A/B run stopped at pair 2 with "snapr exited at startup". Timed with WM_CLOSE and no
+input: SNAPR-001 and this build both took ~1.2 s to quit and exited with 0xC0000409, no panic
+message (also in the debug build, which unwinds). The bench waits 1 s, then kills without waiting,
+so the next snapr found the single-instance mutex still held and quit. Cause, by test: the App
+was dropped by the thread-local destructor at process exit; dropping it at the end of
+`host::run` instead makes the debug build quit in 40 ms and the release build in 35 ms, code 0.
+The bench now also waits for the process after kill (SNAPR-001 still takes 1.2 s).

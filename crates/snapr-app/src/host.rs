@@ -89,6 +89,9 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
         }
     }
     remove_tray_icon(hwnd);
+    // Drop the app here, not in the thread-local destructor at process exit: tearing down its
+    // D3D and capture objects there hung ~1.2 s and ended in a fail-fast (0xC0000409).
+    APP.with(|a| drop(a.borrow_mut().take()));
     Ok(())
 }
 
