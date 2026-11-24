@@ -56,3 +56,9 @@ The R7 run passes every check but the pen gap (34.82 ms). With the bench's SendI
 Presents come every 14-16 frames (~100 ms), 10-32 ms each, with no texture upload and work
 <= 2.6 ms (evidence pen-stall.txt §5). pen_stall (posted messages) never shows it. Cause not
 proven; no fix made. Owner decision needed.
+
+## 2026-11-24 R12: owner's decision on the composited check
+After the toast fix: visible 3.845 vs 3.824 ms (passes); composited 10.656 vs 10.377 ms, with
+pairs both ways (+0.44, +0.13, -0.05, -0.72, +0.46) and SNAPR-001 alone at 10.22-10.84 ms. The
+toast is hidden after DwmFlush, outside that interval. The owner chose a +0.3 ms margin for the
+composited check, the same as the visible check; tasks/overlay_ab.py and R12 changed to match.

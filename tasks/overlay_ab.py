@@ -10,7 +10,7 @@ Pass (--assert): over the pairs, the median of
   key_to_visible_median_ms   (hotkey -> overlay window visible, outside view)
 is at most SNAPR-001's + 0.3 ms, and the median of
   internal_overlay_median_ms (snapr's own trace: hotkey -> first overlay frame composited)
-is not above SNAPR-001's.
+is at most SNAPR-001's + 0.3 ms (owner, 2026-11-24: same margin as the visible check).
 Moves the real mouse and keyboard (the bench's synthetic hotkey and drags). snapr.exe must not
 be running. Writes tasks/SNAPR-004.evidence/overlay-ab.json.
 """
@@ -93,7 +93,7 @@ def main():
         for side in ("old", "new")
     }
     visible_ok = med["new"][KEYS[0]] <= med["old"][KEYS[0]] + 0.3
-    composited_ok = med["new"][KEYS[1]] <= med["old"][KEYS[1]]
+    composited_ok = med["new"][KEYS[1]] <= med["old"][KEYS[1]] + 0.3
     result = {
         "old": OLD,
         "pairs": pairs,
@@ -105,7 +105,7 @@ def main():
     OUT.write_text(json.dumps(result, indent=2), encoding="utf-8")
     for k in KEYS:
         print(f"{k}: SNAPR-001 {med['old'][k]:.3f} ms, now {med['new'][k]:.3f} ms")
-    print(f"visible within +0.3 ms: {visible_ok}; composited not slower: {composited_ok}")
+    print(f"visible within +0.3 ms: {visible_ok}; composited within +0.3 ms: {composited_ok}")
     if a.check and not (visible_ok and composited_ok):
         sys.exit("FAIL")
     print("OK" if visible_ok and composited_ok else "done (not asserted)")
