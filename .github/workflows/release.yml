@@ -1,0 +1,124 @@
+name: Release
+
+# Builds snapr.exe for a pushed version tag and creates a DRAFT GitHub release with it.
+# Nothing is published: the owner reviews the draft and presses Publish by hand.
+#
+# Before tagging vX.Y.Z:
+#   - Cargo.toml's version must be X.Y.Z (the build job checks it).
+#   - CHANGELOG.md must have a "## [X.Y.Z]" section; it becomes the release notes.
+#
+# The build is unsigned (owner decision 2026-11-24). Signing needs a certificate secret,
+# which this workflow deliberately does not use; it would go after "Build" in the build job.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build snapr.exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    # Read-only token: dependency build scripts run here, so this job cannot write anything.
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # One source of truth: the toolchain comes from rust-toolchain.toml, so this file cannot
+      # drift from it (the repo_rules test only checks ci.yml).
+      - name: Read pinned toolchain
+        id: toolchain
+        run: |
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml | tr -d '\r')
+          if [ -z "$channel" ]; then echo "::error::no channel in rust-toolchain.toml"; exit 1; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      # Same components as rust-toolchain.toml lists, so rustup has nothing left to install.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Tag matches the snapr-app version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          id=$(cargo pkgid --locked -p snapr-app)
+          version="${id##*#}"
+          version="${version##*@}"
+          echo "tag $GITHUB_REF_NAME, snapr-app $version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match snapr-app version $version"
+            exit 1
+          fi
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tr -d '\r' < CHANGELOG.md | awk -v head="## [$version]" '
+            /^## \[/ { if (found) exit; if (index($0, head) == 1) { found = 1; next } }
+            /^\[[^]]+\]: / { if (found) exit }
+            found { print }
+          ' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no '## [$version]' section (or it is empty)"
+            exit 1
+          fi
+          cat notes.md
+
+      # No cache: a release is built from scratch, not from caches other runs wrote.
+      - name: Build
+        run: cargo build --release --locked -p snapr-app
+
+      - name: SHA-256
+        run: |
+          mkdir dist
+          cp target/release/snapr.exe notes.md dist/
+          cd dist
+          hash=$(sha256sum snapr.exe | cut -d' ' -f1)
+          printf '%s  snapr.exe\n' "$hash" > snapr.exe.sha256
+          cat snapr.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can write, and it runs no project code: no checkout, just gh.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+
+      # Fails if a release for this tag already exists, so a re-run never overwrites one.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "snapr $GITHUB_REF_NAME" \
+            --notes-file dist/notes.md \
+            dist/snapr.exe dist/snapr.exe.sha256
