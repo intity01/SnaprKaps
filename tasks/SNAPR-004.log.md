@@ -41,3 +41,12 @@ so the next snapr found the single-instance mutex still held and quit. Cause, by
 was dropped by the thread-local destructor at process exit; dropping it at the end of
 `host::run` instead makes the debug build quit in 40 ms and the release build in 35 ms, code 0.
 The bench now also waits for the process after kill (SNAPR-001 still takes 1.2 s).
+
+## 2026-11-24 R12: the ~1 ms behind SNAPR-001 is hiding the toast
+A/B, 5 pairs (after the quit fix): hotkey → overlay visible 3.78 ms for SNAPR-001, 5.01 ms now
+(every pair slower by 1.2–1.7 ms); first frame composited 10.28 vs 9.80 ms (not slower). The
+overlay code is unchanged since SNAPR-001; the extra time is before ShowWindow. Timed with a
+temporary print, 20 captures: `App::begin` hid the previous capture's toast before showing the
+overlay, and hiding a visible toast took 0.71–1.41 ms (19 of 20 presses; 0.075 ms when no toast
+was up). SNAPR-001 has no toast. It is outside snapr's own hotkey→overlay timing, which starts
+after it. Fix: hide the toast right after the overlay is shown.

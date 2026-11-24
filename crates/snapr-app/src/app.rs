@@ -90,8 +90,6 @@ impl App {
         }
         // Input left over from the previous session must not reach this one.
         self.overlay.take_events();
-        // The old toast would sit on top of the overlay and catch clicks meant for it.
-        self.toast.hide();
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
             crate::host::warn(&format!("Capture failed: {e}"));
@@ -109,6 +107,9 @@ impl App {
         self.gpu = Some(gpu.clone());
         shown?;
         let t_overlay = Instant::now();
+        // The old toast would sit on top of the overlay and catch clicks meant for it. Hidden
+        // only now: hiding a visible toast takes ~0.85 ms, which used to delay the overlay.
+        self.toast.hide();
         let wake = crate::host::frame_waker(self.owner);
         let job = CaptureJob::start(&gpu, &desktop, &handles, wake)?;
         let threshold = desktop
