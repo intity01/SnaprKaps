@@ -50,3 +50,9 @@ temporary print, 20 captures: `App::begin` hid the previous capture's toast befo
 overlay, and hiding a visible toast took 0.71–1.41 ms (19 of 20 presses; 0.075 ms when no toast
 was up). SNAPR-001 has no toast. It is outside snapr's own hotkey→overlay timing, which starts
 after it. Fix: hide the toast right after the overlay is shown.
+
+## 2026-11-24 R7/R10: with real input, every pen stroke has a ~100 ms periodic Present stall
+The R7 run passes every check but the pen gap (34.82 ms). With the bench's SendInput, slow
+Presents come every 14-16 frames (~100 ms), 10-32 ms each, with no texture upload and work
+<= 2.6 ms (evidence pen-stall.txt §5). pen_stall (posted messages) never shows it. Cause not
+proven; no fix made. Owner decision needed.
