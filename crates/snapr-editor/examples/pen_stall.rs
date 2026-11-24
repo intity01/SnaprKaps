@@ -1,7 +1,8 @@
 //! Draws pen strokes in one editor window by posting mouse messages to it (the real mouse and
 //! keyboard are not touched) and prints every stroke's frame timings. Each new stroke starts on
 //! empty canvas, away from earlier strokes and the selection's handles (a press on a shape
-//! grabs it). Then each stroke is grabbed and dragged, and those drags are timed too.
+//! grabs it). Then each stroke is grabbed and dragged, and those drags are timed too. Last,
+//! zoom and pan: Space + drag in a circle while Ctrl+wheel zooms in and out (posted too).
 //! With `--real`, the strokes are real input instead (SendInput: press, a move every 1 ms,
 //! release), which moves the mouse: don't touch it while it runs. Drags stay posted.
 //! The 1920×1080 image is synthetic.
@@ -16,17 +17,19 @@ use snapr_editor::{Config, Editors, Report};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS,
+    GetKeyboardState, SendInput, SetKeyboardState, INPUT, INPUT_0, INPUT_MOUSE,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE,
+    MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VK_CONTROL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClientRect, GetSystemMetrics, PostMessageW, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_CLOSE, WM_KEYDOWN, WM_KEYUP,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    FindWindowW, GetClientRect, GetSystemMetrics, GetWindowThreadProcessId, PostMessageW,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WM_CLOSE,
+    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
 };
 
 const MK_LBUTTON: usize = 1;
@@ -103,6 +106,45 @@ fn real_stroke(hwnd: HWND, from: (i32, i32), to: (i32, i32), steps: i32) {
     }
     std::thread::sleep(Duration::from_millis(10));
     send(to, MOUSEEVENTF_LEFTUP);
+}
+
+/// Ctrl as the editor thread sees it (`GetKeyState`): this thread shares its key state after
+/// [`AttachThreadInput`], so posted wheel messages zoom like Ctrl+wheel. No real key is pressed.
+fn hold_ctrl(down: bool) {
+    let mut keys = [0u8; 256];
+    // SAFETY: a 256-byte buffer, as both calls require.
+    unsafe {
+        let _ = GetKeyboardState(&mut keys);
+        keys[VK_CONTROL.0 as usize] = if down { 0x80 } else { 0 };
+        let _ = SetKeyboardState(&keys);
+    }
+}
+
+/// Space + left drag in a circle around `c` (pan), with a Ctrl+wheel notch every 30 ms,
+/// four in and four out (zoom, to about twice the start), for `ms` milliseconds.
+fn zoom_pan(hwnd: HWND, c: (i32, i32), ms: i32) {
+    post(hwnd, WM_KEYDOWN, 0x20, 0, 0);
+    post(hwnd, WM_MOUSEMOVE, 0, c.0 + 60, c.1);
+    std::thread::sleep(Duration::from_millis(20));
+    post(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, c.0 + 60, c.1);
+    hold_ctrl(true);
+    let start = Instant::now();
+    for i in 1..=ms {
+        let due = start + Duration::from_millis(i as u64);
+        while Instant::now() < due {
+            std::hint::spin_loop();
+        }
+        let a = i as f32 / 80.0;
+        let (x, y) = (c.0 + (60.0 * a.cos()) as i32, c.1 + (60.0 * a.sin()) as i32);
+        post(hwnd, WM_MOUSEMOVE, MK_LBUTTON, x, y);
+        if i % 30 == 0 {
+            let notch: i16 = if (i / 120) % 2 == 0 { 120 } else { -120 };
+            post(hwnd, WM_MOUSEWHEEL, (notch as u16 as usize) << 16, x, y);
+        }
+    }
+    post(hwnd, WM_LBUTTONUP, 0, c.0, c.1);
+    hold_ctrl(false);
+    post(hwnd, WM_KEYUP, 0x20, 0, 0);
 }
 
 fn main() {
@@ -193,6 +235,18 @@ fn main() {
         let y = top + gap * i as i32;
         stroke(hwnd, (cx, y), (cx + 40, y), 500);
         if !report("drag  ", i) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // SAFETY: attaching this thread's input to the editor thread of this process.
+    unsafe {
+        let editor = GetWindowThreadProcessId(hwnd, None);
+        let _ = AttachThreadInput(GetCurrentThreadId(), editor, true);
+    }
+    for i in 0..10 {
+        zoom_pan(hwnd, (cx, cy), 1000);
+        if !report("zoom  ", i) {
             return;
         }
         std::thread::sleep(Duration::from_millis(200));

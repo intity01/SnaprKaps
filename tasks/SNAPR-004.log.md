@@ -81,3 +81,10 @@ skip one refresh, because Present can land just after DWM's cutoff (evidence §8
 --real shows almost none of this; the difference is not found. The owner accepted this and chose
 to move on. R10 stands as: stalls from flip-mode switching removed; one-refresh skips remain in
 the bench, so its pen-gap check still fails.
+
+## 2026-11-24 R7: frame work while zooming and panning
+The bench has no zoom scenario; pen_stall now ends with one (posted input: Space + drag in a
+circle while Ctrl+wheel zooms 4 notches in and 4 out). Ctrl comes from the shared key state
+(AttachThreadInput + SetKeyboardState), so no real key is pressed. 10 rounds, zoom 64-800%:
+max work per frame 0.75 ms, no gap over 10.41 ms (evidence zoom-pan.txt). Panning and zooming
+only move the tiles; nothing is rendered or uploaded again.
