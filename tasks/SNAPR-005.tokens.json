@@ -36,6 +36,8 @@
     "app": { "family": ["Segoe UI Variable", "Segoe UI", "Leelawadee UI"], "embedded": false, "sizes": [9, 11, 12, 13, 14, 24, 26], "numbers": "tabular-nums" },
     "web-display": { "latin": "Instrument Serif", "thai": "Noto Serif Thai", "sizes": [24, 58, 124] },
     "web-body": { "latin": "Instrument Sans", "thai": "Noto Sans Thai", "sizes": [12, 13, 14, 16, 18] },
+    "web-feature-heading": { "en": "Instrument Serif 58/1.05", "th": "Noto Serif Thai 46/1.3" },
+    "code": { "family": ["Cascadia Mono", "Consolas", "ui-monospace"], "embedded": false, "use": "settings snippets on the site" },
     "licence": "OFL-1.1 for all four web families (GitHub license API on the upstream repos and ofl/<family>/OFL.txt in google/fonts, checked 2026-11-24)"
   },
   "motion": {
