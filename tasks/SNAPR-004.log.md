@@ -74,3 +74,10 @@ Not proven: why a real button-held drag makes DWM switch. Proven by test, same m
 A blt-model window is always composed, never promoted, so it cannot switch. Cost: one copy of
 the back buffer per frame. The editor swap chain is now blt model. pen_stall has --real, and
 the bench JSON lists every stroke's gap (pen_gaps_ms).
+
+## 2026-11-24 R10: owner's decision after the blt fix
+With the blt swap chain, the bench's worst stroke is 13-15 ms (was 35 ms): about half the strokes
+skip one refresh, because Present can land just after DWM's cutoff (evidence §8). pen_stall
+--real shows almost none of this; the difference is not found. The owner accepted this and chose
+to move on. R10 stands as: stalls from flip-mode switching removed; one-refresh skips remain in
+the bench, so its pen-gap check still fails.
