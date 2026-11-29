@@ -13,13 +13,19 @@ mod hotkey;
 #[cfg(windows)]
 mod pixels;
 #[cfg(windows)]
+mod prefs_rpc;
+#[cfg(windows)]
 mod reveal;
+#[cfg(windows)]
+mod startup_win;
 #[cfg(windows)]
 mod toast;
 #[cfg(windows)]
 mod toast_draw;
 #[cfg(windows)]
 mod trace;
+#[cfg(windows)]
+mod tray;
 
 #[cfg(windows)]
 fn main() {

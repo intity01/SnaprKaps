@@ -12,16 +12,26 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
-    VK_CONTROL, VK_MENU, VK_SHIFT,
+    VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::keys;
 
+#[derive(Clone, Copy, Debug)]
+pub struct RawKey {
+    pub vk: u16,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub win: bool,
+}
+
 /// What happened to a window since the last frame.
 #[derive(Default)]
 pub struct Inbox {
     pub events: Vec<Event>,
+    pub raw_keys: Vec<RawKey>,
     pub resized: Option<(u32, u32)>,
     pub dpi: Option<u32>,
     pub close: bool,
@@ -140,11 +150,24 @@ fn button(hwnd: HWND, lp: LPARAM, button: PointerButton, pressed: bool) -> Event
 }
 
 fn key_event(ib: &mut Inbox, wp: WPARAM, lp: LPARAM, pressed: bool) {
+    let vk = wp.0 as u16;
     let mods = modifiers();
-    let Some(key) = keys::key(wp.0 as u16) else {
+    let repeat = pressed && (lp.0 >> 30) & 1 == 1;
+    let is_mod = matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5);
+    if !is_mod && !repeat && (pressed || vk == 0x2C) {
+        // SAFETY: plain GetKeyState query.
+        let win = unsafe { GetKeyState(VK_LWIN.0 as i32) < 0 || GetKeyState(VK_RWIN.0 as i32) < 0 };
+        ib.raw_keys.push(RawKey {
+            vk,
+            ctrl: mods.ctrl,
+            alt: mods.alt,
+            shift: mods.shift,
+            win,
+        });
+    }
+    let Some(key) = keys::key(vk) else {
         return;
     };
-    let repeat = pressed && (lp.0 >> 30) & 1 == 1;
     if pressed && mods.command {
         match key {
             egui::Key::C => ib.events.push(Event::Copy),

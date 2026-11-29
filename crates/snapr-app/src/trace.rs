@@ -86,6 +86,9 @@ pub fn report_json(r: Report) -> String {
         Report::FirstFrame { ms, cold } => {
             format!("{{\"editor_first_frame_ms\":{ms:.3},\"cold\":{cold}}}")
         }
+        Report::SettingsFirstFrame { ms, cold } => {
+            format!("{{\"settings_first_frame_ms\":{ms:.3},\"cold\":{cold}}}")
+        }
         Report::Stroke {
             frames,
             max_frame_ms,
@@ -136,6 +139,10 @@ mod tests {
                 ms: 51.25,
                 cold: true,
             },
+            Report::SettingsFirstFrame {
+                ms: 35.0,
+                cold: false,
+            },
             Report::Stroke {
                 frames: 40,
                 max_frame_ms: 3.5,
@@ -148,9 +155,11 @@ mod tests {
             let m = parse(&report_json(r));
             assert!(!m.is_empty());
         }
-        let m = parse(&report_json(reports[1]));
+        let m = parse(&report_json(reports[2]));
         assert_eq!(m["pen_max_gap_ms"], 9.0);
         assert_eq!(m["pen_frames"], 40);
+        let sf = parse(&report_json(reports[1]));
+        assert_eq!(sf["settings_first_frame_ms"], 35.0);
     }
 
     #[test]

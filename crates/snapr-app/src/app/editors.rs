@@ -1,38 +1,50 @@
-//! The app's side of the editor: opening a clicked toast in an editor window, and the toast
-//! for a file the editor saved.
+//! The app's side of the editor: opening a clicked toast in an editor window, starting the
+//! shared editor thread lazily, and showing the toast for files saved by the editor.
 
 use std::time::Instant;
 
+use snapr_annotate::Image;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use super::App;
 
 impl App {
+    pub(super) fn ensure_editors(&mut self) -> Option<snapr_editor::Editors> {
+        if self.editors.is_none() {
+            match snapr_editor::Editors::start(self.editor_config.clone()) {
+                Ok(e) => self.editors = Some(e),
+                Err(msg) => {
+                    crate::config::problem_hook(self.owner)(msg);
+                    return None;
+                }
+            }
+        }
+        self.editors.clone()
+    }
+
+    pub(super) fn open_image_in_editor(&mut self, img: Image, clicked: Instant) {
+        let warn = crate::config::problem_hook(self.owner);
+        for _ in 0..2 {
+            let Some(e) = self.ensure_editors() else {
+                return;
+            };
+            if e.open(img.clone(), clicked) {
+                return;
+            }
+            self.editors = None;
+        }
+        warn("The editor could not open this capture.".to_string());
+    }
+
     /// The toast was clicked: open its image in an editor, starting the editor thread the
-    /// first time (and again if it has stopped). If it cannot start, the user is told.
+    /// first time (and again if it has stopped).
     pub fn on_toast_clicked(&mut self) {
         let clicked = Instant::now();
         let Some(img) = self.toast.take_clicked() else {
             return;
         };
-        let warn = crate::config::problem_hook(self.owner);
-        for _ in 0..2 {
-            if self.editors.is_none() {
-                match snapr_editor::Editors::start(self.editor_config.clone()) {
-                    Ok(e) => self.editors = Some(e),
-                    Err(msg) => return warn(msg),
-                }
-            }
-            if let Some(e) = &self.editors {
-                if e.open(img.clone(), clicked) {
-                    return;
-                }
-            }
-            // The editor thread has stopped (it reports why itself): try a fresh one once.
-            self.editors = None;
-        }
-        warn("The editor could not open this capture.".to_string());
+        self.open_image_in_editor(img, clicked);
     }
 
     /// The editor saved files: show the last one's toast (its window has closed).

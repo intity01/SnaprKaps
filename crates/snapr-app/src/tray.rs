@@ -1,0 +1,108 @@
+//! System tray icon and localized menu (Capture / Settings / Exit).
+
+use windows::core::{HSTRING, PCWSTR};
+use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::UI::Shell::{
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, SetForegroundWindow,
+    TrackPopupMenu, IDI_APPLICATION, MF_STRING, TPM_BOTTOMALIGN, TPM_RETURNCMD, TPM_RIGHTALIGN,
+};
+
+pub const MENU_CAPTURE: u32 = 1;
+pub const MENU_SETTINGS: u32 = 2;
+pub const MENU_EXIT: u32 = 3;
+
+fn tray_data(hwnd: HWND, callback_msg: u32, label: &str) -> NOTIFYICONDATAW {
+    let mut data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+        uCallbackMessage: callback_msg,
+        // SAFETY: loading stock application icon.
+        hIcon: unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default(),
+        ..Default::default()
+    };
+    let tip = if label.is_empty() {
+        "snapr — click to capture".to_string()
+    } else {
+        format!("snapr — {label} to capture")
+    };
+    let units: Vec<u16> = tip.encode_utf16().collect();
+    let n = units.len().min(data.szTip.len() - 1);
+    data.szTip[..n].copy_from_slice(&units[..n]);
+    data
+}
+
+pub fn add(hwnd: HWND, callback_msg: u32, label: &str) {
+    let data = tray_data(hwnd, callback_msg, label);
+    // SAFETY: adding/modifying tray icon for our own live window.
+    unsafe {
+        if !Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+        }
+    }
+}
+
+pub fn refresh(hwnd: HWND, callback_msg: u32, label: &str) {
+    let data = tray_data(hwnd, callback_msg, label);
+    // SAFETY: updating tooltip of existing tray icon.
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+    }
+}
+
+pub fn remove(hwnd: HWND, callback_msg: u32) {
+    let data = tray_data(hwnd, callback_msg, "");
+    // SAFETY: removing our own tray icon.
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+    }
+}
+
+pub fn show_menu(hwnd: HWND, label: &str, thai: bool) -> u32 {
+    // SAFETY: creating, tracking, and destroying a popup menu on the tray owner thread.
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else {
+            return 0;
+        };
+        let cap_text = match (label.is_empty(), thai) {
+            (true, true) => "จับภาพหน้าจอ".to_string(),
+            (true, false) => "Capture".to_string(),
+            (false, true) => format!("จับภาพหน้าจอ\t{label}"),
+            (false, false) => format!("Capture\t{label}"),
+        };
+        let cap = HSTRING::from(cap_text);
+        let cfg = HSTRING::from(if thai {
+            "ตั้งค่า…"
+        } else {
+            "Settings…"
+        });
+        let exit = HSTRING::from(if thai { "ออก" } else { "Exit" });
+        let _ = AppendMenuW(menu, MF_STRING, MENU_CAPTURE as usize, PCWSTR(cap.as_ptr()));
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING,
+            MENU_SETTINGS as usize,
+            PCWSTR(cfg.as_ptr()),
+        );
+        let _ = AppendMenuW(menu, MF_STRING, MENU_EXIT as usize, PCWSTR(exit.as_ptr()));
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_BOTTOMALIGN,
+            pt.x,
+            pt.y,
+            None,
+            hwnd,
+            None,
+        );
+        let _ = DestroyMenu(menu);
+        cmd.0 as u32
+    }
+}

@@ -70,15 +70,8 @@ pub fn settings_path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("snapr").join("settings.toml"))
 }
 
-/// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued
-/// and `failed_msg` is posted to `owner` so the UI thread can show them.
-pub fn load(owner: HWND, failed_msg: u32, file: Option<PathBuf>) -> Loaded {
-    let path = file.or_else(settings_path);
-    let (settings, problems) = match &path {
-        Some(p) => snapr_settings::load(p),
-        None => (Settings::default(), Vec::new()),
-    };
-    let saver = settings.autosave.then(|| {
+pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<Saver> {
+    settings.autosave.then(|| {
         let folder = settings
             .autosave_folder
             .clone()
@@ -92,7 +85,18 @@ pub fn load(owner: HWND, failed_msg: u32, file: Option<PathBuf>) -> Loaded {
             // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
             let _ = unsafe { PostMessageW(Some(hwnd), failed_msg, WPARAM(0), LPARAM(0)) };
         })
-    });
+    })
+}
+
+/// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued
+/// and `failed_msg` is posted to `owner` so the UI thread can show them.
+pub fn load(owner: HWND, failed_msg: u32, file: Option<PathBuf>) -> Loaded {
+    let path = file.or_else(settings_path);
+    let (settings, problems) = match &path {
+        Some(p) => snapr_settings::load(p),
+        None => (Settings::default(), Vec::new()),
+    };
+    let saver = make_saver(owner, failed_msg, &settings);
     Loaded {
         settings,
         problems,

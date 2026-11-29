@@ -7,35 +7,47 @@
 mod bar;
 mod canvas;
 mod cursor;
+mod dialogs;
+mod frame_preview;
 mod gfx;
 mod keys;
 mod nav;
 mod output;
 mod paint;
 mod place;
+pub mod prefs_bridge;
+mod prefs_key_state;
+mod prefs_keys;
+mod prefs_slots;
+mod prefs_tabs;
+mod prefs_ui;
+mod prefs_widgets;
+mod prefs_win;
+mod runner;
+mod setup_ui;
 mod stroke;
 mod tiles;
+mod tokens;
 mod toolbar;
 mod ui;
 mod view;
 mod win;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use snapr_annotate::{Fonts, Image, Rgba};
+use runner::Cmd;
+use snapr_annotate::{Image, Rgba};
 use snapr_settings::Saver;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentThreadId, SetProcessWorkingSetSize, INFINITE,
-};
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
 pub use output::default_name;
+pub use prefs_bridge::{AppCandidate, PrefsHost, PrefsPage, SaveOutcome};
 
-const WM_OPEN: u32 = WM_APP + 1;
+pub(crate) const WM_OPEN: u32 = WM_APP + 1;
 
 /// Timings the editor reports (snapr writes them to its `--trace` file for snapr-bench).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +55,8 @@ pub enum Report {
     /// From the click passed to [`Editors::open`] to the window shown with its first frame.
     /// `cold` is the first window since the editor thread started.
     FirstFrame { ms: f64, cold: bool },
+    /// From request to first frame of Setup / Settings window.
+    SettingsFirstFrame { ms: f64, cold: bool },
     /// One press-drag-release in a window: frames drawn, the slowest frame's work (input
     /// handling, layout, canvas, GPU commands; without waiting in `Present`), the longest wait
     /// in `Present` (the swap chain waiting for the display), and the longest gap between frames.
@@ -52,7 +66,7 @@ pub enum Report {
         max_present_ms: f64,
         max_gap_ms: f64,
     },
-    /// The last editor window closed; the working set was trimmed.
+    /// The last window closed; the working set was trimmed.
     AllClosed,
 }
 
@@ -105,7 +119,7 @@ impl Default for Config {
 #[derive(Clone)]
 pub struct Editors {
     thread: u32,
-    tx: Sender<(Image, Instant)>,
+    tx: Sender<Cmd>,
     open: Arc<AtomicUsize>,
 }
 
@@ -119,7 +133,7 @@ impl Editors {
         let count = open.clone();
         std::thread::Builder::new()
             .name("snapr-editor".into())
-            .spawn(move || run(rx, id_tx, count, config))
+            .spawn(move || runner::run(rx, id_tx, count, config))
             .map_err(|e| format!("The editor could not start: {e}"))?;
         let thread = id_rx
             .recv()
@@ -137,7 +151,7 @@ impl Editors {
     /// has stopped (start a new one); the window count is then left as it was.
     pub fn open(&self, image: Image, clicked: Instant) -> bool {
         self.open.fetch_add(1, Ordering::SeqCst);
-        if self.tx.send((image, clicked)).is_err() {
+        if self.tx.send(Cmd::OpenEditor(image, clicked)).is_err() {
             self.open.fetch_sub(1, Ordering::SeqCst);
             return false;
         }
@@ -145,114 +159,31 @@ impl Editors {
         let _ = unsafe { PostThreadMessageW(self.thread, WM_OPEN, WPARAM(0), LPARAM(0)) };
         true
     }
-}
 
-fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize>, config: Config) {
-    let mut msg = MSG::default();
-    // SAFETY: creates this thread's message queue before its id is published.
-    unsafe {
-        let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
-        let _ = id_tx.send(GetCurrentThreadId());
-    }
-    let problem = |msg: String| {
-        if let Some(p) = &config.problem {
-            p(msg);
-        }
-    };
-    let gpu = match gfx::Gpu::new() {
-        Ok(g) => g,
-        Err(e) => {
-            // The thread ends: its queue goes, so `open` reports false from now on and any
-            // request already sent is dropped and uncounted.
-            problem(format!(
-                "The editor could not start Direct3D: {}",
-                e.message()
-            ));
-            while rx.try_recv().is_ok() {
-                open.fetch_sub(1, Ordering::SeqCst);
-            }
-            return;
-        }
-    };
-    let fonts = Fonts::system().map(std::rc::Rc::new);
-    let mut views: Vec<view::View> = Vec::new();
-    let mut cold = true;
-    loop {
-        // SAFETY: standard message pump on this thread.
-        while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
-            if msg.message == WM_QUIT {
-                return;
-            }
-            if msg.message == WM_OPEN {
-                while let Ok((img, clicked)) = rx.try_recv() {
-                    let outer = place::placement(&img, config.palette.len());
-                    let opened = (clicked, std::mem::replace(&mut cold, false));
-                    match view::View::open(&gpu, img, fonts.clone(), &config, outer, opened) {
-                        Ok(v) => views.push(v),
-                        Err(e) => {
-                            open.fetch_sub(1, Ordering::SeqCst);
-                            problem(format!("The editor window could not open: {}", e.message()));
-                        }
-                    }
-                }
-                continue;
-            }
-            // SAFETY: dispatching a message retrieved above.
-            unsafe {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-        let now = Instant::now();
-        let mut wake: Option<Instant> = None;
-        let before = views.len();
-        views.retain_mut(|v| match v.next_paint() {
-            Some(t) if t <= now => {
-                let keep = matches!(v.paint(&gpu), view::Status::Open);
-                if !keep {
-                    open.fetch_sub(1, Ordering::SeqCst);
-                }
-                keep
-            }
-            other => {
-                wake = match (wake, other) {
-                    (Some(a), Some(b)) => Some(a.min(b)),
-                    (a, b) => a.or(b),
-                };
-                true
-            }
-        });
-        if views.is_empty() && before > 0 {
-            all_closed(&gpu, &config);
-        }
-        let timeout = wake.map_or(INFINITE, |t| {
-            t.saturating_duration_since(Instant::now())
-                .min(Duration::from_secs(60))
-                .as_millis() as u32
-        });
-        if views
-            .iter()
-            .all(|v| v.next_paint().is_none_or(|t| t > Instant::now()))
+    /// Opens (or focuses) the Setup Wizard or Settings window.
+    pub fn open_settings(&self, page: PrefsPage, host: PrefsHost, opened: Instant) -> bool {
+        if self
+            .tx
+            .send(Cmd::OpenPrefs {
+                page,
+                host: Box::new(host),
+                opened,
+            })
+            .is_err()
         {
-            // SAFETY: waits for input or the next scheduled repaint.
-            unsafe { MsgWaitForMultipleObjects(None, false, timeout, QS_ALLINPUT) };
+            return false;
         }
+        // SAFETY: posting to the editor thread's queue.
+        let _ = unsafe { PostThreadMessageW(self.thread, WM_OPEN, WPARAM(0), LPARAM(0)) };
+        true
     }
-}
 
-/// The last window closed: hand egui's and the canvases' pages back to Windows.
-fn all_closed(gpu: &gfx::Gpu, config: &Config) {
-    // SAFETY: the immediate context is used only on this thread. Direct3D 11 destroys
-    // released resources lazily; ClearState drops the context's own references and Flush
-    // lets the driver free the closed windows' textures and swap chains now.
-    unsafe {
-        gpu.context.ClearState();
-        gpu.context.Flush();
-    }
-    // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
-    let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
-    if let Some(r) = &config.report {
-        r(Report::AllClosed);
+    /// Updates default palette/width/saver for subsequent editor windows.
+    pub fn update_config(&self, config: Config) {
+        if self.tx.send(Cmd::UpdateConfig(Box::new(config))).is_ok() {
+            // SAFETY: posting to the editor thread's queue.
+            let _ = unsafe { PostThreadMessageW(self.thread, WM_OPEN, WPARAM(0), LPARAM(0)) };
+        }
     }
 }
 

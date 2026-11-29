@@ -9,6 +9,7 @@
 
 #![cfg(windows)]
 
+pub mod apps;
 mod gpu;
 mod job;
 pub mod monitors;

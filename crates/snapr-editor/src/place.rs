@@ -17,10 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WS_EX_APPWINDOW, WS_
 
 use crate::toolbar;
 
-/// The window's outer rectangle on the monitor under the cursor, centred in its work area:
-/// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
-/// as large as the work area (the canvas then opens fitted).
-pub fn placement(img: &Image, colors: usize) -> RECT {
+fn cursor_monitor() -> (RECT, f32, i32, i32) {
     let mut pt = POINT::default();
     let mut mi = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
@@ -35,25 +32,48 @@ pub fn placement(img: &Image, colors: usize) -> RECT {
         let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
     }
     let dpi = dpi.max(96);
-    let ppp = dpi as f32 / 96.0;
     let mut frame = RECT::default();
     // SAFETY: valid in/out pointer; plain computation.
     let _ = unsafe {
         AdjustWindowRectExForDpi(&mut frame, WS_OVERLAPPEDWINDOW, false, WS_EX_APPWINDOW, dpi)
     };
-    let (fw, fh) = (frame.right - frame.left, frame.bottom - frame.top);
-    let work = mi.rcWork;
-    let (max_w, max_h) = (work.right - work.left, work.bottom - work.top);
-    let size = client_size(img, ppp, (max_w - fw, max_h - fh), colors);
-    let (w, h) = (size.0 + fw, size.1 + fh);
-    let left = work.left + (max_w - w) / 2;
-    let top = work.top + (max_h - h) / 2;
+    (
+        mi.rcWork,
+        dpi as f32 / 96.0,
+        frame.right - frame.left,
+        frame.bottom - frame.top,
+    )
+}
+
+fn center_in(work: RECT, w: i32, h: i32) -> RECT {
+    let left = work.left + (work.right - work.left - w) / 2;
+    let top = work.top + (work.bottom - work.top - h) / 2;
     RECT {
         left,
         top,
         right: left + w,
         bottom: top + h,
     }
+}
+
+/// Centered window rectangle for a fixed point size `(w_pt, h_pt)` on the monitor under cursor.
+pub fn centered(w_pt: f32, h_pt: f32) -> RECT {
+    let (work, ppp, fw, fh) = cursor_monitor();
+    let max_w = (work.right - work.left).max(1);
+    let max_h = (work.bottom - work.top).max(1);
+    let w = (((w_pt * ppp).ceil() as i32) + fw).min(max_w);
+    let h = (((h_pt * ppp).ceil() as i32) + fh).min(max_h);
+    center_in(work, w, h)
+}
+
+/// The window's outer rectangle on the monitor under the cursor, centred in its work area:
+/// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
+/// as large as the work area (the canvas then opens fitted).
+pub fn placement(img: &Image, colors: usize) -> RECT {
+    let (work, ppp, fw, fh) = cursor_monitor();
+    let (max_w, max_h) = (work.right - work.left, work.bottom - work.top);
+    let size = client_size(img, ppp, (max_w - fw, max_h - fh), colors);
+    center_in(work, size.0 + fw, size.1 + fh)
 }
 
 /// Client size in pixels for `img` at `ppp` pixels per point, at most `max`.

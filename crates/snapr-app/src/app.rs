@@ -4,9 +4,10 @@
 //! and the UI thread never blocks on it: input is handled from the first frame, and the frozen
 //! image replaces the live dimmed desktop as soon as every monitor's frame has arrived.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use snapr_capture::readback::{self, Mapped};
+use snapr_annotate::Image;
 use snapr_capture::{monitors, toplevel, Canvas, CaptureJob, Gpu};
 use snapr_core::{Desktop, Point, Rect, Selection, SelectionEvent, SelectionOutcome};
 use snapr_overlay::{Overlay, OverlayEvent};
@@ -19,6 +20,7 @@ use crate::pixels::to_image;
 use crate::toast::Toast;
 use crate::trace::{ms, Timings, Trace};
 
+mod actions;
 mod editors;
 
 /// How long to wait for the screen capture before giving up.
@@ -42,12 +44,16 @@ pub struct App {
     session: Option<Session>,
     trace: Trace,
     toast: Toast,
-    /// The editor thread, started the first time a toast is clicked.
+    /// The editor thread, started the first time a toast or settings window opens.
     editors: Option<snapr_editor::Editors>,
     /// What editors start with (palette, width, auto-save of edits).
     editor_config: snapr_editor::Config,
     /// The auto-save writer, when auto-save is on.
     saver: Option<Saver>,
+    settings: Settings,
+    settings_path: Option<PathBuf>,
+    last_region: Option<Rect>,
+    last_image: Option<Image>,
 }
 
 impl App {
@@ -55,7 +61,8 @@ impl App {
         owner: HWND,
         trace: Trace,
         toast_clicked: u32,
-        settings: &Settings,
+        settings: Settings,
+        settings_path: Option<PathBuf>,
         saver: Option<Saver>,
     ) -> windows_core::Result<Self> {
         let gpu = Gpu::new()?;
@@ -64,22 +71,27 @@ impl App {
         overlay.prepare(&gpu, &monitors::current().0)?;
         let toast = Toast::new(owner, toast_clicked)?;
         trim_memory();
+        let editor_config = crate::config::editor_config(
+            &settings,
+            saver.clone(),
+            trace.editor_reporter(),
+            Some(crate::config::saved_hook(owner)),
+            Some(crate::config::problem_hook(owner)),
+        );
         Ok(Self {
             owner,
             gpu: Some(gpu),
             overlay,
             session: None,
-            trace: trace.clone(),
+            trace,
             toast,
             editors: None,
-            editor_config: crate::config::editor_config(
-                settings,
-                saver.clone(),
-                trace.editor_reporter(),
-                Some(crate::config::saved_hook(owner)),
-                Some(crate::config::problem_hook(owner)),
-            ),
+            editor_config,
             saver,
+            settings,
+            settings_path,
+            last_region: None,
+            last_image: None,
         })
     }
 
@@ -236,6 +248,8 @@ impl App {
             if let Some(saver) = &self.saver {
                 saver.save(img.clone(), snapr_editor::default_name(""));
             }
+            self.last_region = region;
+            self.last_image = Some(img.clone());
             let mut at = POINT::default();
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
@@ -253,23 +267,6 @@ impl App {
         trim_memory();
     }
 
-    fn copy(
-        &self,
-        gpu: &Gpu,
-        canvas: &Canvas,
-        desktop: &Desktop,
-        r: Rect,
-    ) -> windows_core::Result<Option<Mapped>> {
-        let Some(on_canvas) = desktop.to_canvas(r) else {
-            return Ok(None);
-        };
-        let mapped = readback::read_region(gpu, canvas, on_canvas)?;
-        let view = mapped.view();
-        let whole = Rect::from_size(0, 0, view.width as i32, view.height as i32);
-        snapr_clipboard::copy_image(self.owner, view, whole)?;
-        Ok(Some(mapped))
-    }
-
     fn abort(&mut self) {
         crate::host::stop_watchdog(self.owner);
         self.overlay.hide();
@@ -281,7 +278,7 @@ impl App {
 }
 
 /// Hands unused pages back to Windows after a capture, so the idle footprint stays small.
-fn trim_memory() {
+pub(super) fn trim_memory() {
     // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
     let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
 }
