@@ -70,10 +70,11 @@ first click only: start the editor thread
   │ system fonts for export, window class
   ▼
 one Win32 window per capture on that thread
-  │ flip-model swap chain, sRGB render target view
+  │ blt-model swap chain (see below), sRGB render target view
   │ egui 0.31 + phantom-kit theme, drawn by egui-directx11 0.8
   ▼
-Ctrl+C → export → PNG + CF_DIBV5 on the clipboard; Ctrl+S → save dialog → PNG
+Ctrl+C → export → PNG + CF_DIBV5 on the clipboard
+Ctrl+S → save dialog (PNG, JPG, PDF, WebP) → file written → window closes → toast
 ```
 
 **Lazy loading.** Nothing of the editor exists until the first thumbnail click: no thread,
@@ -97,6 +98,31 @@ instead. When the last editor closes, the device context is cleared and flushed 
 frees the closed windows' textures and swap chains at once. Text in the
 export uses Segoe UI → Leelawadee UI → Segoe UI Emoji glyphs without shaping.
 
+**Zoom and pan.** `snapr-annotate::zoom` holds the scale (0.1–8.0 screen pixels per image
+pixel; one Ctrl+wheel notch is ×1.25), the image point at the viewport's centre and a "fit"
+flag. It works in physical pixels, so at 100% one image pixel is one screen pixel and the
+image's corner sits on a whole pixel. The coordinate conversion has unit tests and every tool
+goes through it, so shapes land correctly at any zoom. `snapr-editor::nav` turns the wheel,
+Space+drag and middle- or right-button drag into zoom changes. Zooming and panning only move
+the canvas tiles; nothing is drawn or uploaded again (at most 0.75 ms of work per frame,
+`tasks/SNAPR-004.evidence/zoom-pan.txt`). The exported image is never affected by zoom.
+
+**File types.** `snapr-annotate::formats` writes PNG, JPG (quality 90), PDF and WebP
+(lossless). PNG uses the `png` crate; JPG and WebP come from the `image` crate with only those
+two codecs on (the standalone `jpeg-encoder` was rejected for its IJG licence). `pdf.rs` writes
+one page by hand: the image as 8-bit RGB, Flate-compressed with `miniz_oxide`, on a page the
+size of the image at 96 DPI. There is no C code. Tests read each type back; PNG, WebP and PDF
+return the original pixels. Auto-save and the clipboard stay PNG. A save writes a temporary
+file and renames it, so a failed write leaves no half file.
+
+**The swap chain is blt model.** With a flip-model swap chain, a real button-held drag made DWM
+switch the window between composition and an overlay plane every few frames, and `Present`
+stalled after each switch (ETW trace, `tasks/SNAPR-004.log.md`). Strokes took 21–35 ms at worst
+in `pen_stall --real`. A blt-model window (`DXGI_SWAP_EFFECT_DISCARD`, `snapr-editor/src/gfx.rs`)
+is always composed, so it cannot switch; the worst stroke fell to 9.8 ms. The cost is one copy
+of the back buffer per frame. The overlay keeps its own flip-sequential chain, which does not
+show the problem.
+
 ### Choosing the editor's renderer
 
 The contract set a first-frame budget of 150 ms after a toast click, with the editor loaded
@@ -112,9 +138,9 @@ lazily. A spike measured egui on our own Win32 window with `egui-directx11` (rel
 The device itself was not counted there. Creating the first D3D11 device in a process takes
 about 191 ms, a second one about 17 ms (medians of 8 fresh processes,
 `examples/device_time.rs` in `snapr-capture`, `tasks/SNAPR-002.evidence/device-time.txt`). snapr already has its capture device, so the editor's own device costs the
-smaller figure. In the real app, `snapr-bench --scenario all` measured 120 ms
-from the toast click to the first editor frame of the process (one sample per run) and a 39 ms
-median for later windows (2026-11-23, `tasks/SNAPR-002.evidence/bench-docs.json`); `examples/cycles.rs` in `snapr-editor` opens and closes editors
+smaller figure. In the real app, `snapr-bench --scenario all` measured the toast click to the first editor
+frame (first window of the process, and later windows); the current numbers are in the README
+(`tasks/SNAPR-004.evidence/bench-docs.json`); `examples/cycles.rs` in `snapr-editor` opens and closes editors
 without input to measure first frames and memory.
 
 Rejected without measuring: `eframe`/`winit` (brings its own event loop; snapr already runs a
