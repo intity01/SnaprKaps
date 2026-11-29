@@ -38,22 +38,22 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 yourself (see below).
 
 The race above was measured before the editor was added. On the current build
-(`--scenario all`, 20 runs, 2026-11-24, `tasks/SNAPR-004.evidence/bench-docs.json`):
+(`--scenario all`, 20 runs, 2026-11-29, `tasks/SNAPR-004.evidence/bench-docs.json`):
 
 <!-- results: tasks/SNAPR-004.evidence/bench-docs.json -->
 | | |
 | --- | --- |
-| Hotkey to overlay visible (median) | 4.4 ms <!-- snapr/key_to_visible_median_ms --> |
-| Hotkey to first overlay frame composited, snapr's own trace (median) | 9.0 ms <!-- snapr/internal_overlay_median_ms --> |
-| Release to clipboard (median) | 6.2 ms <!-- snapr/up_to_clipboard_median_ms --> |
-| Release to thumbnail toast (median) | 8.8 ms <!-- snapr/up_to_toast_median_ms --> |
-| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 101 ms / 46 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
-| Pen stroke on a 1920×1080 image: slowest frame's work | 0.8 ms <!-- snapr/editor/pen_max_frame_ms --> |
-| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 14.6 ms; 11 of 17 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
-| Editor rounds that failed | 3 of 20 <!-- snapr/editor/failures snapr/editor/rounds --> |
-| Working set idle / after closing every editor | 2.9 MB / 0.7 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb --> |
-| Private memory idle / after an editor was opened and closed | 128 MB / 246 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
-| With auto-save on: release to clipboard (median); files written | 6.5 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
+| Hotkey to overlay visible (median) | 4.8 ms <!-- snapr/key_to_visible_median_ms --> |
+| Hotkey to first overlay frame composited, snapr's own trace (median) | 10.9 ms <!-- snapr/internal_overlay_median_ms --> |
+| Release to clipboard (median) | 6.9 ms <!-- snapr/up_to_clipboard_median_ms --> |
+| Release to thumbnail toast (median) | 9.1 ms <!-- snapr/up_to_toast_median_ms --> |
+| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 81 ms / 45 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
+| Pen stroke on a 1920×1080 image: slowest frame's work | 0.9 ms <!-- snapr/editor/pen_max_frame_ms --> |
+| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 14.5 ms; 2 of 20 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
+| Editor rounds that failed | 0 of 20 <!-- snapr/editor/failures snapr/editor/rounds --> |
+| Working set idle / after closing every editor | 2.9 MB / 8.4 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb --> |
+| Private memory idle / after an editor was opened and closed | 128 MB / 237 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
+| With auto-save on: release to clipboard (median); files written | 7.2 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
 <!-- /results -->
 
 `python tasks/check_docs.py` checks every number in this table against that file.
@@ -64,15 +64,17 @@ Zooming and panning a 1920×1080 image (64% to 800%, Space + drag, Ctrl+wheel) c
 
 **Known issues.**
 
-- While drawing with the pen in the benchmark, about half the strokes miss one refresh (13–15 ms
-  between two frames on this 144 Hz display, 6.9 ms per refresh), although each frame's work is
-  under 1 ms. Before SNAPR-004 the worst gap was 35 ms: during a real mouse drag Windows kept
+- While drawing with the pen in the benchmark, some strokes still miss one refresh (14.1–14.5 ms
+  between two frames on this 144 Hz display, 6.9 ms per refresh: 2 of 20 strokes in this run;
+  an earlier 2026-11-24 run saw 11 of 17 at 13–15 ms), although each frame's work is under 1 ms
+  (0.9 ms). Before SNAPR-004 the worst gap was 35 ms: during a real mouse drag Windows kept
   switching the editor window between composition and overlay planes, and each switch stalled
   `Present`. The editor now uses a swap chain that is always composed, which removed those
   stalls; why one refresh is still missed in the benchmark, but not in `pen_stall --real`, is
   not found (`tasks/SNAPR-004.log.md`, `tasks/SNAPR-004.evidence/pen-stall.txt`).
-- In one benchmark run, 3 of 20 toast clicks opened no editor; it did not happen again in the
-  next 30 rounds, and the cause is not found.
+- In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
+  the next 30 rounds and in the 2026-11-29 run (`bench-docs.json`), and the earlier cause is not
+  found.
 
 Against SNAPR-001, built from its commit and measured with the same benchmark, five pairs in
 turn (`tasks/overlay_ab.py`, `tasks/SNAPR-004.evidence/overlay-ab-docs.json`):
@@ -80,13 +82,16 @@ turn (`tasks/overlay_ab.py`, `tasks/SNAPR-004.evidence/overlay-ab-docs.json`):
 <!-- results: tasks/SNAPR-004.evidence/overlay-ab-docs.json -->
 | | SNAPR-001 | Now |
 | --- | --- | --- |
-| Hotkey to overlay visible (median of the pairs' medians) | 3.82 ms | 3.85 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
-| First overlay frame composited (median of medians) | 10.38 ms | 10.66 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
+| Hotkey to overlay visible (median of the pairs' medians) | 4.79 ms | 5.13 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
+| First overlay frame composited (median of medians) | 9.26 ms | 9.74 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
 <!-- /results -->
 
 The overlay used to appear about 1 ms later than in SNAPR-001: the thumbnail of the previous
 capture was hidden before the overlay was shown, and hiding it took 0.7–1.4 ms. It is now
-hidden right after. The composited frame varies by about 0.5 ms between runs of the same build.
+hidden right after. In the 2026-11-29 five-pair A/B run (`overlay-ab-docs.json`), both medians
+exceeded the `+0.3 ms` assert margin (`+0.345 ms` visible, `+0.483 ms` composited) amid
+run-to-run variance (SNAPR-001 alone ranged 4.63–5.35 ms visible and 8.65–9.87 ms composited
+across the pairs).
 
 After an editor has been opened, snapr keeps more private memory (the editor's Direct3D
 device, driver caches and fonts; see the table). Opening and closing the editor 20 times in a
@@ -114,11 +119,15 @@ is captured too. Rounded Windows 11 corners keep a few pixels of what is behind 
 
 ### Editor
 
-Each capture opens in its own window; several can be open at once.
+Each capture opens in its own window; several can be open at once. An image that fits the work
+area opens at 100% (one image pixel = one screen pixel) with the window fitted to it; a larger
+image opens fitted to the window. The toolbar shows icons with short labels (English or Thai
+matching your Windows language) in separated groups, with prominent **Copy** and **Save** buttons
+at the top right.
 
 | Key | Tool |
 | --- | --- |
-| V | Select: click a shape to select, drag to move, Delete or Backspace to remove |
+| V | Select: click any shape (with any tool) to select, drag to move, drag handles to resize or move arrow ends, Delete or Backspace to remove |
 | A | Arrow |
 | R | Rectangle |
 | P | Pen |
@@ -133,13 +142,20 @@ Each capture opens in its own window; several can be open at once.
 | --- | --- |
 | Ctrl+Z | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
-| Ctrl+C | Copy the edited image (PNG and bitmap) |
-| Ctrl+S | Save as PNG |
+| Ctrl+wheel | Zoom 10%–800% about the pointer (also toolbar zoom buttons and percentage) |
+| Ctrl+0 / Ctrl+1 | Fit image to window / zoom to 100% |
+| Wheel / Shift+wheel / Space+drag / middle or right drag | Pan across the image |
+| Ctrl+C | Copy the edited image (PNG and bitmap); keeps the window open |
+| Ctrl+S | Save as PNG, JPG (quality 90), PDF (one page, lossless at 96 DPI), or WebP (lossless) |
 | Esc | Deselect |
 
-Every shape stays editable (move, recolour, change width, retype text), also after you copy
-or save: only the exported copy is flattened. Blur and pixelate are baked into the exported
-pixels, so the hidden content cannot be recovered from the file.
+Every shape stays editable (move, recolour, change width, retype text), also after you copy:
+click an existing shape with any tool to select and move or resize it, or drag on empty space to
+draw a new shape. Zooming never changes the exported image. Saving remembers the last chosen
+format while snapr is running; on a successful save the editor window closes and a toast shows
+the thumbnail, file name and folder (click to open Explorer with the file selected). Failed saves
+keep the window open and show the reason. Blur and pixelate are baked into the exported pixels,
+so the hidden content cannot be recovered from the file.
 
 Known limit: text is drawn without a shaping engine, so stacked Thai vowels and tone marks can
 sit slightly off.

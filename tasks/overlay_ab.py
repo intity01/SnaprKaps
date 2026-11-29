@@ -17,6 +17,7 @@ be running. Writes tasks/SNAPR-004.evidence/overlay-ab.json.
 import argparse
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -45,9 +46,75 @@ def snapr_running():
     return "snapr.exe" in out.lower()
 
 
+def _parse_worktrees(root: Path) -> list[tuple[Path, bool]]:
+    out = subprocess.run(
+        ["git", "worktree", "list", "--porcelain"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    entries: list[tuple[Path, bool]] = []
+    for block in out.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        wt_path = None
+        prunable = False
+        for line in block.splitlines():
+            if line.startswith("worktree "):
+                wt_path = Path(line[len("worktree "):])
+            elif line == "prunable" or line.startswith("prunable "):
+                prunable = True
+        if wt_path is not None:
+            entries.append((wt_path, prunable))
+    return entries
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    return os.path.normcase(os.path.realpath(str(a))) == os.path.normcase(os.path.realpath(str(b)))
+
+
 def build_old(work: Path) -> Path:
     tree, target = work / "old", work / "old-target"
-    if not tree.exists():
+    ready = False
+    if (tree / ".git").exists():
+        head = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=tree,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        want = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{OLD}^{{commit}}"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        ready = (
+            head.returncode == 0
+            and want.returncode == 0
+            and head.stdout.strip() == want.stdout.strip()
+        )
+    if not ready:
+        entries = _parse_worktrees(ROOT)
+        mine = [is_prunable for p, is_prunable in entries if _same_path(p, tree)]
+        other_prunable = [
+            p for p, is_prunable in entries if is_prunable and not _same_path(p, tree)
+        ]
+        if tree.exists() and not (tree / ".git").exists():
+            shutil.rmtree(tree)
+        if mine:
+            if mine[0] or not tree.exists():
+                if other_prunable:
+                    sys.exit(
+                        f"FAIL: stale {tree} needs git worktree prune, but other prunable worktree(s) exist: {other_prunable}; clean manually without touching .claude/worktrees/*"
+                    )
+                run(["git", "worktree", "prune"], ROOT)
+            else:
+                run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
         run(["git", "worktree", "add", "--detach", str(tree), OLD], ROOT)
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app"], tree, env)

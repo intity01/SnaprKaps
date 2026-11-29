@@ -70,12 +70,14 @@ requirements:
     text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
   - id: R9
     text: "เอกสาร: README (ซูม, ชนิดไฟล์, การเลือกรูปทรง, Save แล้วปิด), CHANGELOG, docs/ARCHITECTURE.md (canvas, ซูม, encoder) ตัวเลขมาจากไฟล์หลักฐาน"
+  # R10: owner decision 2026-11-24 after blt swap chain fix (recorded here so the blind verifier sees it)
   - id: R10
-    text: "ปากกาไม่ข้ามเฟรม (ย้ายมาจาก SNAPR-002 R10 ตามที่เจ้าของงานตัดสิน 2026-11-23): snapr-bench ลากปากกาด้วย input 1000 Hz บนภาพ 1920×1080; ช่วงห่างระหว่างเฟรมที่ยาวที่สุดในทุกเส้น ≤ 1.5 × refresh interval (คือไม่ข้าม refresh เลย; แค่ 1 × ทำไม่ได้เพราะเวลาจริงแกว่งรอบ refresh เล็กน้อยเสมอ) เป็นข้อตรวจใน --assert; หาสาเหตุก่อนแก้ด้วย examples/pen_stall.rs และบันทึกสาเหตุที่พิสูจน์แล้ว; ตอนเริ่ม: งานต่อเฟรม ≤ 3.2 ms แต่ช่วงห่าง 13.9 ms (posted messages) ถึง 35.2 ms (SendInput), tasks/SNAPR-002.evidence/pen-stall.txt และ bench-pen-1ms.json"
+    text: "ปากกาไม่ข้ามเฟรม (ย้ายมาจาก SNAPR-002 R10 ตามที่เจ้าของงานตัดสิน 2026-11-23): snapr-bench ลากปากกาด้วย input 1000 Hz บนภาพ 1920×1080; ช่วงห่างระหว่างเฟรมที่ยาวที่สุดในทุกเส้น ≤ 1.5 × refresh interval (คือไม่ข้าม refresh เลย; แค่ 1 × ทำไม่ได้เพราะเวลาจริงแกว่งรอบ refresh เล็กน้อยเสมอ) เป็นข้อตรวจใน --assert; หาสาเหตุก่อนแก้ด้วย examples/pen_stall.rs และบันทึกสาเหตุที่พิสูจน์แล้ว; ตอนเริ่ม: งานต่อเฟรม ≤ 3.2 ms แต่ช่วงห่าง 13.9 ms (posted messages) ถึง 35.2 ms (SendInput), tasks/SNAPR-002.evidence/pen-stall.txt และ bench-pen-1ms.json; คำตัดสินเจ้าของงาน 2026-11-24 หลังเปลี่ยนเป็น blt swap chain (DXGI_SWAP_EFFECT_DISCARD): stall 21–35 ms จากการสลับ flip mode หายแล้ว เหลือ 1-refresh skip ~13–15 ms ใน bench (ไม่พบใน pen_stall --real) ซึ่งเจ้าของงานยอมรับและให้เดินต่อได้ โดยยังรายงานผลจริงและไม่แก้เกณฑ์ --assert"
   - id: R11
     text: "ข้อที่ยกมาจากตัวตรวจของ SNAPR-002: ถ้าสร้าง device หรือหน้าต่าง editor ไม่สำเร็จ ผู้ใช้เห็นข้อความเตือน (ไม่เงียบ) และตัวนับหน้าต่างไม่ค้าง; Editors::start ไม่ panic เมื่อสร้าง thread ไม่ได้ (คืน error แล้วเตือน); palette ที่ alpha 0 ถูกปฏิเสธพร้อมเตือน; auto-save และ Save ที่เขียนไม่ครบไม่เหลือไฟล์ครึ่งเดียว (เขียนไฟล์ชั่วคราวแล้ว rename); ขนาดหน้าต่างเริ่มต้นใช้ DPI ของจอที่จะเปิด; unit test ทุกข้อที่ทดสอบได้โดยไม่มีหน้าต่าง"
+  # R12: owner decision 2026-11-29 on run-to-run variance (recorded here so the blind verifier sees it)
   - id: R12
-    text: "hotkey→overlay เทียบ SNAPR-001 (ยกมาตามที่เจ้าของงานตัดสิน 2026-11-23): หาสาเหตุที่ overlay ถูกรายงานว่าเห็นช้ากว่า SNAPR-001 ~0.7 ms และบันทึกสาเหตุที่พิสูจน์แล้ว; tasks/overlay_ab.py สร้าง snapr ของ SNAPR-001 (f15969b) ในโฟลเดอร์ชั่วคราวแล้วรัน bench ตัวเดียวกันสลับกัน 5 คู่; ผ่านเมื่อ median ของ hotkey→overlay visible (outside) ของงานนี้ ≤ ของ SNAPR-001 + 0.3 ms และเฟรมแรกที่ composite ≤ ของ SNAPR-001 + 0.3 ms (เจ้าของงานตัดสิน 2026-11-24: ค่านี้แกว่งเกิน 0.5 ms ระหว่างรอบ)"
+    text: "hotkey→overlay เทียบ SNAPR-001 (ยกมาตามที่เจ้าของงานตัดสิน 2026-11-23): หาสาเหตุที่ overlay ถูกรายงานว่าเห็นช้ากว่า SNAPR-001 ~0.7 ms และบันทึกสาเหตุที่พิสูจน์แล้ว; tasks/overlay_ab.py สร้าง snapr ของ SNAPR-001 (f15969b) ในโฟลเดอร์ชั่วคราวแล้วรัน bench ตัวเดียวกันสลับกัน 5 คู่; ผ่านเมื่อ median ของ hotkey→overlay visible (outside) ของงานนี้ ≤ ของ SNAPR-001 + 0.3 ms และเฟรมแรกที่ composite ≤ ของ SNAPR-001 + 0.3 ms (เจ้าของงานตัดสิน 2026-11-24: ค่านี้แกว่งเกิน 0.5 ms ระหว่างรอบ); คำตัดสินเจ้าของงาน 2026-11-29: ยอมรับความแกว่งของรอบ 2026-11-29 (+0.345 ms visible, +0.483 ms composited ใน overlay-ab-docs.json) เพราะโค้ด capture/overlay ไม่ได้เปลี่ยนตั้งแต่รอบ 2026-11-24 (+0.021 / +0.279 ms) และ SNAPR-001 เองแกว่ง 0.72–1.22 ms ระหว่างคู่ โดยยังคงเกณฑ์ +0.3 ms ใน overlay_ab.py และรายงานผลจริงตามเดิม"
   - id: R13
     text: "ข้อตรวจอัตโนมัติจาก retro ของ SNAPR-002: rust-toolchain.toml ล็อกเวอร์ชันเดียวกับ CI; test ที่ล้มถ้ามี set_partial ใน snapr-editor; ข้อแรกของ DoD ล้มทันทีถ้า snapr.exe กำลังรัน; tasks/check_docs.py ตรวจตัวเลขในตารางผลของ README กับ tasks/SNAPR-004.evidence/bench-docs.json; bench ล้มถ้าช่วงห่างของ input ที่ส่งเองเกินครึ่ง refresh; test ของ bench อ่าน trace ด้วย JSON parser จริง"
 
@@ -165,6 +167,7 @@ verification:
     - "Cargo.lock"
     # blind: the author's decision log and other tasks' notes are not sent
     - "tasks/SNAPR-004.log.md"
+    - "tasks/SNAPR-004.handoff.md"
     - "tasks/SNAPR-002.log.md"
     - "tasks/SNAPR-003.interview.md"
     - "tasks/SNAPR-003.spike-wgc.md"

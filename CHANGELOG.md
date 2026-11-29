@@ -8,12 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Known issues
 
-- In the benchmark, about half the pen strokes still miss one refresh (13–15 ms between two
-  frames on a 144 Hz display, 6.9 ms per refresh); the work per frame is under 1 ms. The
-  benchmark's pen-gap check therefore still fails. It does not show in `pen_stall --real`;
-  the difference is not found (`tasks/SNAPR-004.log.md`).
-- In one benchmark run, 3 of 20 toast clicks opened no editor; it did not repeat in the next
-  30 rounds and the cause is not found.
+- In the benchmark, some pen strokes still miss one refresh (13–15 ms between two frames on this
+  144 Hz display, 6.9 ms per refresh: 2 of 20 strokes in the 2026-11-29 run, 11 of 17 in an
+  earlier 2026-11-24 run); each frame's work is under 1 ms. The benchmark's pen-gap check
+  therefore still fails. It does not show in `pen_stall --real`; the difference is not found
+  (`tasks/SNAPR-004.log.md`).
+- In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
+  the next 30 rounds and in the 2026-11-29 run, and the earlier cause is not found.
+- In the 2026-11-29 five-pair overlay A/B run (`tasks/SNAPR-004.evidence/overlay-ab-docs.json`),
+  medians exceeded the `+0.3 ms` assert margin (`+0.345 ms` visible, `+0.483 ms` composited)
+  amid run-to-run variance.
 
 ### Changed (SNAPR-004)
 
