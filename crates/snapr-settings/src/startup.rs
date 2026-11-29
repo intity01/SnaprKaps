@@ -1,0 +1,116 @@
+//! Pure start-with-Windows state and backend selection (Inno `HKCU Run` vs Store `StartupTask`).
+
+pub const RUN_REG_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+pub const RUN_VALUE_NAME: &str = "snapr";
+pub const STARTUP_TASK_ID: &str = "snaprStartup";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartupKind {
+    RegistryRun,
+    PackageTask,
+}
+
+pub fn choose_kind(has_package_identity: bool) -> StartupKind {
+    if has_package_identity {
+        StartupKind::PackageTask
+    } else {
+        StartupKind::RegistryRun
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StartupState {
+    Enabled,
+    Disabled,
+    DisabledByUser,
+    DisabledByPolicy,
+    EnabledByPolicy,
+    Unavailable(String),
+}
+
+pub fn is_checked(state: &StartupState) -> bool {
+    matches!(state, StartupState::Enabled | StartupState::EnabledByPolicy)
+}
+
+pub fn can_toggle(state: &StartupState) -> bool {
+    matches!(state, StartupState::Enabled | StartupState::Disabled)
+}
+
+pub fn needs_system_settings_link(state: &StartupState) -> bool {
+    matches!(state, StartupState::DisabledByUser)
+}
+
+pub fn status_text(state: &StartupState, thai: bool) -> String {
+    match state {
+        StartupState::Enabled | StartupState::Disabled => String::new(),
+        StartupState::DisabledByUser => {
+            if thai {
+                "ถูกปิดไว้ใน Task Manager หรือหน้า Startup ของ Windows".into()
+            } else {
+                "Disabled in Task Manager or Windows Startup settings".into()
+            }
+        }
+        StartupState::DisabledByPolicy => {
+            if thai {
+                "ถูกปิดโดยนโยบายของระบบ (Group Policy)".into()
+            } else {
+                "Disabled by system policy".into()
+            }
+        }
+        StartupState::EnabledByPolicy => {
+            if thai {
+                "ถูกเปิดบังคับโดยนโยบายของระบบ".into()
+            } else {
+                "Enabled by system policy".into()
+            }
+        }
+        StartupState::Unavailable(reason) => {
+            if thai {
+                format!("อ่านสถานะเปิดพร้อม Windows ไม่ได้: {reason}")
+            } else {
+                format!("Could not read startup status: {reason}")
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chooses_backend_from_package_identity() {
+        assert_eq!(choose_kind(false), StartupKind::RegistryRun);
+        assert_eq!(choose_kind(true), StartupKind::PackageTask);
+        assert_eq!(RUN_VALUE_NAME, "snapr");
+        assert_eq!(STARTUP_TASK_ID, "snaprStartup");
+    }
+
+    #[test]
+    fn reports_toggle_and_messages_for_every_state() {
+        assert!(is_checked(&StartupState::Enabled));
+        assert!(can_toggle(&StartupState::Enabled));
+        assert!(!is_checked(&StartupState::Disabled));
+        assert!(can_toggle(&StartupState::Disabled));
+
+        assert!(!is_checked(&StartupState::DisabledByUser));
+        assert!(!can_toggle(&StartupState::DisabledByUser));
+        assert!(needs_system_settings_link(&StartupState::DisabledByUser));
+        assert!(status_text(&StartupState::DisabledByUser, false).contains("Task Manager"));
+        assert!(status_text(&StartupState::DisabledByUser, true).contains("Task Manager"));
+
+        assert!(!can_toggle(&StartupState::DisabledByPolicy));
+        assert!(!status_text(&StartupState::DisabledByPolicy, false).is_empty());
+        assert!(!status_text(&StartupState::DisabledByPolicy, true).is_empty());
+
+        assert!(is_checked(&StartupState::EnabledByPolicy));
+        assert!(!can_toggle(&StartupState::EnabledByPolicy));
+        assert!(!status_text(&StartupState::EnabledByPolicy, false).is_empty());
+        assert!(!status_text(&StartupState::EnabledByPolicy, true).is_empty());
+
+        let u = StartupState::Unavailable("access denied".into());
+        assert!(!can_toggle(&u));
+        assert!(status_text(&u, false).contains("access denied"));
+        assert!(status_text(&u, true).contains("access denied"));
+    }
+}

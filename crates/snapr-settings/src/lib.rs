@@ -1,19 +1,43 @@
-//! snapr's settings file and auto-save, kept free of Win32 so both can be tested headless.
-//!
-//! The settings file is only ever read. A missing file means defaults; a bad field falls back
-//! to its default on its own, and every problem is reported once, as text, to the caller.
+//! snapr's settings file, shortcut rules, start-with-Windows logic and auto-save, kept free of
+//! Win32 so all rules and TOML updates can be tested headless.
 
 #![forbid(unsafe_code)]
 
 pub mod autosave;
+mod defaults;
 pub mod files;
-mod hotkey;
+pub mod hotkey;
 mod parse;
+mod parse_sections;
+#[cfg(test)]
+mod parse_tests;
+pub mod schema;
+pub mod shortcut_rules;
+pub mod startup;
+pub mod writer;
+#[cfg(test)]
+mod writer_tests;
 
 pub use autosave::{unique_name, Saver};
+pub use defaults::{commented_defaults_toml, write_commented_defaults_if_missing};
 pub use files::write_atomic;
-pub use hotkey::Hotkey;
+pub use hotkey::{Hotkey, KeyScope, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_REPEAT};
 pub use parse::{load, parse};
+pub use schema::{
+    BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT,
+    GRADIENT_PRESETS, SCHEMA_KEYS,
+};
+pub use shortcut_rules::{
+    global_entries, issue_message, printscreen_advisory, validate_all, windows_reserved,
+    ShortcutIssue, ShortcutIssueKind,
+};
+pub use startup::{
+    can_toggle, choose_kind, is_checked, needs_system_settings_link, status_text, StartupKind,
+    StartupState, RUN_REG_PATH, RUN_VALUE_NAME, STARTUP_TASK_ID,
+};
+pub use writer::{
+    fingerprint, save_file, update_toml, validate_for_save, FileFingerprint, WriteOutcome,
+};
 
 use std::path::PathBuf;
 
@@ -33,6 +57,9 @@ pub const DEFAULT_WIDTH: f32 = 4.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub hotkey: Hotkey,
+    pub hotkey_fullscreen: Option<Hotkey>,
+    pub hotkey_repeat: Option<Hotkey>,
+    pub hotkey_last_editor: Option<Hotkey>,
     /// Editor colours, RGBA; the first one is selected when an editor opens.
     pub palette: Vec<[u8; 4]>,
     /// Starting stroke width in image pixels.
@@ -40,16 +67,27 @@ pub struct Settings {
     pub autosave: bool,
     /// Where auto-save writes; `None` = the caller's default (Pictures\snapr).
     pub autosave_folder: Option<PathBuf>,
+    pub pinned_apps: Vec<String>,
+    pub bar_keys: BarShortcuts,
+    pub editor_keys: EditorShortcuts,
+    pub frame: FrameSettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             hotkey: Hotkey::default(),
+            hotkey_fullscreen: Some(DEFAULT_FULLSCREEN),
+            hotkey_repeat: Some(DEFAULT_REPEAT),
+            hotkey_last_editor: Some(DEFAULT_LAST_EDITOR),
             palette: DEFAULT_PALETTE.to_vec(),
             width: DEFAULT_WIDTH,
             autosave: false,
             autosave_folder: None,
+            pinned_apps: Vec::new(),
+            bar_keys: BarShortcuts::default(),
+            editor_keys: EditorShortcuts::default(),
+            frame: FrameSettings::default(),
         }
     }
 }

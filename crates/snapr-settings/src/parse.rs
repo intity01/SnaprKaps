@@ -5,9 +5,23 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
+use crate::parse_sections::{parse_bar_keys, parse_editor_keys, parse_frame};
 use crate::{Hotkey, Settings};
 
-const KNOWN: [&str; 5] = ["hotkey", "palette", "width", "autosave", "autosave_folder"];
+const KNOWN: [&str; 12] = [
+    "hotkey",
+    "hotkey_fullscreen",
+    "hotkey_repeat",
+    "hotkey_last_editor",
+    "palette",
+    "width",
+    "autosave",
+    "autosave_folder",
+    "pinned_apps",
+    "bar_keys",
+    "editor_keys",
+    "frame",
+];
 
 /// Reads `path`. A missing file is not a problem: it gives the defaults.
 pub fn load(path: &Path) -> (Settings, Vec<String>) {
@@ -41,6 +55,32 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
     for key in table.keys().filter(|k| !KNOWN.contains(&k.as_str())) {
         problems.push(format!("unknown setting \"{key}\" (ignored)"));
     }
+    parse_top_fields(&table, &mut s, &mut problems);
+    if let Some(v) = table.get("bar_keys") {
+        match v.as_table() {
+            Some(t) => parse_bar_keys(t, &mut s.bar_keys, &mut problems),
+            None => {
+                problems.push("bar_keys: expected a [bar_keys] table; using the default".into())
+            }
+        }
+    }
+    if let Some(v) = table.get("editor_keys") {
+        match v.as_table() {
+            Some(t) => parse_editor_keys(t, &mut s.editor_keys, &mut problems),
+            None => problems
+                .push("editor_keys: expected an [editor_keys] table; using the default".into()),
+        }
+    }
+    if let Some(v) = table.get("frame") {
+        match v.as_table() {
+            Some(t) => parse_frame(t, &mut s.frame, &mut problems),
+            None => problems.push("frame: expected a [frame] table; using the default".into()),
+        }
+    }
+    (s, problems)
+}
+
+fn parse_top_fields(table: &Table, s: &mut Settings, problems: &mut Vec<String>) {
     let mut field = |name: &str, f: &mut dyn FnMut(&Value) -> Result<(), String>| {
         if let Some(v) = table.get(name) {
             if let Err(e) = f(v) {
@@ -52,6 +92,18 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
         s.hotkey = Hotkey::parse(v.as_str().ok_or("expected text like \"Ctrl+Alt+S\"")?)?;
         Ok(())
     });
+    field("hotkey_fullscreen", &mut |v| {
+        s.hotkey_fullscreen = optional_hotkey(v)?;
+        Ok(())
+    });
+    field("hotkey_repeat", &mut |v| {
+        s.hotkey_repeat = optional_hotkey(v)?;
+        Ok(())
+    });
+    field("hotkey_last_editor", &mut |v| {
+        s.hotkey_last_editor = optional_hotkey(v)?;
+        Ok(())
+    });
     field("palette", &mut |v| {
         s.palette = palette(v)?;
         Ok(())
@@ -61,7 +113,7 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
             .as_float()
             .or_else(|| v.as_integer().map(|i| i as f64))
             .ok_or("expected a number")?;
-        if !(1.0..=64.0).contains(&w) {
+        if !w.is_finite() || !(1.0..=64.0).contains(&w) {
             return Err(format!("{w} is outside 1–64"));
         }
         s.width = w as f32;
@@ -79,7 +131,43 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
         s.autosave_folder = Some(p);
         Ok(())
     });
-    (s, problems)
+    field("pinned_apps", &mut |v| {
+        s.pinned_apps = pinned_apps(v)?;
+        Ok(())
+    });
+}
+
+fn optional_hotkey(v: &Value) -> Result<Option<Hotkey>, String> {
+    let text = v.as_str().ok_or("expected shortcut text or \"\"")?;
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    Hotkey::parse(text).map(Some)
+}
+
+fn pinned_apps(v: &Value) -> Result<Vec<String>, String> {
+    let list = v
+        .as_array()
+        .ok_or("expected a list of executable names like [\"brave.exe\"]")?;
+    let mut out = Vec::new();
+    for item in list {
+        let raw = item
+            .as_str()
+            .ok_or("pinned app entries must be text like \"brave.exe\"")?;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("pinned app entry cannot be empty".into());
+        }
+        let name = Path::new(trimmed)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(trimmed)
+            .to_ascii_lowercase();
+        if !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    Ok(out)
 }
 
 fn palette(v: &Value) -> Result<Vec<[u8; 4]>, String> {
@@ -95,7 +183,7 @@ fn palette(v: &Value) -> Result<Vec<[u8; 4]>, String> {
 }
 
 /// `#RRGGBB` or `#RRGGBBAA`.
-fn hex(s: &str) -> Result<[u8; 4], String> {
+pub(crate) fn hex(s: &str) -> Result<[u8; 4], String> {
     let bad = || format!("\"{s}\" is not a colour like #FF3B30");
     let h = s.strip_prefix('#').ok_or_else(bad)?;
     if !(h.len() == 6 || h.len() == 8) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -109,93 +197,4 @@ fn hex(s: &str) -> Result<[u8; 4], String> {
         ));
     }
     Ok([byte(0)?, byte(2)?, byte(4)?, a])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn empty_and_missing_give_defaults() {
-        assert_eq!(parse(""), (Settings::default(), vec![]));
-        let missing = Path::new(r"C:\definitely\not\here\settings.toml");
-        assert_eq!(load(missing), (Settings::default(), vec![]));
-    }
-
-    #[test]
-    fn reads_every_field() {
-        let (s, p) = parse(
-            r##"
-hotkey = "Win+Shift+S"
-palette = ["#112233", "#44556680"]
-width = 6
-autosave = true
-autosave_folder = 'D:\Shots'
-"##,
-        );
-        assert!(p.is_empty(), "{p:?}");
-        assert_eq!(s.hotkey.label(), "Shift+Win+S");
-        assert_eq!(
-            s.palette,
-            vec![[0x11, 0x22, 0x33, 255], [0x44, 0x55, 0x66, 0x80]]
-        );
-        assert_eq!(s.width, 6.0);
-        assert!(s.autosave);
-        assert_eq!(s.autosave_folder, Some(PathBuf::from(r"D:\Shots")));
-    }
-
-    #[test]
-    fn a_fully_transparent_colour_is_refused() {
-        let (s, p) = parse(
-            "palette = [\"#FF000000\", \"#00FF00\"]
-",
-        );
-        assert_eq!(s.palette, Settings::default().palette);
-        assert_eq!(p.len(), 1, "{p:?}");
-        assert!(p[0].contains("transparent"), "{p:?}");
-        let (s, p) = parse(
-            "palette = [\"#FF000001\"]
-",
-        );
-        assert!(p.is_empty());
-        assert_eq!(s.palette, vec![[255, 0, 0, 1]]);
-    }
-
-    #[test]
-    fn a_bad_field_keeps_only_its_default() {
-        let (s, p) = parse(
-            r##"
-hotkey = "Shift+S"
-palette = ["#12345"]
-width = 500
-autosave = "yes"
-autosave_folder = "relative\\dir"
-colour = 1
-"##,
-        );
-        assert_eq!(s, Settings::default());
-        assert_eq!(p.len(), 6, "{p:#?}");
-        assert!(p.iter().any(|m| m.starts_with("hotkey:")));
-        assert!(p.iter().any(|m| m.contains("unknown setting \"colour\"")));
-
-        let (s, p) = parse("hotkey = \"Ctrl+Q\"\nwidth = \"wide\"\n");
-        assert_eq!(s.hotkey.label(), "Ctrl+Q");
-        assert_eq!(s.width, crate::DEFAULT_WIDTH);
-        assert_eq!(p.len(), 1);
-    }
-
-    #[test]
-    fn accepts_a_byte_order_mark() {
-        let (s, p) = parse("\u{feff}hotkey = \"Ctrl+Q\"\n");
-        assert!(p.is_empty(), "{p:?}");
-        assert_eq!(s.hotkey.label(), "Ctrl+Q");
-    }
-
-    #[test]
-    fn broken_toml_gives_defaults_and_one_problem() {
-        let (s, p) = parse("hotkey = \"Ctrl+Q\nwidth = ");
-        assert_eq!(s, Settings::default());
-        assert_eq!(p.len(), 1);
-        assert!(p[0].contains("not valid TOML"));
-    }
 }
