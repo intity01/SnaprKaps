@@ -68,12 +68,28 @@ impl View {
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("snapr", outer)?;
         place::dark_title(hwnd);
-        let surface = Surface::new(gpu, hwnd, win::client_size(hwnd)).map_err(|e| {
-            windows::core::Error::new(windows::core::HRESULT(e.code().0), e.message())
-        })?;
-        let renderer = egui_directx11::Renderer::new(&gpu.device).map_err(|e| {
-            windows::core::Error::new(windows::core::HRESULT(e.code().0), e.message())
-        })?;
+        let surface = match Surface::new(gpu, hwnd, win::client_size(hwnd)) {
+            Ok(s) => s,
+            Err(e) => {
+                // SAFETY: `hwnd` was just created by `win::create` and is not owned by a `View` yet.
+                let _ = unsafe { DestroyWindow(hwnd) };
+                return Err(windows::core::Error::new(
+                    windows::core::HRESULT(e.code().0),
+                    e.message(),
+                ));
+            }
+        };
+        let renderer = match egui_directx11::Renderer::new(&gpu.device) {
+            Ok(r) => r,
+            Err(e) => {
+                // SAFETY: `hwnd` was just created by `win::create` and is not owned by a `View` yet.
+                let _ = unsafe { DestroyWindow(hwnd) };
+                return Err(windows::core::Error::new(
+                    windows::core::HRESULT(e.code().0),
+                    e.message(),
+                ));
+            }
+        };
         let ctx = egui::Context::default();
         phantom_kit::theme::apply_theme(&ctx);
         // Ctrl+0, Ctrl+plus and Ctrl+minus zoom the canvas, not egui's interface.

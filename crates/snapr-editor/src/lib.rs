@@ -185,7 +185,7 @@ fn run(rx: Receiver<(Image, Instant)>, id_tx: Sender<u32>, open: Arc<AtomicUsize
             }
             if msg.message == WM_OPEN {
                 while let Ok((img, clicked)) = rx.try_recv() {
-                    let outer = place::placement(&img);
+                    let outer = place::placement(&img, config.palette.len());
                     let opened = (clicked, std::mem::replace(&mut cold, false));
                     match view::View::open(&gpu, img, fonts.clone(), &config, outer, opened) {
                         Ok(v) => views.push(v),

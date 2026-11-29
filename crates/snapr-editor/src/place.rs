@@ -20,7 +20,7 @@ use crate::toolbar;
 /// The window's outer rectangle on the monitor under the cursor, centred in its work area:
 /// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
 /// as large as the work area (the canvas then opens fitted).
-pub fn placement(img: &Image) -> RECT {
+pub fn placement(img: &Image, colors: usize) -> RECT {
     let mut pt = POINT::default();
     let mut mi = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
@@ -44,7 +44,7 @@ pub fn placement(img: &Image) -> RECT {
     let (fw, fh) = (frame.right - frame.left, frame.bottom - frame.top);
     let work = mi.rcWork;
     let (max_w, max_h) = (work.right - work.left, work.bottom - work.top);
-    let size = client_size(img, ppp, (max_w - fw, max_h - fh));
+    let size = client_size(img, ppp, (max_w - fw, max_h - fh), colors);
     let (w, h) = (size.0 + fw, size.1 + fh);
     let left = work.left + (max_w - w) / 2;
     let top = work.top + (max_h - h) / 2;
@@ -57,11 +57,13 @@ pub fn placement(img: &Image) -> RECT {
 }
 
 /// Client size in pixels for `img` at `ppp` pixels per point, at most `max`.
-pub fn client_size(img: &Image, ppp: f32, max: (i32, i32)) -> (i32, i32) {
+pub fn client_size(img: &Image, ppp: f32, max: (i32, i32), colors: usize) -> (i32, i32) {
     let min_w = ((toolbar::MIN_WIDTH * ppp).ceil() as i32).min(max.0);
     let w = (img.width as i32).clamp(min_w, max.0.max(min_w));
-    let bar = (toolbar::height(w as f32 / ppp) * ppp).ceil() as i32;
-    let h = (img.height as i32 + bar).clamp((240.0 * ppp) as i32, max.1.max(240));
+    let bar = (toolbar::height(w as f32 / ppp, colors) * ppp).ceil() as i32;
+    let max_h = max.1.max(1);
+    let min_h = ((240.0 * ppp).ceil() as i32).min(max_h);
+    let h = (img.height as i32 + bar).clamp(min_h, max_h);
     (w, h)
 }
 
@@ -114,22 +116,28 @@ mod tests {
 
     #[test]
     fn a_small_image_gets_a_window_that_fits_it() {
-        let (w, h) = client_size(&img(800, 500), 1.0, (1900, 1000));
+        let (w, h) = client_size(&img(800, 500), 1.0, (1900, 1000), 8);
         assert_eq!(w, 800);
-        assert_eq!(h, 500 + toolbar::height(800.0).ceil() as i32);
+        assert_eq!(h, 500 + toolbar::height(800.0, 8).ceil() as i32);
     }
 
     #[test]
     fn a_tiny_image_still_gets_room_for_the_toolbar() {
-        let (w, _) = client_size(&img(50, 50), 1.5, (1900, 1000));
+        let (w, _) = client_size(&img(50, 50), 1.5, (1900, 1000), 8);
         assert_eq!(w, (toolbar::MIN_WIDTH * 1.5).ceil() as i32);
     }
 
     #[test]
     fn a_large_image_is_limited_to_the_work_area() {
         assert_eq!(
-            client_size(&img(3840, 2160), 1.25, (1900, 1000)),
+            client_size(&img(3840, 2160), 1.25, (1900, 1000), 8),
             (1900, 1000)
         );
+    }
+
+    #[test]
+    fn tiny_high_dpi_work_area_does_not_panic() {
+        let (w, h) = client_size(&img(800, 500), 2.0, (400, 300), 8);
+        assert!(w <= 400 && h <= 300);
     }
 }

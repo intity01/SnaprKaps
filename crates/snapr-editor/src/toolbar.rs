@@ -25,10 +25,10 @@ pub fn names() -> &'static Names {
 
 pub fn show(v: &mut View, ctx: &egui::Context) {
     let w = ctx.screen_rect().width();
-    let plan = bar::plan(w);
+    let plan = bar::plan(w, v.palette.len());
     let margin = egui::Margin::symmetric(bar::MARGIN as i8, bar::PAD as i8);
     egui::TopBottomPanel::top("toolbar")
-        .exact_height(bar::height(w))
+        .exact_height(bar::height_for(&plan))
         .frame(egui::Frame::new().fill(BG_WINDOW).inner_margin(margin))
         .show_separator_line(false)
         .show(ctx, |ui| {
