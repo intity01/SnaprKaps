@@ -14,8 +14,12 @@ close + toast), plus the pen-gap (R10), overlay A/B (R12) and check-automation (
 - Overlay A/B (`overlay-ab-docs.json`): visible +0.345 ms, composited +0.483 ms against
   SNAPR-001, over the +0.3 ms margin. The owner accepted the variance on 2026-11-29 (R12).
 - Blind verifier round 1 (`verifier-r1.md`): REJECT. Four real defects in `snapr-editor` and
-  missing saved logs, all fixed (below). **Round 2 did not run:** the model quota was exhausted
-  (HTTP 429, `pro` and `flash`); `packet2/` is ready. It is not counted as passed.
+  missing saved logs, all fixed (below).
+- Blind verifier round 2 (`verifier-r2.md`, 367 s, `manual-verifier-r2.json`): **VERDICT: ACCEPT**
+  on commit `2b3c35e`, with 0 blockers, 0 should-fix, and 4 minor nits noted for follow-up
+  (`commit_text` before Save/Copy button click in `toolbar.rs`, `Style` row overflow for 12–16
+  colors below 488 pt, `win::forget` on `View::open` error, `max.0` guard and `ARCHITECTURE.md`
+  crate table summary).
 - Still open and owner-only: DoD CI (needs a push, not approved) and the hand test
   (`SNAPR-004.handtest.md`). Nothing was pushed.
 
