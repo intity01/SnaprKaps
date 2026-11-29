@@ -7,11 +7,15 @@
 
 #![cfg(windows)]
 
+mod bar_draw;
+mod bar_res;
 mod render;
 mod window;
 
+use snapr_capture::icons::AppIcon;
 use snapr_capture::{Canvas, Gpu};
-use snapr_core::{Desktop, Rect};
+use snapr_core::bar::BarLayout;
+use snapr_core::{Desktop, Point, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows_core::Result;
@@ -26,6 +30,7 @@ pub struct FrameStats {
     pub frames: u32,
     /// Longest drawing work for one frame in milliseconds (excludes the vsync wait).
     pub max_frame_ms: f64,
+    pub bar_in_first_frame: bool,
 }
 
 pub struct Overlay {
@@ -74,19 +79,38 @@ impl Overlay {
         Ok(())
     }
 
-    /// Covers `desktop` and shows the first (dim-only) frame **without taking focus**, so an
+    /// Covers `desktop` and shows the first (dim + Mode Bar) frame **without taking focus**, so an
     /// open menu or tooltip stays open long enough to be captured. Returns once the compositor
     /// has put that frame on screen. Call [`Overlay::activate`] once the capture is done.
-    pub fn show(&mut self, gpu: &Gpu, desktop: &Desktop) -> Result<()> {
+    pub fn show(
+        &mut self,
+        gpu: &Gpu,
+        desktop: &Desktop,
+        bar: Option<(&BarLayout, u32)>,
+    ) -> Result<()> {
         self.prepare(gpu, desktop)?;
         self.desktop = desktop.clone();
-        self.stats = FrameStats::default();
+        self.stats = FrameStats {
+            bar_in_first_frame: bar.is_some(),
+            ..Default::default()
+        };
+        window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
-        self.draw(None)?;
+        self.draw(None, bar.map(|(l, d)| (l, d, None)))?;
         window::show_inactive(self.hwnd);
         // SAFETY: plain call; waits for the next composition pass.
         unsafe { DwmFlush()? };
         Ok(())
+    }
+
+    pub fn set_icons(&mut self, icons: &[AppIcon]) {
+        if let Some(r) = self.renderer.as_mut() {
+            r.set_icons(icons);
+        }
+    }
+
+    pub fn set_over_bar(&self, over: bool) {
+        window::set_bar_cursor(over);
     }
 
     /// Takes keyboard focus so Esc works.
@@ -102,12 +126,16 @@ impl Overlay {
         }
     }
 
-    /// Draws the frame for `selection` (virtual-desktop coordinates; `None` while not dragging).
-    pub fn draw(&mut self, selection: Option<Rect>) -> Result<()> {
+    /// Draws the frame for `selection` and optional Mode Bar (hidden while dragging).
+    pub fn draw(
+        &mut self,
+        selection: Option<Rect>,
+        bar: Option<(&BarLayout, u32, Option<Point>)>,
+    ) -> Result<()> {
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
         };
-        let ms = r.draw(&self.desktop, selection)?;
+        let ms = r.draw(&self.desktop, selection, bar)?;
         self.stats.frames += 1;
         self.stats.max_frame_ms = self.stats.max_frame_ms.max(ms);
         Ok(())

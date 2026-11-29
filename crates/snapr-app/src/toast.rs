@@ -29,6 +29,7 @@ struct State {
     image: Option<Image>,
     /// The file the editor saved, when this toast is for one.
     saved: Option<PathBuf>,
+    notice: Option<(String, String)>,
     hover: bool,
 }
 
@@ -79,6 +80,7 @@ impl Toast {
                 clicked_msg,
                 image: None,
                 saved: None,
+                notice: None,
                 hover: false,
             })
         });
@@ -97,11 +99,36 @@ impl Toast {
         self.present(image, Some(path), at);
     }
 
+    pub fn show_notice(&self, title: impl Into<String>, body: impl Into<String>, at: POINT) {
+        let rect = crate::toast_draw::place_notice(at);
+        with_state(|s| {
+            s.image = None;
+            s.saved = None;
+            s.notice = Some((title.into(), body.into()));
+            s.hover = false;
+        });
+        // SAFETY: moving, showing and repainting our own window without activating it.
+        unsafe {
+            let _ = SetWindowPos(
+                self.hwnd,
+                Some(HWND_TOPMOST),
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            SetTimer(Some(self.hwnd), HIDE_TIMER, SHOW_MS, None);
+        }
+    }
+
     fn present(&self, image: Image, saved: Option<PathBuf>, at: POINT) {
         let rect = place(&image, at, saved.is_some());
         with_state(|s| {
             s.image = Some(image);
             s.saved = saved;
+            s.notice = None;
             s.hover = false;
         });
         // SAFETY: moving, showing and repainting our own window without activating it.
@@ -150,6 +177,7 @@ fn hide(hwnd: HWND) {
     with_state(|s| {
         s.image = None;
         s.saved = None;
+        s.notice = None;
     });
 }
 
@@ -161,6 +189,8 @@ fn paint(hwnd: HWND) {
         if let Some(s) = s.borrow().as_ref() {
             if let Some(img) = &s.image {
                 crate::toast_draw::paint(hwnd, hdc, img, s.saved.as_deref());
+            } else if let Some((title, body)) = &s.notice {
+                crate::toast_draw::paint_notice(hwnd, hdc, title, body);
             }
         }
     });

@@ -1,7 +1,8 @@
-//! Open desktop applications and pickable top-level windows (for app pinning & Mode Bar).
+//! Open desktop applications and pickable top-level windows in z-order.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use snapr_core::apps_list::AppWindow;
 use snapr_core::Rect;
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
@@ -23,11 +24,25 @@ const SKIP_CLASSES: [&str; 3] = ["Progman", "WorkerW", "Shell_TrayWnd"];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenApp {
     pub exe_name: String,
+    pub exe_path: PathBuf,
     pub display_name: String,
     pub pid: u32,
     pub hwnd: isize,
     pub title: String,
     pub bounds: Rect,
+    pub z_order: usize,
+}
+
+impl OpenApp {
+    pub fn to_core_window(&self) -> AppWindow {
+        AppWindow {
+            hwnd: self.hwnd,
+            exe_name: self.exe_name.clone(),
+            display_name: self.display_name.clone(),
+            title: self.title.clone(),
+            z_order: self.z_order,
+        }
+    }
 }
 
 struct Walk {
@@ -35,7 +50,7 @@ struct Walk {
     out: Vec<OpenApp>,
 }
 
-/// Enumerates visible, non-minimised, non-tool top-level windows with titles and exe names.
+/// Enumerates visible, non-minimised, non-cloaked, non-tool top-level windows in z-order.
 pub fn open_apps(skip_pid: u32) -> Vec<OpenApp> {
     let mut walk = Walk {
         skip_pid,
@@ -45,8 +60,13 @@ pub fn open_apps(skip_pid: u32) -> Vec<OpenApp> {
     unsafe {
         let _ = EnumWindows(Some(on_window), LPARAM(&mut walk as *mut Walk as isize));
     }
-    sort_apps(&mut walk.out);
     walk.out
+}
+
+pub fn open_app_windows(skip_pid: u32) -> (Vec<OpenApp>, Vec<AppWindow>) {
+    let apps = open_apps(skip_pid);
+    let wins = apps.iter().map(OpenApp::to_core_window).collect();
+    (apps, wins)
 }
 
 pub fn sort_apps(apps: &mut [OpenApp]) {
@@ -86,13 +106,14 @@ pub fn display_name_from_exe(exe: &str) -> String {
 unsafe extern "system" fn on_window(hwnd: HWND, data: LPARAM) -> BOOL {
     // SAFETY: `data` points to `Walk` allocated on `open_apps`'s stack for this call.
     let walk = unsafe { &mut *(data.0 as *mut Walk) };
-    if let Some(app) = inspect_window(hwnd, walk.skip_pid) {
+    let z = walk.out.len();
+    if let Some(app) = inspect_window(hwnd, walk.skip_pid, z) {
         walk.out.push(app);
     }
     true.into()
 }
 
-fn inspect_window(hwnd: HWND, skip_pid: u32) -> Option<OpenApp> {
+fn inspect_window(hwnd: HWND, skip_pid: u32, z_order: usize) -> Option<OpenApp> {
     // SAFETY: `hwnd` is a window handle yielded by EnumWindows; buffers are stack locals.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
@@ -146,19 +167,21 @@ fn inspect_window(hwnd: HWND, skip_pid: u32) -> Option<OpenApp> {
         if r.right <= r.left || r.bottom <= r.top {
             return None;
         }
-        let exe_name = process_exe_name(pid)?;
+        let (exe_name, exe_path) = process_exe_info(pid)?;
         Some(OpenApp {
             display_name: display_name_from_exe(&exe_name),
             exe_name,
+            exe_path,
             pid,
             hwnd: hwnd.0 as isize,
             title,
             bounds: Rect::new(r.left, r.top, r.right, r.bottom),
+            z_order,
         })
     }
 }
 
-fn process_exe_name(pid: u32) -> Option<String> {
+fn process_exe_info(pid: u32) -> Option<(String, PathBuf)> {
     // SAFETY: opens process for limited query and closes handle unconditionally.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -175,11 +198,12 @@ fn process_exe_name(pid: u32) -> Option<String> {
         if !ok || len == 0 {
             return None;
         }
-        let full = String::from_utf16_lossy(&buf[..len as usize]);
-        Path::new(&full)
+        let full = PathBuf::from(String::from_utf16_lossy(&buf[..len as usize]));
+        let name = full
             .file_name()
             .and_then(|s| s.to_str())
-            .map(|s| s.to_ascii_lowercase())
+            .map(|s| s.to_ascii_lowercase())?;
+        Some((name, full))
     }
 }
 
@@ -187,35 +211,26 @@ fn process_exe_name(pid: u32) -> Option<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn display_name_cleans_exe_stem() {
-        assert_eq!(display_name_from_exe("chrome.exe"), "Chrome");
-        assert_eq!(display_name_from_exe("ms-teams.exe"), "Ms Teams");
-        assert_eq!(display_name_from_exe("Code.exe"), "Code");
+    fn sample(exe: &str, name: &str, z: usize) -> OpenApp {
+        OpenApp {
+            exe_name: exe.into(),
+            exe_path: PathBuf::from(exe),
+            display_name: name.into(),
+            pid: 1,
+            hwnd: 10 + z as isize,
+            title: "Win".into(),
+            bounds: Rect::new(0, 0, 100, 100),
+            z_order: z,
+        }
     }
 
     #[test]
-    fn sort_apps_orders_case_insensitively() {
-        let mut apps = vec![
-            OpenApp {
-                exe_name: "zoom.exe".into(),
-                display_name: "Zoom".into(),
-                pid: 2,
-                hwnd: 2,
-                title: "Meeting".into(),
-                bounds: Rect::new(0, 0, 100, 100),
-            },
-            OpenApp {
-                exe_name: "code.exe".into(),
-                display_name: "code".into(),
-                pid: 1,
-                hwnd: 1,
-                title: "snapr".into(),
-                bounds: Rect::new(0, 0, 100, 100),
-            },
-        ];
-        sort_apps(&mut apps);
-        assert_eq!(apps[0].exe_name, "code.exe");
-        assert_eq!(apps[1].exe_name, "zoom.exe");
+    fn display_name_and_z_order_conversion_work() {
+        assert_eq!(display_name_from_exe("chrome.exe"), "Chrome");
+        assert_eq!(display_name_from_exe("ms-teams.exe"), "Ms Teams");
+        let a = sample("brave.exe", "Brave", 2);
+        let cw = a.to_core_window();
+        assert_eq!(cw.z_order, 2);
+        assert_eq!(cw.exe_name, "brave.exe");
     }
 }

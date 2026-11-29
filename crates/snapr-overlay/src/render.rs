@@ -1,8 +1,10 @@
 //! Direct2D drawing into a DirectComposition swap chain with premultiplied alpha, so the
 //! overlay can be partly transparent over the live desktop.
 
+use snapr_capture::icons::AppIcon;
 use snapr_capture::{Canvas, Gpu};
-use snapr_core::{Desktop, Rect};
+use snapr_core::bar::BarLayout;
+use snapr_core::{Desktop, Point, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -10,6 +12,8 @@ use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows_core::{Interface, Result};
+
+use crate::bar_draw::{self, BarResources};
 
 const DIM: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.0,
@@ -42,6 +46,7 @@ pub struct Renderer {
     dim: ID2D1SolidColorBrush,
     edge: ID2D1SolidColorBrush,
     canvas: Option<ID2D1Bitmap1>,
+    bar_res: BarResources,
 }
 
 fn props(alpha: D2D1_ALPHA_MODE, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -110,6 +115,7 @@ impl Renderer {
             dc.SetDpi(96.0, 96.0);
             let dim = dc.CreateSolidColorBrush(&DIM, None)?;
             let edge = dc.CreateSolidColorBrush(&EDGE, None)?;
+            let bar_res = BarResources::new(&dc)?;
             Ok(Self {
                 device: gpu.device.clone(),
                 width,
@@ -122,6 +128,7 @@ impl Renderer {
                 dim,
                 edge,
                 canvas: None,
+                bar_res,
             })
         }
     }
@@ -139,14 +146,22 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn set_icons(&mut self, icons: &[AppIcon]) {
+        self.bar_res.set_icons(&self.dc, icons);
+    }
+
     pub fn clear_canvas(&mut self) {
         self.canvas = None;
         let _ = self.paint(|_| {});
     }
 
-    /// Frozen desktop (if captured yet), dimmed everywhere except the selection, which gets a
-    /// one-logical-pixel edge sized for the monitor it starts on.
-    pub fn draw(&mut self, desktop: &Desktop, selection: Option<Rect>) -> Result<f64> {
+    /// Frozen desktop (if captured yet), dimmed everywhere except the selection, plus Mode Bar.
+    pub fn draw(
+        &mut self,
+        desktop: &Desktop,
+        selection: Option<Rect>,
+        bar: Option<(&BarLayout, u32, Option<Point>)>,
+    ) -> Result<f64> {
         let origin = desktop.origin();
         let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
         let sel = selection
@@ -156,46 +171,54 @@ impl Renderer {
             .and_then(|s| desktop.nearest_monitor(s.top_left()))
             .map_or(1, |m| m.px(1.0));
         let canvas = self.canvas.clone();
-        let (dim, edge) = (self.dim.clone(), self.edge.clone());
-        self.paint(|dc| {
-            // SAFETY: drawing calls between BeginDraw and EndDraw on a live context.
-            unsafe {
-                if let Some(bmp) = &canvas {
-                    dc.DrawBitmap(
-                        bmp,
-                        None,
-                        1.0,
-                        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                        None,
-                        None,
-                    );
-                }
-                match sel {
-                    None => dc.FillRectangle(&rect_f(full), &dim),
-                    Some(s) => {
-                        for band in [
-                            Rect::new(full.left, full.top, full.right, s.top),
-                            Rect::new(full.left, s.bottom, full.right, full.bottom),
-                            Rect::new(full.left, s.top, s.left, s.bottom),
-                            Rect::new(s.right, s.top, full.right, s.bottom),
-                        ] {
-                            if !band.is_empty() {
-                                dc.FillRectangle(&rect_f(band), &dim);
-                            }
+        let (dim, edge, dc) = (self.dim.clone(), self.edge.clone(), self.dc.clone());
+        let start = std::time::Instant::now();
+        // SAFETY: a single-threaded draw on our own context and swap chain.
+        unsafe {
+            dc.BeginDraw();
+            dc.Clear(Some(&CLEAR));
+            if let Some(bmp) = &canvas {
+                dc.DrawBitmap(
+                    bmp,
+                    None,
+                    1.0,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    None,
+                    None,
+                );
+            }
+            match sel {
+                None => dc.FillRectangle(&rect_f(full), &dim),
+                Some(s) => {
+                    for band in [
+                        Rect::new(full.left, full.top, full.right, s.top),
+                        Rect::new(full.left, s.bottom, full.right, full.bottom),
+                        Rect::new(full.left, s.top, s.left, s.bottom),
+                        Rect::new(s.right, s.top, full.right, s.bottom),
+                    ] {
+                        if !band.is_empty() {
+                            dc.FillRectangle(&rect_f(band), &dim);
                         }
-                        let e = edge_px as f32;
-                        let r = rect_f(s);
-                        let outline = D2D_RECT_F {
-                            left: r.left - e / 2.0,
-                            top: r.top - e / 2.0,
-                            right: r.right + e / 2.0,
-                            bottom: r.bottom + e / 2.0,
-                        };
-                        dc.DrawRectangle(&outline, &edge, e, None);
                     }
+                    let e = edge_px as f32;
+                    let r = rect_f(s);
+                    let outline = D2D_RECT_F {
+                        left: r.left - e / 2.0,
+                        top: r.top - e / 2.0,
+                        right: r.right + e / 2.0,
+                        bottom: r.bottom + e / 2.0,
+                    };
+                    dc.DrawRectangle(&outline, &edge, e, None);
                 }
             }
-        })
+            if let Some((layout, dpi, hover)) = bar {
+                bar_draw::draw_bar(&dc, &mut self.bar_res, origin, dpi, layout, hover);
+            }
+            dc.EndDraw(None, None)?;
+            let work = start.elapsed().as_secs_f64() * 1000.0;
+            self.swapchain.Present(1, DXGI_PRESENT(0)).ok()?;
+            Ok(work)
+        }
     }
 
     /// Draws one frame and presents it. Returns the drawing work in milliseconds, not counting

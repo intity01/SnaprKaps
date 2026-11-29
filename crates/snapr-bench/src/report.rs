@@ -32,8 +32,9 @@ pub struct Result {
     pub name: &'static str,
     pub runs: usize,
     pub failures: usize,
-    /// snapr ran with auto-save on.
+    /// Auto-save was on.
     pub autosave: bool,
+    pub bar_in_first_frame: bool,
     /// Synthetic hotkey → overlay window visible (outside view, both tools).
     pub key_to_visible: Vec<f64>,
     /// Synthetic mouse release → clipboard changed (outside view, both tools).
@@ -128,8 +129,8 @@ impl Result {
             ("refresh_ms", Some(self.refresh_ms)),
         ];
         let mut s = format!(
-            "{{\"name\":\"{}\",\"runs\":{},\"failures\":{},\"autosave\":{}",
-            self.name, self.runs, self.failures, self.autosave
+            "{{\"name\":\"{}\",\"runs\":{},\"failures\":{},\"autosave\":{},\"bar_in_first_frame\":{}",
+            self.name, self.runs, self.failures, self.autosave, self.bar_in_first_frame
         );
         for (k, v) in fields {
             s += &format!(",\"{k}\":{}", num(v));

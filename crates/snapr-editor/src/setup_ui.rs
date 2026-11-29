@@ -10,7 +10,7 @@ use crate::dialogs;
 use crate::prefs_bridge::{AppCandidate, PrefsHost};
 use crate::prefs_keys::{show_single_global_row, KeyManagerState};
 use crate::prefs_slots::KeySlot;
-use crate::prefs_widgets::{frame_card, pinned_apps_card};
+use crate::prefs_widgets::{borderless_card, frame_card, pinned_apps_card};
 use crate::tokens;
 
 pub struct SetupState {
@@ -185,41 +185,12 @@ fn step_apps(
         thai,
     );
     ui.add_space(8.0);
-    tokens::card_frame().show(ui, |ui| {
-        let heading = if thai {
-            "สิทธิ์จับภาพหน้าต่างแบบไร้ขอบ (Windows 11)"
-        } else {
-            "Borderless Window Capture Permission (Windows 11)"
-        };
-        let desc = if thai {
-            "เมื่อเปิดสิทธิ์นี้ Windows จะไม่ใส่กรอบสีเหลืองรอบหน้าต่างระหว่างจับภาพเฉพาะแอป"
-        } else {
-            "Allows Windows Graphics Capture to capture windows without the yellow border."
-        };
-        ui.strong(heading);
-        ui.label(RichText::new(desc).color(tokens::TEXT_2));
-        ui.horizontal(|ui| {
-            let btn = if thai {
-                "ขอสิทธิ์ไร้กรอบจาก Windows"
-            } else {
-                "Grant borderless access"
-            };
-            if ui.button(btn).clicked() {
-                let ok_msg = if thai {
-                    "อัปเดตสิทธิ์แล้ว"
-                } else {
-                    "Access updated"
-                };
-                st.borderless_status = Some((host.request_borderless)().map(|()| ok_msg.into()));
-            }
-            if let Some(res) = &st.borderless_status {
-                match res {
-                    Ok(m) => ui.colored_label(tokens::OK, m),
-                    Err(e) => ui.colored_label(tokens::WARN, e),
-                };
-            }
-        });
-    });
+    borderless_card(
+        ui,
+        &mut st.borderless_status,
+        &*host.request_borderless,
+        thai,
+    );
 }
 
 fn step_autosave(

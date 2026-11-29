@@ -65,14 +65,25 @@ pub fn pinned_apps_card(
         );
         if show_chips && !settings.pinned_apps.is_empty() {
             ui.add_space(4.0);
+            let len = settings.pinned_apps.len();
+            let mut swap_idx = None;
             let mut remove = None;
             for (i, exe) in settings.pinned_apps.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(exe).monospace());
+                    if i > 0 && ui.small_button("↑").clicked() {
+                        swap_idx = Some((i - 1, i));
+                    }
+                    if i + 1 < len && ui.small_button("↓").clicked() {
+                        swap_idx = Some((i, i + 1));
+                    }
                     if ui.small_button("×").clicked() {
                         remove = Some(i);
                     }
                 });
+            }
+            if let Some((a, b)) = swap_idx {
+                settings.pinned_apps.swap(a, b);
             }
             if let Some(i) = remove {
                 settings.pinned_apps.remove(i);
@@ -206,5 +217,48 @@ pub fn frame_card(
         }
         ui.add_space(6.0);
         draw_frame_preview(ui, settings);
+    });
+}
+
+pub fn borderless_card(
+    ui: &mut egui::Ui,
+    status: &mut Option<Result<String, String>>,
+    request: &dyn Fn() -> Result<(), String>,
+    thai: bool,
+) {
+    tokens::card_frame().show(ui, |ui| {
+        let heading = if thai {
+            "สิทธิ์จับภาพหน้าต่างแบบไร้ขอบ (Windows 11)"
+        } else {
+            "Borderless Window Capture Permission (Windows 11)"
+        };
+        let desc = if thai {
+            "เมื่อเปิดสิทธิ์นี้ Windows จะไม่ใส่กรอบสีเหลืองรอบหน้าต่างระหว่างจับภาพเฉพาะแอป"
+        } else {
+            "Allows Windows Graphics Capture to capture windows without the yellow border."
+        };
+        ui.strong(heading);
+        ui.label(RichText::new(desc).color(tokens::TEXT_2));
+        ui.horizontal(|ui| {
+            let btn = if thai {
+                "ขอสิทธิ์ไร้กรอบจาก Windows"
+            } else {
+                "Grant borderless access"
+            };
+            if ui.button(btn).clicked() {
+                let ok_msg = if thai {
+                    "อัปเดตสิทธิ์แล้ว"
+                } else {
+                    "Access updated"
+                };
+                *status = Some(request().map(|()| ok_msg.into()));
+            }
+            if let Some(res) = status {
+                match res {
+                    Ok(m) => ui.colored_label(tokens::OK, m),
+                    Err(e) => ui.colored_label(tokens::WARN, e),
+                };
+            }
+        });
     });
 }

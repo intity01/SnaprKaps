@@ -1,13 +1,14 @@
 //! The overlay's Win32 window: class, placement and the window procedure.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use snapr_core::{Point, Rect, SelectionEvent};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{w, Result};
@@ -17,12 +18,25 @@ const CLASS: windows_core::PCWSTR = w!("snapr.overlay");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayEvent {
     Selection(SelectionEvent),
+    RightClick(Point),
+    Key {
+        vk: u32,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        win: bool,
+    },
     /// A monitor was added, removed, moved or rescaled while the overlay was up.
     DisplayChanged,
 }
 
 thread_local! {
     static EVENTS: RefCell<Vec<OverlayEvent>> = const { RefCell::new(Vec::new()) };
+    static OVER_BAR: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_bar_cursor(over_bar: bool) {
+    OVER_BAR.with(|c| c.set(over_bar));
 }
 
 fn push(e: OverlayEvent) {
@@ -134,8 +148,18 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             let _ = unsafe { ReleaseCapture() };
             push(Sel(SelectionEvent::Up(screen_point(hwnd, lparam))));
         }
-        WM_RBUTTONDOWN => push(Sel(SelectionEvent::Cancel)),
-        WM_KEYDOWN if wparam.0 == VK_ESCAPE.0 as usize => push(Sel(SelectionEvent::Cancel)),
+        WM_RBUTTONDOWN => push(OverlayEvent::RightClick(screen_point(hwnd, lparam))),
+        WM_KEYDOWN => {
+            // SAFETY: plain GetKeyState modifier queries.
+            let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
+            push(OverlayEvent::Key {
+                vk: (wparam.0 & 0xFFFF) as u32,
+                ctrl: down(VK_CONTROL.0),
+                alt: down(VK_MENU.0),
+                shift: down(VK_SHIFT.0),
+                win: down(VK_LWIN.0) || down(VK_RWIN.0),
+            });
+        }
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE && is_visible(hwnd) => {
             push(Sel(SelectionEvent::Cancel))
         }
@@ -143,8 +167,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         // We place the window in physical pixels ourselves; ignore the DPI resize suggestion.
         WM_DPICHANGED => return LRESULT(0),
         WM_SETCURSOR => {
+            let cursor_id = if OVER_BAR.with(|c| c.get()) {
+                IDC_ARROW
+            } else {
+                IDC_CROSS
+            };
             // SAFETY: loading a stock cursor.
-            if let Ok(c) = unsafe { LoadCursorW(None, IDC_CROSS) } {
+            if let Ok(c) = unsafe { LoadCursorW(None, cursor_id) } {
                 // SAFETY: setting a stock cursor.
                 unsafe { SetCursor(Some(c)) };
             }

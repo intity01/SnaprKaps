@@ -11,10 +11,12 @@
 
 pub mod apps;
 mod gpu;
+pub mod icons;
 mod job;
 pub mod monitors;
 pub mod readback;
 pub mod toplevel;
+pub mod window_capture;
 
 pub use gpu::Gpu;
 pub use job::{Canvas, CaptureJob};

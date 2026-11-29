@@ -189,6 +189,80 @@ pub fn paint(hwnd: HWND, hdc: HDC, img: &Image, saved: Option<&Path>) {
     }
 }
 
+/// Bottom-right notice toast (e.g. WGC app capture failure).
+pub fn place_notice(at: POINT) -> RECT {
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut dx, mut dy) = (96u32, 96u32);
+    // SAFETY: plain queries with valid out pointers.
+    unsafe {
+        let mon = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
+        let _ = GetMonitorInfoW(mon, &mut mi);
+        let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+    }
+    let s = |v: i32| v * dx as i32 / 96;
+    let (w, h, m) = (s(320), s(74), s(MARGIN));
+    let work = mi.rcWork;
+    RECT {
+        left: work.right - m - w,
+        top: work.bottom - m - h,
+        right: work.right - m,
+        bottom: work.bottom - m,
+    }
+}
+
+pub fn paint_notice(hwnd: HWND, hdc: HDC, title: &str, body: &str) {
+    let mut rc = RECT::default();
+    // SAFETY: plain queries on our own window.
+    let dpi = unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+        GetDpiForWindow(hwnd).max(96) as i32
+    };
+    let s = |v: i32| v * dpi / 96;
+    // SAFETY: drawing card with coral accent stripe and warning text on BeginPaint HDC.
+    unsafe {
+        let bg = CreateSolidBrush(COLORREF(0x0023_1F1F));
+        FillRect(hdc, &rc, bg);
+        let _ = DeleteObject(bg.into());
+
+        let bar = RECT {
+            left: 0,
+            top: 0,
+            right: s(4),
+            bottom: rc.bottom,
+        };
+        let coral = CreateSolidBrush(COLORREF(0x0066_7AFF));
+        FillRect(hdc, &bar, coral);
+        let _ = DeleteObject(coral.into());
+
+        SetBkMode(hdc, TRANSPARENT);
+        let mut r1 = RECT {
+            left: s(14),
+            top: s(12),
+            right: rc.right - s(10),
+            bottom: s(34),
+        };
+        text(hdc, title, &mut r1, s(14), 600, 0x00DC_E3E6);
+        let mut r2 = RECT {
+            left: s(14),
+            top: s(36),
+            right: rc.right - s(10),
+            bottom: rc.bottom - s(10),
+        };
+        text(hdc, body, &mut r2, s(12), 400, 0x00BA_C1C4);
+
+        let pen = CreatePen(PS_SOLID, 1, COLORREF(0x003C_3636));
+        let old_p = SelectObject(hdc, pen.into());
+        let old_b = SelectObject(hdc, GetStockObject(NULL_BRUSH));
+        let _ = Rectangle(hdc, 0, 0, rc.right, rc.bottom);
+        SelectObject(hdc, old_b);
+        SelectObject(hdc, old_p);
+        let _ = DeleteObject(pen.into());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

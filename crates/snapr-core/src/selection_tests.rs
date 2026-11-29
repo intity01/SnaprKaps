@@ -147,4 +147,27 @@ fn hover_highlights_the_target_and_a_drag_replaces_it() {
     assert_eq!(s.highlight(), Some(Rect::new(100, 100, 400, 300)));
     s.handle(Move(Point::new(600, 500)));
     assert_eq!(s.highlight(), Some(Rect::new(150, 150, 601, 501)));
+    assert!(s.is_dragging());
+}
+
+#[test]
+fn window_mode_disables_drag_and_fullscreen_mode_ignores_windows() {
+    let mut s = with_windows();
+    s.set_mode(CaptureMode::Window);
+    s.handle(Down(Point::new(150, 150)));
+    s.handle(Move(Point::new(600, 500)));
+    assert!(!s.is_dragging());
+    assert_eq!(s.current_rect(), None);
+    assert_eq!(
+        s.handle(Up(Point::new(160, 160))),
+        SelectionOutcome::Region(Rect::new(100, 100, 400, 300))
+    );
+
+    let mut s2 = with_windows();
+    s2.set_mode(CaptureMode::Fullscreen);
+    s2.handle(Down(Point::new(200, 200)));
+    assert_eq!(
+        s2.handle(Up(Point::new(600, 500))),
+        SelectionOutcome::Region(Rect::from_size(0, 0, 1920, 1080))
+    );
 }

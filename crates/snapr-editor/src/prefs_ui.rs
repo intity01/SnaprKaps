@@ -27,6 +27,7 @@ pub struct SettingsState {
     pub startup_state: StartupState,
     pub startup_desired: bool,
     pub external_change: bool,
+    pub borderless_status: Option<Result<String, String>>,
     pub status: Option<Result<String, String>>,
     pub switch_to: Option<PrefsPage>,
 }
@@ -39,6 +40,7 @@ impl SettingsState {
             startup_state: host.startup_state.clone(),
             startup_desired: is_checked(&host.startup_state),
             external_change: false,
+            borderless_status: None,
             status: None,
             switch_to: None,
         }

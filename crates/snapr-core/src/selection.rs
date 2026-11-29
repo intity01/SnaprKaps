@@ -6,6 +6,14 @@
 use crate::geometry::{Point, Rect};
 use crate::monitor::Desktop;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CaptureMode {
+    #[default]
+    Region,
+    Window,
+    Fullscreen,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectionEvent {
     /// Left button pressed at a point (physical pixels, virtual-desktop coordinates).
@@ -46,6 +54,7 @@ enum State {
 pub struct Selection {
     desktop: Desktop,
     drag_threshold: i32,
+    mode: CaptureMode,
     /// Visible top-level windows, topmost first, in physical pixels.
     windows: Vec<Rect>,
     state: State,
@@ -58,9 +67,32 @@ impl Selection {
         Self {
             desktop,
             drag_threshold: drag_threshold.max(1),
+            mode: CaptureMode::Region,
             windows: Vec::new(),
             state: State::Idle { hover: None },
         }
+    }
+
+    pub fn mode(&self) -> CaptureMode {
+        self.mode
+    }
+
+    pub fn set_mode(&mut self, mode: CaptureMode) {
+        self.mode = mode;
+        if let State::Pressed {
+            anchor,
+            dragged: false,
+            ..
+        } = self.state
+        {
+            self.state = State::Idle {
+                hover: Some(anchor),
+            };
+        }
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        matches!(self.state, State::Pressed { dragged: true, .. })
     }
 
     pub fn desktop(&self) -> &Desktop {
@@ -75,6 +107,9 @@ impl Selection {
     /// What a click at `p` would capture: the topmost window there (clipped to the desktop),
     /// else the monitor under `p`.
     pub fn target_at(&self, p: Point) -> Option<Rect> {
+        if self.mode == CaptureMode::Fullscreen {
+            return self.desktop.nearest_monitor(p).map(|m| m.rect);
+        }
         let bounds = self.desktop.bounds();
         self.windows
             .iter()
@@ -136,7 +171,8 @@ impl Selection {
                 SelectionEvent::Move(p),
             ) => {
                 let p = self.on_screen(p);
-                let dragged = dragged || self.far_enough(anchor, p);
+                let dragged =
+                    self.mode == CaptureMode::Region && (dragged || self.far_enough(anchor, p));
                 self.state = State::Pressed {
                     anchor,
                     current: p,
@@ -151,10 +187,17 @@ impl Selection {
                 SelectionEvent::Up(p),
             ) => {
                 let p = self.on_screen(p);
-                let region = if dragged || self.far_enough(anchor, p) {
+                let region = if self.mode == CaptureMode::Region
+                    && (dragged || self.far_enough(anchor, p))
+                {
                     self.clip(anchor, p)
                 } else {
-                    match self.target_at(anchor) {
+                    let pick = if self.mode == CaptureMode::Region {
+                        anchor
+                    } else {
+                        p
+                    };
+                    match self.target_at(pick) {
                         Some(r) => r,
                         None => return self.finish(SelectionOutcome::Cancelled),
                     }

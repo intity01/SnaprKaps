@@ -150,6 +150,9 @@ pub fn read_trace(lines: &str, r: &mut Measured) -> usize {
         if line.contains("\"copied\":true") {
             copied += 1;
         }
+        if line.contains("\"bar_in_first_frame\":true") {
+            r.bar_in_first_frame = true;
+        }
         let n = |k: &str| json_number(line, k);
         if let (Some(o), Some(c), Some(f)) = (
             n("hotkey_to_overlay_ms"),

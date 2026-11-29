@@ -25,9 +25,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OLD = "f15969b"
+DEFAULT_OLD = "f15969b"
 TOOLCHAIN = "+1.100.0"
-OUT = ROOT / "tasks" / "SNAPR-004.evidence" / "overlay-ab.json"
+DEFAULT_OUT = ROOT / "tasks" / "SNAPR-004.evidence" / "overlay-ab.json"
 KEYS = ("key_to_visible_median_ms", "internal_overlay_median_ms")
 
 
@@ -75,7 +75,7 @@ def _same_path(a: Path, b: Path) -> bool:
     return os.path.normcase(os.path.realpath(str(a))) == os.path.normcase(os.path.realpath(str(b)))
 
 
-def build_old(work: Path) -> Path:
+def build_old(work: Path, rev: str) -> Path:
     tree, target = work / "old", work / "old-target"
     ready = False
     if (tree / ".git").exists():
@@ -87,7 +87,7 @@ def build_old(work: Path) -> Path:
             encoding="utf-8",
         )
         want = subprocess.run(
-            ["git", "rev-parse", "--verify", f"{OLD}^{{commit}}"],
+            ["git", "rev-parse", "--verify", f"{rev}^{{commit}}"],
             cwd=ROOT,
             capture_output=True,
             text=True,
@@ -115,7 +115,7 @@ def build_old(work: Path) -> Path:
                 run(["git", "worktree", "prune"], ROOT)
             else:
                 run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
-        run(["git", "worktree", "add", "--detach", str(tree), OLD], ROOT)
+        run(["git", "worktree", "add", "--detach", str(tree), rev], ROOT)
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app"], tree, env)
     return target / "release" / "snapr.exe"
@@ -128,11 +128,16 @@ def bench(bench_exe: Path, app: Path, runs: int, out: Path) -> dict:
     r = next(x for x in data["results"] if x["name"] == "snapr")
     if r["failures"]:
         sys.exit(f"FAIL: {r['failures']} failed runs for {app}")
-    return {k: r[k] for k in KEYS}
+    out_row = {k: r[k] for k in KEYS}
+    if "bar_in_first_frame" in r:
+        out_row["bar_in_first_frame"] = r["bar_in_first_frame"]
+    return out_row
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default=DEFAULT_OLD, help="git ref for baseline snapr build")
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output JSON path")
     ap.add_argument("--pairs", type=int, default=5)
     ap.add_argument("--runs", type=int, default=20, help="captures per bench run")
     ap.add_argument("--assert", dest="check", action="store_true")
@@ -141,7 +146,7 @@ def main():
         sys.exit("FAIL: snapr.exe is running; quit it from the tray first")
     work = Path(tempfile.gettempdir()) / "snapr-overlay-ab"
     work.mkdir(exist_ok=True)
-    old_app = build_old(work)
+    old_app = build_old(work, a.base)
     run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app", "-p", "snapr-bench"], ROOT)
     new_app = ROOT / "target" / "release" / "snapr.exe"
     bench_exe = ROOT / "target" / "release" / "snapr-bench.exe"
@@ -161,21 +166,23 @@ def main():
     }
     visible_ok = med["new"][KEYS[0]] <= med["old"][KEYS[0]] + 0.3
     composited_ok = med["new"][KEYS[1]] <= med["old"][KEYS[1]] + 0.3
+    bar_ok = all(p["new"].get("bar_in_first_frame", False) for p in pairs)
     result = {
-        "old": OLD,
+        "old": a.base,
         "pairs": pairs,
         "median": med,
         "visible_ok": visible_ok,
         "composited_ok": composited_ok,
+        "bar_in_first_frame": bar_ok,
     }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    a.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
     for k in KEYS:
-        print(f"{k}: SNAPR-001 {med['old'][k]:.3f} ms, now {med['new'][k]:.3f} ms")
-    print(f"visible within +0.3 ms: {visible_ok}; composited within +0.3 ms: {composited_ok}")
-    if a.check and not (visible_ok and composited_ok):
+        print(f"{k}: {a.base} {med['old'][k]:.3f} ms, now {med['new'][k]:.3f} ms")
+    print(f"visible within +0.3 ms: {visible_ok}; composited within +0.3 ms: {composited_ok}; bar_in_first_frame: {bar_ok}")
+    if a.check and not (visible_ok and composited_ok and bar_ok):
         sys.exit("FAIL")
-    print("OK" if visible_ok and composited_ok else "done (not asserted)")
+    print("OK" if (visible_ok and composited_ok and bar_ok) else "done (not asserted)")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,8 @@ const WM_FRAMES: u32 = WM_APP + 2;
 const WM_TOAST_CLICKED: u32 = WM_APP + 3;
 /// Posted when a problem is waiting to be shown (auto-save, the editor).
 const WM_SAVE_FAILED: u32 = config::WM_PROBLEM;
+/// Posted when async app icon extraction finishes.
+pub const WM_APP_ICONS: u32 = WM_APP + 7;
 /// Timer that gives up on a capture whose frames never arrive.
 const WATCHDOG_TIMER: usize = 1;
 
@@ -148,6 +150,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             None => {}
         },
         WM_FRAMES => with_app(|app| app.on_frames()),
+        WM_APP_ICONS => with_app(|app| app.on_app_icons()),
         WM_TOAST_CLICKED => with_app(|app| app.on_toast_clicked()),
         config::WM_FILE_SAVED => with_app(|app| app.on_file_saved()),
         prefs_rpc::WM_PREFS_REQ => with_app(|app| prefs_rpc::drain_requests(hwnd, app)),

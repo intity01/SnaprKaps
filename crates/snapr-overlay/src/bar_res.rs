@@ -1,0 +1,133 @@
+//! Pre-created DirectWrite + Direct2D brush/format/bitmap resources for the Mode Bar.
+
+use std::collections::HashMap;
+
+use snapr_capture::icons::AppIcon;
+use windows::core::w;
+use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::*;
+use windows::Win32::Graphics::DirectWrite::*;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows_core::Result;
+
+fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+        a,
+    }
+}
+
+pub struct BarResources {
+    pub dwrite: IDWriteFactory,
+    pub formats: HashMap<u32, (IDWriteTextFormat, IDWriteTextFormat)>,
+    pub bar_bg: ID2D1SolidColorBrush,
+    pub bar_border: ID2D1SolidColorBrush,
+    pub pill_bg: ID2D1SolidColorBrush,
+    pub pill_hover: ID2D1SolidColorBrush,
+    pub pill_active: ID2D1SolidColorBrush,
+    pub text: ID2D1SolidColorBrush,
+    pub text_muted: ID2D1SolidColorBrush,
+    pub text_on_accent: ID2D1SolidColorBrush,
+    pub badge_bg: ID2D1SolidColorBrush,
+    pub divider: ID2D1SolidColorBrush,
+    pub icons: HashMap<String, ID2D1Bitmap1>,
+}
+
+impl BarResources {
+    pub fn new(dc: &ID2D1DeviceContext) -> Result<Self> {
+        // SAFETY: DirectWrite isolated factory and solid brushes created once on GPU init.
+        unsafe {
+            let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED)?;
+            let mut formats = HashMap::new();
+            for dpi in [96u32, 120, 144, 168, 192] {
+                formats.insert(dpi, make_formats(&dwrite, dpi)?);
+            }
+            Ok(Self {
+                dwrite,
+                formats,
+                bar_bg: dc.CreateSolidColorBrush(&color(0x1F, 0x1F, 0x23, 0.95), None)?,
+                bar_border: dc.CreateSolidColorBrush(&color(0x36, 0x36, 0x3C, 1.0), None)?,
+                pill_bg: dc.CreateSolidColorBrush(&color(0x2E, 0x2E, 0x33, 1.0), None)?,
+                pill_hover: dc.CreateSolidColorBrush(&color(0x3A, 0x3A, 0x40, 1.0), None)?,
+                pill_active: dc.CreateSolidColorBrush(&color(0x7A, 0xA7, 0xFF, 1.0), None)?,
+                text: dc.CreateSolidColorBrush(&color(0xE6, 0xE3, 0xDC, 1.0), None)?,
+                text_muted: dc.CreateSolidColorBrush(&color(0x9C, 0x99, 0x91, 1.0), None)?,
+                text_on_accent: dc.CreateSolidColorBrush(&color(0x1A, 0x1A, 0x1C, 1.0), None)?,
+                badge_bg: dc.CreateSolidColorBrush(&color(0x29, 0x29, 0x2E, 1.0), None)?,
+                divider: dc.CreateSolidColorBrush(&color(0x36, 0x36, 0x3C, 1.0), None)?,
+                icons: HashMap::new(),
+            })
+        }
+    }
+
+    pub fn set_icons(&mut self, dc: &ID2D1DeviceContext, icons: &[AppIcon]) {
+        self.icons.clear();
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+            colorContext: std::mem::ManuallyDrop::new(None),
+        };
+        for ic in icons {
+            let size = D2D_SIZE_U {
+                width: ic.width,
+                height: ic.height,
+            };
+            // SAFETY: `ic.bgra` holds `width * height * 4` premultiplied BGRA bytes.
+            if let Ok(bmp) = unsafe {
+                dc.CreateBitmap(size, Some(ic.bgra.as_ptr().cast()), ic.width * 4, &props)
+            } {
+                self.icons.insert(ic.exe_name.clone(), bmp);
+            }
+        }
+    }
+
+    pub fn formats_for(&mut self, dpi: u32) -> (IDWriteTextFormat, IDWriteTextFormat) {
+        self.formats
+            .entry(dpi)
+            .or_insert_with(|| make_formats(&self.dwrite, dpi).expect("DirectWrite format"))
+            .clone()
+    }
+}
+
+fn make_formats(
+    dwrite: &IDWriteFactory,
+    dpi: u32,
+) -> Result<(IDWriteTextFormat, IDWriteTextFormat)> {
+    let scale = dpi.max(96) as f32 / 96.0;
+    // SAFETY: static font strings; configures center and leading text formats.
+    unsafe {
+        let center = dwrite.CreateTextFormat(
+            w!("Segoe UI"),
+            None,
+            DWRITE_FONT_WEIGHT_MEDIUM,
+            DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL,
+            13.0 * scale,
+            w!(""),
+        )?;
+        let _ = center.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        let _ = center.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        let _ = center.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+
+        let left = dwrite.CreateTextFormat(
+            w!("Segoe UI"),
+            None,
+            DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL,
+            12.5 * scale,
+            w!(""),
+        )?;
+        let _ = left.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        let _ = left.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        let _ = left.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        Ok((center, left))
+    }
+}

@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod apps_list;
+pub mod bar;
 pub mod dib;
 pub mod geometry;
 pub mod image;
@@ -14,4 +16,4 @@ pub mod selection;
 
 pub use geometry::{Point, Rect};
 pub use monitor::{Desktop, Monitor};
-pub use selection::{Selection, SelectionEvent, SelectionOutcome};
+pub use selection::{CaptureMode, Selection, SelectionEvent, SelectionOutcome};

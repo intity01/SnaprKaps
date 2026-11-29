@@ -1,16 +1,14 @@
-//! One capture from hotkey to clipboard.
-//!
-//! The overlay goes up first (it is excluded from capture), the capture runs in the background,
-//! and the UI thread never blocks on it: input is handled from the first frame, and the frozen
-//! image replaces the live dimmed desktop as soon as every monitor's frame has arrived.
+//! One capture from hotkey to clipboard, plus Mode Bar state coordination.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use snapr_annotate::Image;
-use snapr_capture::{monitors, toplevel, Canvas, CaptureJob, Gpu};
-use snapr_core::{Desktop, Point, Rect, Selection, SelectionEvent, SelectionOutcome};
-use snapr_overlay::{Overlay, OverlayEvent};
+use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
+use snapr_core::apps_list::AppGroup;
+use snapr_core::bar::{BarLayout, PopupKind};
+use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect, Selection};
+use snapr_overlay::Overlay;
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
@@ -21,6 +19,8 @@ use crate::toast::Toast;
 use crate::trace::{ms, Timings, Trace};
 
 mod actions;
+mod app_capture;
+mod bar_flow;
 mod editors;
 
 /// How long to wait for the screen capture before giving up.
@@ -28,32 +28,39 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Logical pixels the pointer must travel before a press becomes a drag.
 const DRAG_THRESHOLD: f32 = 4.0;
 
-struct Session {
-    selection: Selection,
-    desktop: Desktop,
-    job: Option<CaptureJob>,
-    canvas: Option<Canvas>,
-    t_overlay: Instant,
-    timings: Timings,
+pub(super) struct Session {
+    pub selection: Selection,
+    pub desktop: Desktop,
+    pub job: Option<CaptureJob>,
+    pub canvas: Option<Canvas>,
+    pub t_overlay: Instant,
+    pub timings: Timings,
+    pub bar_monitor: Monitor,
+    pub groups: Vec<AppGroup>,
+    pub bar_layout: BarLayout,
+    pub bar_hover: Option<Point>,
+    pub bar_popup: Option<(PopupKind, Rect)>,
+    pub bar_click: bool,
 }
 
 pub struct App {
-    owner: HWND,
-    gpu: Option<Gpu>,
-    overlay: Overlay,
-    session: Option<Session>,
-    trace: Trace,
-    toast: Toast,
+    pub(super) owner: HWND,
+    pub(super) gpu: Option<Gpu>,
+    pub(super) overlay: Overlay,
+    pub(super) session: Option<Session>,
+    pub(super) trace: Trace,
+    pub(super) toast: Toast,
     /// The editor thread, started the first time a toast or settings window opens.
-    editors: Option<snapr_editor::Editors>,
+    pub(super) editors: Option<snapr_editor::Editors>,
     /// What editors start with (palette, width, auto-save of edits).
-    editor_config: snapr_editor::Config,
+    pub(super) editor_config: snapr_editor::Config,
     /// The auto-save writer, when auto-save is on.
-    saver: Option<Saver>,
-    settings: Settings,
-    settings_path: Option<PathBuf>,
-    last_region: Option<Rect>,
-    last_image: Option<Image>,
+    pub(super) saver: Option<Saver>,
+    pub(super) settings: Settings,
+    pub(super) settings_path: Option<PathBuf>,
+    pub(super) mode: CaptureMode,
+    pub(super) last_region: Option<Rect>,
+    pub(super) last_image: Option<Image>,
 }
 
 impl App {
@@ -90,17 +97,17 @@ impl App {
             saver,
             settings,
             settings_path,
+            mode: CaptureMode::Region,
             last_region: None,
             last_image: None,
         })
     }
 
-    /// Hotkey pressed: show the overlay at once and start the capture behind it.
+    /// Hotkey pressed: show the overlay + Mode Bar at once and capture behind it.
     pub fn begin(&mut self) {
         if self.session.is_some() {
             return;
         }
-        // Input left over from the previous session must not reach this one.
         self.overlay.take_events();
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
@@ -114,13 +121,28 @@ impl App {
             Some(g) if !g.is_lost() => g,
             _ => Gpu::new()?,
         };
+        let mut at = POINT::default();
+        // SAFETY: plain cursor query before drawing Mode Bar on that monitor.
+        let has_cursor = unsafe { GetCursorPos(&mut at) }.is_ok();
+        let bar_monitor = desktop
+            .monitor_at(Point::new(at.x, at.y))
+            .or_else(|| desktop.monitors().iter().find(|m| m.primary))
+            .cloned()
+            .unwrap_or(Monitor {
+                rect: desktop.bounds(),
+                dpi: 96,
+                primary: true,
+            });
+        let initial_layout =
+            bar_flow::build_layout(bar_monitor, desktop.monitors().len(), self.mode, &[], None);
+
         let t_ready = Instant::now();
-        let shown = self.overlay.show(&gpu, &desktop);
+        let shown = self
+            .overlay
+            .show(&gpu, &desktop, Some((&initial_layout, bar_monitor.dpi)));
         self.gpu = Some(gpu.clone());
         shown?;
         let t_overlay = Instant::now();
-        // The old toast would sit on top of the overlay and catch clicks meant for it. Hidden
-        // only now: hiding a visible toast takes ~0.85 ms, which used to delay the overlay.
         self.toast.hide();
         let wake = crate::host::frame_waker(self.owner);
         let job = CaptureJob::start(&gpu, &desktop, &handles, wake)?;
@@ -129,33 +151,28 @@ impl App {
             .iter()
             .find(|m| m.primary)
             .map_or(4, |m| m.px(DRAG_THRESHOLD));
-        // After the overlay is up and the capture started, so neither waits for this.
-        let mut selection = Selection::new(desktop.clone(), threshold);
-        selection.set_windows(toplevel::visible_windows(std::process::id()));
-        let mut at = POINT::default();
-        // SAFETY: plain query with a valid out pointer.
-        if unsafe { GetCursorPos(&mut at) }.is_ok() {
-            selection.handle(SelectionEvent::Move(Point::new(at.x, at.y)));
-            let _ = self.overlay.draw(selection.highlight());
-        }
-        self.session = Some(Session {
-            selection,
+
+        let bar_hover = has_cursor.then_some(Point::new(at.x, at.y));
+        let session = bar_flow::finish_bar_setup(
+            self,
+            Selection::new(desktop.clone(), threshold),
             desktop,
-            job: Some(job),
-            canvas: None,
+            job,
             t_overlay,
-            timings: Timings {
-                hotkey_to_overlay_ms: ms(t_overlay - t0),
-                prepare_ms: ms(t_ready - t0),
-                ..Default::default()
-            },
-        });
+            t_ready,
+            t0,
+            bar_monitor,
+            bar_hover,
+        );
+        self.session = Some(session);
         crate::host::start_watchdog(self.owner, CAPTURE_TIMEOUT);
         Ok(())
     }
 
-    /// The watchdog fired: if the capture still has not delivered every monitor, give up
-    /// rather than leave a dimmed, unfocused overlay over the screen.
+    pub fn on_app_icons(&mut self) {
+        app_capture::on_app_icons(self);
+    }
+
     pub fn on_watchdog(&mut self) {
         crate::host::stop_watchdog(self.owner);
         if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
@@ -164,7 +181,6 @@ impl App {
         }
     }
 
-    /// A monitor frame arrived: freeze the overlay once all of them are in.
     pub fn on_frames(&mut self) {
         let Some(s) = self.session.as_mut() else {
             return;
@@ -176,10 +192,15 @@ impl App {
                 s.job = None;
                 s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
                 let rect = s.selection.highlight();
+                let bar_arg = (!s.selection.is_dragging()).then_some((
+                    &s.bar_layout,
+                    s.bar_monitor.dpi,
+                    s.bar_hover,
+                ));
                 let shown = self
                     .overlay
                     .set_canvas(&canvas)
-                    .and_then(|_| self.overlay.draw(rect));
+                    .and_then(|_| self.overlay.draw(rect, bar_arg));
                 s.canvas = Some(canvas);
                 self.overlay.activate();
                 if let Err(e) = shown {
@@ -195,28 +216,11 @@ impl App {
         }
     }
 
-    /// Feeds overlay input to the selection; finishes the capture when the user is done.
     pub fn pump(&mut self) {
-        for event in self.overlay.take_events() {
-            let Some(s) = self.session.as_mut() else {
-                continue;
-            };
-            let sel_event = match event {
-                OverlayEvent::Selection(e) => e,
-                OverlayEvent::DisplayChanged => SelectionEvent::Cancel,
-            };
-            match s.selection.handle(sel_event) {
-                SelectionOutcome::Pending => {
-                    let rect = s.selection.highlight();
-                    let _ = self.overlay.draw(rect);
-                }
-                SelectionOutcome::Region(r) => self.finish(Some(r)),
-                SelectionOutcome::Cancelled => self.finish(None),
-            }
-        }
+        bar_flow::pump(self);
     }
 
-    fn finish(&mut self, region: Option<Rect>) {
+    pub(super) fn finish(&mut self, region: Option<Rect>) {
         let t_up = Instant::now();
         crate::host::stop_watchdog(self.owner);
         let stats = self.overlay.stats();
@@ -226,7 +230,6 @@ impl App {
         };
         let mut copied = None;
         if let (Some(r), Some(gpu)) = (region, self.gpu.clone()) {
-            // Released before every frame arrived (a very fast drag): wait for them now.
             let canvas = match (s.canvas.take(), s.job.take()) {
                 (Some(c), _) => Ok(c),
                 (None, Some(job)) => job.finish(CAPTURE_TIMEOUT),
@@ -243,7 +246,6 @@ impl App {
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
-        // Only now, with the image already on the clipboard, copy it out for the toast.
         if let Some(img) = copied.as_ref().and_then(to_image) {
             if let Some(saver) = &self.saver {
                 saver.save(img.clone(), snapr_editor::default_name(""));
@@ -258,7 +260,6 @@ impl App {
         }
         s.timings.autosave = self.saver.is_some();
         drop(copied);
-        // Clearing waits for a vertical blank, so it runs after the copy, not before.
         self.overlay.reset();
         s.timings.frames = stats.frames;
         s.timings.max_frame_ms = stats.max_frame_ms;

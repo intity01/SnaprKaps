@@ -228,12 +228,12 @@ pub fn updater_exe() -> Option<PathBuf> {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
-    let candidate = exe.parent()?.join("updater.exe");
+    let candidate = exe.parent()?.join("snapr-update.exe");
     candidate.is_file().then_some(candidate)
 }
 
 pub fn launch_updater() -> Result<(), String> {
-    let exe = updater_exe().ok_or_else(|| "updater.exe not present".to_string())?;
+    let exe = updater_exe().ok_or_else(|| "snapr-update.exe not present".to_string())?;
     std::process::Command::new(exe)
         .spawn()
         .map(|_| ())

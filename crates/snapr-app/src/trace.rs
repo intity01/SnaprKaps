@@ -22,6 +22,7 @@ pub struct Timings {
     pub up_to_toast_ms: f64,
     /// Auto-save was on for this capture.
     pub autosave: bool,
+    pub bar_in_first_frame: bool,
     pub frames: u32,
     pub max_frame_ms: f64,
     pub width: i32,
@@ -35,7 +36,7 @@ impl Timings {
             concat!(
                 "{{\"hotkey_to_overlay_ms\":{:.3},\"prepare_ms\":{:.3},\"overlay_to_frozen_ms\":{:.3},",
                 "\"up_to_clipboard_ms\":{:.3},\"up_to_toast_ms\":{:.3},\"autosave\":{},",
-                "\"frames\":{},\"max_frame_ms\":{:.3},",
+                "\"bar_in_first_frame\":{},\"frames\":{},\"max_frame_ms\":{:.3},",
                 "\"width\":{},\"height\":{},\"copied\":{}}}"
             ),
             self.hotkey_to_overlay_ms,
@@ -44,6 +45,7 @@ impl Timings {
             self.up_to_clipboard_ms,
             self.up_to_toast_ms,
             self.autosave,
+            self.bar_in_first_frame,
             self.frames,
             self.max_frame_ms,
             self.width,
@@ -174,6 +176,7 @@ mod tests {
         assert!(j.starts_with('{') && j.ends_with('}'));
         assert!(j.contains("\"up_to_clipboard_ms\":1.500"));
         assert!(j.contains("\"frames\":3") && j.contains("\"copied\":true"));
+        assert!(j.contains("\"bar_in_first_frame\":false"));
         assert!(j.contains("\"up_to_toast_ms\":0.000") && j.contains("\"autosave\":false"));
     }
 

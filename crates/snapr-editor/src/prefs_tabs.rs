@@ -7,7 +7,7 @@ use windows::Win32::Foundation::HWND;
 use crate::dialogs;
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
 use crate::prefs_ui::SettingsState;
-use crate::prefs_widgets::{frame_card, pinned_apps_card};
+use crate::prefs_widgets::{borderless_card, frame_card, pinned_apps_card};
 use crate::tokens;
 
 pub fn show_capture_bar_tab(
@@ -25,6 +25,13 @@ pub fn show_capture_bar_tab(
         &mut st.apps,
         &*host.open_apps,
         true,
+        thai,
+    );
+    ui.add_space(8.0);
+    borderless_card(
+        ui,
+        &mut st.borderless_status,
+        &*host.request_borderless,
         thai,
     );
 }
@@ -120,15 +127,6 @@ pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsH
                 (host.open_windows_startup)();
             }
         }
-        ui.separator();
-        let setup_lbl = if thai {
-            "เริ่มตัวช่วยตั้งค่าใหม่อีกครั้ง"
-        } else {
-            "Run setup wizard again"
-        };
-        if ui.button(setup_lbl).clicked() {
-            st.switch_to = Some(PrefsPage::Setup);
-        }
     });
 }
 
@@ -170,6 +168,15 @@ pub fn show_about_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHos
                     st.status = Some(Err(e));
                 }
             }
+        }
+        ui.separator();
+        let setup_lbl = if thai {
+            "เริ่มตัวช่วยตั้งค่าใหม่อีกครั้ง"
+        } else {
+            "Run setup wizard again"
+        };
+        if ui.button(setup_lbl).clicked() {
+            st.switch_to = Some(PrefsPage::Setup);
         }
     });
 }
