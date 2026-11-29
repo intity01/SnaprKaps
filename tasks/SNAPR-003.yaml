@@ -1,0 +1,288 @@
+# Task Contract SNAPR-003 (template v1.0)
+# Approved by the owner in chat on 2026-11-24. Interview: tasks/SNAPR-003.interview.md (rounds 1-6).
+# Owner's order (2026-11-24): the contract is drafted now; code starts after snapr's first Microsoft Store
+# release (SNAPR-006), and SNAPR-003 ships as an update.
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-003"
+  title: "snapr: หน้า setup + หน้าตั้งค่า + ตัวจัดการปุ่มลัด, แถบเลือกโหมดบนหน้าจับภาพ (จับแอปหรือจอที่เลือก), กรอบแบบ Recordly"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-24"
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "เปิด snapr ครั้งแรกแล้วมีหน้า setup ทีละขั้นให้ลองกดปุ่มจับภาพ เลือกแอปที่ใช้บ่อย เปิดกรอบ และตั้งให้เปิดพร้อม Windows; ทีหลังเปิดหน้าตั้งค่าจาก tray แก้ทุกค่าได้โดยไม่ต้องแก้ไฟล์ และมีผลทันที; ตั้งปุ่มลัดทุกปุ่มด้วยการกดจริงและรู้ทันทีว่าใช้ได้ไหม; กดปุ่มจับภาพแล้วมีแถบด้านบนให้เลือก Region / Window / Full screen, จอที่ต้องการ หรือแอปที่เปิดอยู่ (เช่น Brave) แล้วได้ภาพของแอปนั้นแม้ถูกบัง; ภาพใส่กรอบสวยแบบ Recordly ได้ทั้งเป็นค่าเริ่มต้นและปรับต่อภาพใน editor"
+  why_now: "เจ้าของงานขอ (2026-11-23): ตั้งปุ่มลัดได้ตั้งแต่ติดตั้ง, จับแค่แอปที่กำหนด (Brave), และกรอบแบบ Recordly ที่ผู้ใช้เลือกใช้เอง; ตอนนี้ต้องแก้ settings.toml ด้วยมือ ไม่มีที่เลือกโหมด และจับแอปที่ถูกบังไม่ได้"
+  non_goals:
+    - "Freeform (รูปทรงอิสระ) — เจ้าของงานตอบรอบ 5 และยืนยัน 'ไม่ใส่' 2026-11-24"
+    - "ปุ่มลัดของแต่ละแอป (Q-M6, เจ้าของงานตอบรอบ 6)"
+    - "emoji/sticker, วงรี/เส้นแบบเติมสี, ยางลบ, เปิดใน Paint, ตั้งเวลาก่อนจับ (SNAPR-007); แถบเว้นช่องไว้ให้แต่ไม่ทำปุ่มเหล่านี้"
+    - "อัดวิดีโอ MP4 (SNAPR-008); style ของกรอบออกแบบให้ใช้ร่วมได้ภายหลัง; ไม่มีปุ่ม Record บนแถบจนกว่าจะอัดได้ (เจ้าของงาน 2026-11-24: 'ซ่อนไว้จนกว่าจะทำได้')"
+    - "Installer Inno Setup, แพ็กเกจ MSIX และ manifest, snapr-update.exe, ขึ้น Microsoft Store/Thaiware, เปิด repo เป็น public (SNAPR-006)"
+    - "icon และเว็บไซต์ (SNAPR-005); 003 ใช้ token สีและไอคอนของแบบ A2 ที่ 005 เลือกไว้"
+    - "จับแอปที่ย่ออยู่หรือไม่ได้เปิด (เตือนด้วย toast ไม่คืนหน้าต่างหรือเปิดแอปให้)"
+    - "จับเฉพาะเนื้อหาเว็บโดยไม่มีแถบชื่อ/แท็บ"
+    - "กรอบหลายชุด (preset) — style เดียว"
+    - "แก้ไขโฟลเดอร์หรือ repo phantom-kit"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "rust-toolchain.toml"
+    - ".github/**"
+    - "crates/**"
+    - "docs/**"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "CONTRIBUTING.md"
+    - "tasks/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+  allowed_dependencies_change: true
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "หน้าตั้งค่า: เปิดจากเมนู tray 'ตั้งค่า…' (Settings…) เป็นหน้าต่างปกติ egui + phantom-kit ที่โหลดเมื่อเปิดครั้งแรกเท่านั้น; แบ่งส่วน ปุ่มลัด (R3) / แถบจับภาพและแอปที่ปักหมุด (R6, R8) / กรอบ (R9) / auto-save และสีของ editor / ทั่วไป (เปิดพร้อม Windows R5) / เกี่ยวกับ (เวอร์ชัน, ที่อยู่ไฟล์ตั้งค่าที่ใช้จริง + ปุ่มเปิด, ตรวจหาอัปเดต R13, เริ่ม setup ใหม่); ทุก key ใน settings.toml มีช่องในหน้านี้ (unit test เทียบ schema กับรายการช่อง); ปุ่ม บันทึก / ยกเลิก; เปิดซ้ำ = ดึงหน้าต่างเดิมขึ้นมา; แถบชื่อสีเข้ม, ขนาดตาม DPI ของจอ, ไทยหรืออังกฤษตามภาษาของ Windows; สีและไอคอนผ่าน token จุดเดียวตามแบบ A2 ของ SNAPR-005"
+  - id: R2
+    text: "หน้า setup ครั้งแรก: เปิดเองเมื่อยังไม่มี settings.toml; ทีละขั้น 4 ขั้น มีปุ่ม ย้อนกลับ / ถัดไป: (1) ปุ่มจับภาพหลัก Ctrl+Alt+S แสดงเด่น ชวนลองกด แล้วขึ้น ✓ เมื่อ snapr ได้ยินจริง (ไม่บังคับ) และเปลี่ยนปุ่มได้ (2) ปักหมุดแอป (R8) และขอสิทธิ์จับโดยไม่มีกรอบเหลือง (R7) พร้อมบอกเหตุผลและผลที่ได้ (3) กรอบ: เปิด/ปิด (ปิดเป็นค่าเริ่มต้น) พร้อมตัวอย่างสดจากภาพตัวอย่างที่วาดด้วยโค้ด ไม่จับหน้าจอจริง (4) auto-save และเปิดพร้อม Windows (R5) → 'เริ่มใช้งาน' บันทึกตาม R4; ปิดกลางทาง = ใช้ค่าเริ่มต้น เขียน settings.toml ที่ทุกบรรทัดเป็น comment บอกค่าเริ่มต้น และไม่ถามอีก; เปิดอีกครั้งได้จากหน้าตั้งค่า (เกี่ยวกับ → เริ่ม setup ใหม่)"
+  - id: R3
+    text: "ตัวจัดการปุ่มลัด (ใน setup และหน้าตั้งค่า, ตาม D4 ใน interview): global = จับภาพ (Ctrl+Alt+S), จับทั้งจอทันที, จับพื้นที่เดิมซ้ำ, เปิดภาพล่าสุดใน editor (เสนอ Ctrl+Alt+F / Ctrl+Alt+R / Ctrl+Alt+E ตรวจว่าว่างตอนเริ่มงาน); ในแถบ = 1/2/3 โหมด, 4–9 ปุ่มแอปจากซ้ายไปขวา, Esc ยกเลิก, ปุ่มจอไม่มีค่าเริ่มต้น; ใน editor = ปุ่มเครื่องมือและคำสั่งทั้งหมดของ 004; ตั้งโดยคลิกช่องแล้วกดปุ่มจริง; ตรวจทันที: ปุ่มที่ Windows จอง (ตารางที่รู้จัก เช่น Win+Shift+S) → 'Windows ใช้ปุ่มนี้อยู่', RegisterHotKey ไม่สำเร็จ → 'แอปอื่นใช้ปุ่มนี้อยู่', ซ้ำกันในขอบเขตเดียวกันหรือซ้ำกับปุ่ม global → บอกว่าซ้ำกับอันไหน, ปุ่มเดี่ยวสำหรับ global ยอมเฉพาะ PrintScreen / Pause / F13–F24 (PrintScreen เตือนเรื่องตัวเลือก Print screen ของ Windows); [Try] สำหรับปุ่มจับภาพหลักลงทะเบียนชั่วคราวแล้วขึ้น ✓ เมื่อได้ยินโดยไม่จับภาพ; ↺ ต่อปุ่ม และ Reset all; หลังบันทึก ลงทะเบียนปุ่มใหม่ก่อน สำเร็จแล้วค่อยปล่อยปุ่มเดิม ไม่สำเร็จ = ปุ่มเดิมยังใช้ได้และบอกเหตุผล; เก็บใน settings.toml; unit test ของกฎทุกข้อโดยไม่มีหน้าต่าง"
+  - id: R4
+    text: "เขียนไฟล์ตั้งค่า (เปลี่ยนจากข้อกำหนด 'อ่านอย่างเดียว' ของ 002/004 ตามคำตอบรอบ 4): เขียน settings.toml เฉพาะเมื่อกดบันทึกในหน้าตั้งค่า, กด 'เริ่มใช้งาน' หรือปิดหน้า setup ครั้งแรก (ไฟล์ comment ล้วน); แก้เฉพาะค่าที่เปลี่ยนโดยเก็บ comment, ลำดับ และ key ที่ไม่รู้จักของผู้ใช้; เขียนไฟล์ชั่วคราวแล้ว rename; ค่าที่ผิดบันทึกไม่ได้และชี้ช่องที่ผิด; ถ้าไฟล์บนดิสก์เปลี่ยนหลังเปิดหน้าตั้งค่า เตือนก่อนเขียนทับ (โหลดใหม่ / เขียนทับ / ยกเลิก); ค่าใหม่มีผลทันทีโดยไม่ต้องเปิดแอปใหม่ (ปุ่มลัด, สี, auto-save, กรอบ, แอปที่ปักหมุด); ที่อยู่ไฟล์หาตอนรันด้วยโค้ดเดียวกับที่อ่าน (รุ่น Store อาจถูกพาไปที่ส่วนตัวของ package); unit test: แก้ค่าแล้ว comment และ key อื่นอยู่ครบ, ไฟล์ comment ล้วนอ่านได้ค่าเริ่มต้นทุกช่อง, ไฟล์ผิดรูปแบบยังทำตาม SNAPR-002 R7"
+  - id: R5
+    text: "เปิดพร้อม Windows: ช่องติ๊กใน setup ขั้น 4 และหน้าตั้งค่า แสดงสถานะจริงที่อ่านจากระบบ (ไม่เก็บใน settings.toml); เลือกวิธีตอนรันจากการมี package identity: รุ่น Inno (ไม่มี) = ค่าใน HKCU Software/Microsoft/Windows/CurrentVersion/Run ชื่อเดียวกับที่ installer ของ SNAPR-006 ใช้, รุ่น Store (มี) = StartupTask (GetAsync / RequestEnableAsync / Disable) ตาม TaskId ใน manifest ของ 006; สถานะ DisabledByUser หรือ DisabledByPolicy = ช่องติ๊กปิดและบอกว่าต้องเปิดใน Task Manager หรือหน้า Startup ของ Windows พร้อมปุ่มเปิดหน้านั้น; unit test ของการเลือกวิธีและข้อความทุกสถานะ"
+  - id: R6
+    text: "แถบเลือกโหมด: อยู่กลางด้านบนของจอที่เมาส์อยู่ แสดงตลอด วาดด้วย Direct2D ใน overlay ในเฟรมแรกเดียวกัน (R12) และไม่ติดในภาพที่จับ; ปุ่ม [Region][Window][Full screen] | [จอ 1][จอ 2]…[ทุกจอ] เมื่อมีมากกว่า 1 จอ | ปุ่มแอปที่เปิดอยู่สูงสุด 6 ปุ่ม แบบไอคอน + ชื่อสั้น (ชื่อแอปจาก exe ไม่ใช่ชื่อหน้าต่าง) และ ⋯ เปิดรายการแอปที่เหลือใน overlay | [✕]; ไม่มีปุ่ม Record หรือ Freeform และไม่มีปุ่มจางที่กดไม่ได้; ไอคอนแอปขึ้นตามมาได้ภายใน 100 ms หลังเฟรมแรก ระหว่างนั้นแสดงอักษรแรกของชื่อ; Region (ค่าเริ่มต้น) = ลากเลือก และคลิกยังจับหน้าต่างใต้เมาส์ (SNAPR-002 R9); Window = ชี้แล้วคลิกหน้าต่าง ตัดจากภาพที่ freeze (การลากปิด); Full screen = คลิกจอไหนได้จอนั้น; จำโหมดล่าสุดระหว่างที่แอปเปิดอยู่ (ไม่จำแอป); คีย์ตาม R3 อิงตำแหน่งปุ่มจริง ใช้ได้ทั้งแป้นไทยและอังกฤษโดยไม่ต้องสลับภาษา; ปุ่มบนแถบมาจากรายการข้อมูลชุดเดียว การเพิ่มปุ่มใหม่ (เช่น ตั้งเวลาของ SNAPR-007) = เพิ่มรายการเดียวโดยไม่แก้การวาดหรือ hit-test; layout, hit-test, การล้นไป ⋯ และ DPI อยู่ใน crate ที่ forbid(unsafe_code) พร้อม unit test (รวมปุ่มตัวอย่างที่เพิ่มเข้าไป และจอแคบ 1280 px ที่ 150%)"
+  - id: R7
+    text: "จับแอปจากปุ่มแอปและจับจอจากปุ่มจอ: รายการแอป = หน้าต่างระดับบนสุดที่มองเห็นได้ ไม่ย่อ ไม่ถูกซ่อน (cloaked เช่นอยู่บน virtual desktop อื่น) และไม่ใช่ของ snapr รวมกลุ่มตามไฟล์ exe; บานที่ใช้ล่าสุด = บนสุดใน z-order; เรียงแอปที่ปักหมุดก่อนตามลำดับที่ตั้ง แล้วตาม z-order; คลิกปุ่มแอป → overlay ปิด → Windows.Graphics.Capture ของหน้าต่างนั้น (ได้เนื้อหาแอปนั้นแม้ถูกบัง ทั้งหน้าต่างรวมแถบชื่อ/แท็บ ไม่มีเคอร์เซอร์) → กรอบตาม R10 → clipboard → toast ของ 004 → auto-save ถ้าเปิด; หน้าต่างถูกปิด/ย่อก่อนจับ หรือไม่ได้เฟรมภายใน 1 s → toast เตือนพร้อมเหตุผลและไม่แตะ clipboard; ขอสิทธิ์ GraphicsCaptureAccess Borderless ใน setup ขั้น 2 และมีปุ่มขอใหม่ในหน้าตั้งค่า ถ้าไม่ได้สิทธิ์ยังจับได้ (กรอบเหลืองอาจขึ้นบนจอ); ปุ่มจอ = จับจอนั้นจากภาพที่ freeze ทันที, ทุกจอ = รวมทุกจอ; logic ของการกรองและเรียงรายการ unit test ได้โดยไม่มีหน้าต่าง"
+  - id: R8
+    text: "แอปที่ปักหมุด: ตั้งใน setup ขั้น 2 และหน้าตั้งค่า เลือกจากรายการแอปที่เปิดอยู่ (ไอคอน + ชื่อ) หรือปุ่ม 'เลือกไฟล์ .exe'; เรียงลำดับใหม่และเอาออกได้; เก็บเป็นชื่อไฟล์ exe (ไม่สนตัวพิมพ์เล็กใหญ่) ใน settings.toml; แอปที่ปักหมุดขึ้นบนแถบเฉพาะตอนที่เปิดอยู่"
+  - id: R9
+    text: "กรอบ (Frame) ใน snapr-annotate (CPU, forbid(unsafe_code), test ได้โดยไม่มีหน้าต่าง): พื้นหลัง = สีเดียว / gradient 6–8 แบบที่สร้างด้วยโค้ดและออกแบบเอง (ไม่มีไฟล์ภาพ) / ภาพของผู้ใช้ (ขยายเต็มพื้นที่ไม่ยืด) / ภาพที่จับแบบเบลอ; padding; มุมโค้ง; เงา; อัตราส่วน อิสระ / 16:9 / 1:1 / 4:3 (ขยายพื้นหลัง ภาพไม่ถูกตัดหรือยืด); แถบหน้าต่างปลอม (จุดสามสี) เปิด/ปิด; ค่าเริ่มต้นเมื่อเปิดกรอบ = gradient เทาน้ำเงินเข้ม, padding 64 px, มุม 12 px, เงานุ่ม; style เป็นโครงสร้างเดียวที่ serialize ได้และไม่ผูกกับภาพนิ่ง (ให้ SNAPR-008 ใช้ภายหลัง); ภาพของผู้ใช้หายหรืออ่านไม่ได้ = ใช้ gradient เริ่มต้นและเตือนครั้งเดียว; unit test ของพิกเซลและขนาดผลลัพธ์ทุกตัวเลือก"
+  - id: R10
+    text: "กรอบในการใช้งาน: เมื่อเปิดกรอบในค่าเริ่มต้น ทุกภาพจากการจับ (ลาก, หน้าต่าง, จอ, ปุ่มแอป, ปุ่มลัด global) ใส่กรอบก่อนลง clipboard; toast รูปย่อและ auto-save ใช้ภาพแบบเดียวกับ clipboard; editor เปิดภาพที่ยังไม่ใส่กรอบพร้อมแผง Frame (เปิด/ปิด และตัวเลือกทั้งหมดของ R9 พร้อมตัวอย่างสด) รูปทรงวาดลงบนภาพไม่ใช่บนกรอบ และกรอบใส่ตอน Copy/Save; ปรับในแผงมีผลกับภาพนั้นเท่านั้น ค่าเริ่มต้นเปลี่ยนในหน้าตั้งค่า"
+  - id: R11
+    text: "ความเร็ว (snapr-bench --scenario all, median จาก 20 รอบ บนเครื่องเจ้าของงาน): ตัวเลขของ SNAPR-002 R10 และ SNAPR-004 R7/R10 ต้องไม่แย่ลง (hotkey→overlay ≤ 50 ms, ปล่อยเมาส์→clipboard ≤ 30 ms เมื่อปิดกรอบ, ปล่อย→toast ≤ 50 ms, editor เฟรมแรก ≤ 150 ms, ช่วงห่างเฟรมปากกา ≤ 1.5 × refresh); เพิ่ม: ปล่อยเมาส์→clipboard ≤ 60 ms เมื่อเปิดกรอบ (ภาพ 1920×1080 ทั้ง style เริ่มต้นและพื้นหลังเบลอ); คลิกปุ่มแอป→clipboard ≤ 150 ms ทั้งปิดและเปิดกรอบ (วัดจากเวลาของ input คลิกถึงการแจ้ง clipboard update, หน้าต่างทดสอบของ bench ขนาด 1280×800 ที่ถูกหน้าต่างอื่นบัง); เมนู tray→หน้าตั้งค่าเฟรมแรก ≤ 300 ms ทั้งครั้งแรกและครั้งต่อไป; หน่วยความจำ: working set ≤ 15 MB และ private bytes ≤ 130 MB ตอน idle ก่อนเปิด editor/หน้าตั้งค่า, working set ≤ 15 MB หลังปิดหน้าตั้งค่าและ editor ทุกหน้าต่าง"
+  - id: R12
+    text: "แถบไม่ทำให้ overlay ช้าลง (เจ้าของงานเลือก 2026-11-24): tasks/overlay_ab.py รับ --base และ --out เพิ่ม แล้วสร้าง snapr ที่ commit ซึ่งปิด SNAPR-004 (tag snapr-004-done สร้างในเครื่องตอนเริ่มงาน) รัน bench ตัวเดียวกันสลับกัน 5 คู่; ผ่านเมื่อ median ของ hotkey→overlay visible (outside) ≤ ของ 004 + 0.3 ms, median ของเฟรมแรกที่ composite ≤ ของ 004 + 0.3 ms และ trace ของ overlay บอกว่าแถบอยู่ในเฟรมแรกนั้นแล้ว"
+  - id: R13
+    text: "ออฟไลน์และปุ่มอัปเดต: snapr.exe ไม่มีโค้ดเครือข่าย (tasks/check_offline.py ตรวจ cargo tree ของ snapr-app ว่าไม่มี crate HTTP / TLS / socket ตามรายการในสคริปต์ และไม่เปิด feature Networking ของ crate windows); ปุ่ม 'ตรวจหาอัปเดต' ในส่วนเกี่ยวกับแสดงเฉพาะเมื่อไม่มี package identity และมี snapr-update.exe ในโฟลเดอร์เดียวกับ snapr.exe; กดแล้วเปิด snapr-update.exe เป็นโปรเซสแยก (ของ SNAPR-006) และ snapr ทำงานต่อ; รุ่น Store ไม่แสดงปุ่ม"
+  - id: R14
+    text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
+  - id: R15
+    text: "เอกสาร: README (หน้า setup, หน้าตั้งค่า, ตัวจัดการปุ่มลัด, แถบเลือกโหมด, จับแอป/จอ, กรอบ, เปิดพร้อม Windows ทั้งรุ่น Inno และ Store, ที่อยู่ไฟล์ตั้งค่า), CHANGELOG, docs/ARCHITECTURE.md (หน้าตั้งค่าแบบ lazy, การเขียนไฟล์ตั้งค่า, การวาดแถบใน overlay, WGC รายหน้าต่าง, ตัว render กรอบ) ตัวเลขมาจาก tasks/SNAPR-003.evidence/bench-docs.json และ tasks/check_docs.py ตรวจตัวเลขในตารางผลของ README"
+  - id: R16
+    text: "ความทนทาน: สร้าง device หรือหน้าต่างของหน้าตั้งค่า/setup ไม่สำเร็จ = ข้อความเตือน (ไม่เงียบ) และเปิดใหม่ได้; ปิดหน้าตั้งค่าแล้วคืนหน่วยความจำ Direct3D (ClearState + Flush ตาม tasks/learnings) วัดใน R11; การจับแอปที่ล้มทุกแบบจบด้วย toast เตือน ไม่ค้างและไม่ crash; ไม่มี unwrap/panic นอก test (expect ได้); ข้อแรกของ DoD ล้มทันทีถ้า snapr.exe กำลังรัน; bench ล้มถ้าช่วงห่างของ input ที่ส่งเองเกินครึ่ง refresh (ยกมาจาก 004)"
+
+constraints:
+  - "คำตัดสินเจ้าของงาน 2026-11-29: เริ่มเขียนโค้ด SNAPR-003 บน branch snapr-003-setup-settings จาก snapr-004-editor-v2 (tag snapr-004-done) ก่อนรุ่นแรกขึ้น Microsoft Store (SNAPR-006) โดยใช้ค่ามาตรฐาน HKCU Run = snapr และ MSIX StartupTask TaskId = snaprStartup ตามร่าง SNAPR-006 และแยกการทดสอบ sideload MSIX จริงไว้หลังแพ็กเกจ SNAPR-006 พร้อม"
+  - "Windows 11 เท่านั้น; ทำงานได้ทั้งรุ่น Inno Setup (ไม่ได้แพ็กเกจ) และรุ่น Store (MSIX)"
+  - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัว snapr.exe (no telemetry, no update check); การตรวจอัปเดตอยู่ใน snapr-update.exe ของ SNAPR-006 เท่านั้น"
+  - "เขียนดิสก์และระบบเฉพาะ: settings.toml ตาม R4, ค่าเปิดพร้อม Windows ตาม R5 เมื่อผู้ใช้ติ๊กเอง, Save ที่ผู้ใช้เลือก และ auto-save เมื่อเปิด"
+  - "ทางเดิน capture→clipboard ห้ามช้าลง (R11, R12) และห้ามโหลด egui ก่อนเปิด editor หรือหน้าตั้งค่า/setup"
+  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "logic ของกฎปุ่มลัด, การแก้ไฟล์ตั้งค่า, layout ของแถบ, การกรอง/เรียงรายการแอป และตัว render กรอบ อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
+  - "ห้าม unwrap/panic นอก test (expect ได้)"
+  - "Recordly เป็น AGPL-3.0: ยืมได้แค่แนวคิด ห้ามคัดลอกโค้ดหรือ asset; gradient และภาพตัวอย่างสร้างด้วยโค้ดของเราเอง"
+  - "หน้าตาตามแบบ A2 ของ SNAPR-005 (ฟ้า #7AA7FF บนพื้น graphite) ผ่าน token จุดเดียว; ห้ามใช้ฟ้า Windows #0078D4, gradient ม่วงน้ำเงิน, สีนีออนหรือพาสเทลหวาน"
+  - "ไม่แก้ไฟล์ installer, manifest MSIX หรือ snapr-update ของ SNAPR-006; ถ้าต้องเปลี่ยน ให้หยุดถาม"
+
+assumptions:
+  - "SNAPR-004 ปิดงานพร้อม toast + toast หลัง Save, editor v2, Save PNG/JPG/PDF/WebP, การเขียนไฟล์ชั่วคราวแล้ว rename, snapr-bench --scenario all, tasks/overlay_ab.py, tasks/check_not_running.py และ tasks/check_docs.py ที่ 003 ต่อยอดได้"
+  - "WGC รายหน้าต่างบนเครื่องเจ้าของงาน: CreateForWindow 50–90 ms ทุกครั้ง, ได้เฟรมแรกภายใน 72–122 ms, Brave ไม่เป็นภาพดำ, หน้าต่างที่ย่อไม่ให้เฟรมเลย (ตรวจแล้ว: tasks/SNAPR-003.spike-wgc.md 2026-11-23)"
+  - "ปิดกรอบเหลืองต้องเรียก GraphicsCaptureAccess.RequestAccessAsync(Borderless) ซึ่งถามผู้ใช้ และรุ่น Store ต้องมี capability graphicsCaptureWithoutBorder; ถ้าผู้ใช้ไม่อนุญาต กรอบยังขึ้น (เอกสาร Microsoft อ่าน 2026-11-24); ยังไม่ได้ตรวจ: รุ่นไม่แพ็กเกจถูกถามหรือไม่ และกรอบติดในภาพหรือไม่ → checkpoint 2"
+  - "รุ่น Store ต้องมี capability graphicsCaptureProgrammatic เมื่อสร้าง GraphicsCaptureItem จาก WindowId/DisplayId (เอกสาร Microsoft อ่าน 2026-11-24); ยังไม่ได้ตรวจว่าการสร้างจาก HWND/HMONITOR ผ่าน interop ต้องใช้ด้วยหรือไม่ → ทดสอบบนรุ่น Store"
+  - "StartupTask: แอป desktop ที่แพ็กเกจแล้วเรียก RequestEnableAsync ไม่มีกล่องถาม และเปิดทับ DisabledByUser เองไม่ได้ (เอกสาร Microsoft อ่าน 2026-11-24)"
+  - "รุ่น Inno ใช้ค่าใน HKCU Run ชื่อ snapr สำหรับเปิดพร้อม Windows และรุ่น Store ใช้ StartupTask TaskId = snaprStartup (ตรวจตรงกับร่าง SNAPR-006.yaml แล้ว 2026-11-29)"
+  - "ไฟล์ใหม่ใน AppData ของแอปที่แพ็กเกจถูกพาไปที่ส่วนตัวของ package ตั้งแต่ Windows 10 1903 (เอกสาร Microsoft อ่าน 2026-11-24 ระบุว่าใช้กับแอปที่ virtualize ไม่ชัดสำหรับ full trust) → ที่อยู่ไฟล์หาตอนรันและแสดงในหน้าตั้งค่า"
+  - "toml_edit 0.25.21 แก้ค่าโดยเก็บ comment และลำดับได้ และ license เป็น MIT OR Apache-2.0 (MSRV 1.85, ตรวจด้วย cargo info แล้ว 2026-11-29)"
+  - "ปุ่มลัดเสนอ Ctrl+Alt+F / Ctrl+Alt+R / Ctrl+Alt+E ว่างเมื่อทดสอบ RegisterHotKey เบื้องต้น (2026-11-29; ทดสอบซ้ำบน interactive desktop จริงที่ checkpoint 1)"
+
+# 5. Definition of Done
+definition_of_done:
+  - check: "snapr ไม่ได้รันอยู่ (build และ bench ต้องใช้ไฟล์ snapr.exe และ hotkey)"
+    command: "python tasks/check_not_running.py"
+    proves: [R16]
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R14]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R14]
+  - check: "test ทั้ง workspace ผ่าน (line limit, กฎปุ่มลัด, schema กับช่องในหน้าตั้งค่า, แก้ไฟล์ตั้งค่าแล้ว comment อยู่ครบ, ไฟล์ comment ล้วน, การเลือกวิธีเปิดพร้อม Windows, layout/hit-test/การล้นของแถบ, การกรอง/เรียงแอป, พิกเซลและขนาดของกรอบ)"
+    command: "cargo test --workspace"
+    proves: [R1, R3, R4, R5, R6, R7, R8, R9, R10, R14, R16]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R14]
+  - check: "ไฟล์มาตรฐาน repo และโครง crate ครบ"
+    command: "python tasks/check_repo.py"
+    proves: [R15]
+  - check: "ใช้ phantom-kit แบบล็อก rev และไม่ได้แก้โฟลเดอร์ phantom-kit"
+    command: "python tasks/check_phantom.py"
+    proves: [R1]
+  - check: "snapr.exe ไม่มีโค้ดเครือข่าย"
+    command: "python tasks/check_offline.py"
+    proves: [R13]
+    negative_control:
+      command: "python tasks/check_offline.py --tree-file tasks/fixtures/offline-tree-with-ureq.txt"
+      reason: "ureq"
+  - check: "benchmark ถึงเป้าทุกข้อ"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-003.evidence/bench.json --assert"
+    proves: [R7, R10, R11, R16]
+  - check: "overlay ที่มีแถบไม่ช้ากว่า SNAPR-004 (bench ตัวเดียวกัน สลับ 5 คู่)"
+    command: "python tasks/overlay_ab.py --base snapr-004-done --out tasks/SNAPR-003.evidence/overlay-ab.json --pairs 5 --assert"
+    proves: [R6, R12]
+  - check: "ตัวเลขในตาราง README ตรงกับ bench-docs.json"
+    command: "python tasks/check_docs.py --evidence tasks/SNAPR-003.evidence/bench-docs.json"
+    proves: [R15]
+  - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
+    command: "python tasks/check_ci.py"
+    proves: [R14]
+  - check: "เจ้าของงานลองใช้จริง (รุ่น Inno): หน้า setup ทีละขั้นและปิดกลางทาง, หน้าตั้งค่าทุกส่วน, ตั้งปุ่มลัด + Try + ข้อความเตือน, บันทึกแล้วมีผลทันที, แถบโหมดทั้งแป้นไทยและอังกฤษ, ปุ่มจอ, ปุ่มแอปกับ Brave (หลายบาน, ถูกบัง, ปิด/ย่อก่อนคลิก, หน้า DRM), กรอบเหลือง, กรอบใน clipboard/editor/auto-save, เปิดพร้อม Windows, ปุ่มตรวจหาอัปเดต — แนบภาพหรือวิดีโอ"
+    proves: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R13]
+  - check: "เจ้าของงานลองรุ่น Store (MSIX ติดตั้งแบบ sideload ด้วยสคริปต์ของ SNAPR-006): setup ครั้งแรก, ที่อยู่ไฟล์ตั้งค่าและปุ่มเปิดไฟล์, เปิดพร้อม Windows ผ่าน StartupTask รวมสถานะที่ถูกปิดใน Task Manager, จับแอปและจับจอ, ไม่มีปุ่มตรวจหาอัปเดต — แนบภาพ"
+    proves: [R4, R5, R7, R13]
+  - check: "เอกสารตรงกับหลักฐาน (README/ARCHITECTURE/CHANGELOG)"
+    proves: [R15]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - benchmark
+  optional:
+    - screenshot_or_video
+    - runtime_trace
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/SNAPR-003.interview.md"
+    - "tasks/SNAPR-003.spike-wgc.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "Cargo.lock"
+    # blind: the author's decision log and other tasks' notes are not sent
+    - "tasks/SNAPR-003.log.md"
+    - "tasks/SNAPR-003.handoff.md"
+    - "tasks/SNAPR-004.log.md"
+    - "tasks/SNAPR-002.log.md"
+    - "tasks/SNAPR-004.interview.md"
+    - "tasks/SNAPR-005.interview.md"
+    - "tasks/QUESTIONS.md"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "เขียน settings.toml และตั้งค่าเปิดพร้อม Windows (registry Run / StartupTask) เป็นครั้งแรก"
+    - "เปลี่ยน global hotkey ขณะแอปทำงาน: ถ้าพลาด ผู้ใช้อาจไม่มีปุ่มจับภาพ"
+    - "แถบโหมดอยู่บนทาง hotkey→overlay ที่เร็วที่สุดของแอป"
+    - "WGC รายหน้าต่าง, สิทธิ์ Borderless และ capability ของ MSIX ยังไม่ได้ตรวจบนรุ่น Store"
+    - "push ขึ้น GitHub (ภายนอก)"
+  autonomy: "human_review"
+  rollback_plan: "โค้ดอยู่ใน git ย้อน commit ได้; ไฟล์ตั้งค่าเขียนแบบ temp + rename และเก็บ comment ของผู้ใช้; ปิดเปิดพร้อม Windows ได้จากหน้าตั้งค่า, Task Manager หรือถอนการติดตั้ง; ลบ settings.toml = กลับค่าเริ่มต้นและได้หน้า setup ใหม่"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "crates.io"
+    - "static.crates.io"
+    - "index.crates.io"
+    - "github.com"
+    - "api.github.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 5000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "The phantom-kit folder would need a change"
+    - "A change to SNAPR-006's installer, MSIX manifest or snapr-update would be needed"
+    - "Windows shows a consent prompt or behaves differently from the Microsoft docs cited in the interview"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Benchmark misses a target after 3 optimisation rounds"
+    - "About to push without owner approval in chat"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-003.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+  # Owner's choice 2026-11-24 (round 6): three checkpoints like SNAPR-004; the owner tries each before work goes on.
+  checkpoints:
+    - "1: setup wizard, settings window, shortcut manager, writing settings.toml, start with Windows (Inno and Store), update button — R1, R2, R3, R4, R5, R13"
+    - "2: mode bar, open-app and monitor buttons, app capture with WGC, pinned apps, Borderless permission, overlay vs SNAPR-004 — R6, R7, R8, R12"
+    - "3: frame renderer, frame in clipboard/editor/auto-save, bench, robustness, docs, verifier — R9, R10, R11, R14, R15, R16"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - lint_rule
+    - test
+    - type_or_api_change
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - human_approval_received
+  - retrospective_written
