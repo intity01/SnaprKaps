@@ -7,10 +7,8 @@ use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
 };
-use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON};
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
+use windows::Win32::UI::Shell::ExtractIconExW;
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
 #[derive(Clone, Debug)]
 pub struct AppIcon {
@@ -20,50 +18,36 @@ pub struct AppIcon {
     pub bgra: Vec<u8>,
 }
 
+/// Reads each program's own small icon from its executable. The shell's icon lookup is not
+/// used: it loads thumbnail, URL and imaging libraries that stay in memory until snapr exits.
+/// A program without an icon of its own is left out, and the bar shows its initial instead.
 pub fn extract_icons(targets: Vec<(String, PathBuf)>) -> Vec<AppIcon> {
-    // SAFETY: COM init/uninit paired cleanly on this worker thread.
-    let com_ok = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-    let icons = targets
+    targets
         .into_iter()
         .filter_map(|(exe, path)| extract_one(&exe, &path))
-        .collect();
-    if com_ok {
-        // SAFETY: paired with successful CoInitializeEx above.
-        unsafe { CoUninitialize() };
-    }
-    icons
+        .collect()
 }
 
 fn extract_one(exe_name: &str, path: &Path) -> Option<AppIcon> {
     let wpath = HSTRING::from(path.as_os_str());
-    let mut shfi = SHFILEINFOW::default();
-    // SAFETY: valid path HSTRING and zeroed SHFILEINFOW; HICON destroyed below.
-    let ok = unsafe {
-        SHGetFileInfoW(
-            &wpath,
-            FILE_FLAGS_AND_ATTRIBUTES(0),
-            Some(&mut shfi),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_SMALLICON,
-        )
-    };
-    if ok == 0 || shfi.hIcon.is_invalid() {
+    let mut icon = HICON::default();
+    // SAFETY: valid path HSTRING and room for exactly the one icon asked for; destroyed below.
+    let got = unsafe { ExtractIconExW(&wpath, 0, None, Some(&mut icon), 1) };
+    if got == 0 || icon.is_invalid() {
         return None;
     }
-    let out = hicon_to_bgra(shfi.hIcon).map(|(width, height, bgra)| AppIcon {
+    let out = hicon_to_bgra(icon).map(|(width, height, bgra)| AppIcon {
         exe_name: exe_name.to_string(),
         width,
         height,
         bgra,
     });
-    // SAFETY: HICON returned by SHGetFileInfoW must be freed via DestroyIcon.
-    let _ = unsafe { DestroyIcon(shfi.hIcon) };
+    // SAFETY: HICON returned by ExtractIconExW must be freed via DestroyIcon.
+    let _ = unsafe { DestroyIcon(icon) };
     out
 }
 
-fn hicon_to_bgra(
-    hicon: windows::Win32::UI::WindowsAndMessaging::HICON,
-) -> Option<(u32, u32, Vec<u8>)> {
+fn hicon_to_bgra(hicon: HICON) -> Option<(u32, u32, Vec<u8>)> {
     // SAFETY: queries HICON bitmaps and copies pixels with live GDI handles freed before return.
     unsafe {
         let mut ii = ICONINFO::default();
@@ -148,5 +132,27 @@ fn premultiply(bgra: &mut [u8]) {
             px[1] = ((px[1] as u16 * a + 127) / 255) as u8;
             px[2] = ((px[2] as u16 * a + 127) / 255) as u8;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_icon_inside_a_windows_program() {
+        let root = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let found = extract_icons(vec![
+            ("explorer.exe".into(), root.join("explorer.exe")),
+            ("missing.exe".into(), root.join("missing.exe")),
+        ]);
+        assert_eq!(found.len(), 1);
+        let icon = &found[0];
+        assert_eq!(icon.exe_name, "explorer.exe");
+        assert!(icon.width >= 16 && icon.height >= 16);
+        assert_eq!(icon.bgra.len(), (icon.width * icon.height * 4) as usize);
+        assert!(icon.bgra.chunks_exact(4).any(|p| p[3] != 0));
     }
 }

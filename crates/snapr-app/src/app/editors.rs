@@ -44,7 +44,7 @@ impl App {
         let Some(img) = self.toast.take_clicked() else {
             return;
         };
-        self.open_image_in_editor(img, clicked);
+        self.open_image_in_editor(std::rc::Rc::unwrap_or_clone(img), clicked);
     }
 
     /// The editor saved files: show the last one's toast (its window has closed).

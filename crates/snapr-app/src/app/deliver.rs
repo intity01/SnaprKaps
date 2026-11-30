@@ -1,6 +1,8 @@
 //! The one road every capture takes: frame it if the frame is on, put it on the clipboard,
 //! then auto-save, remember it and show the toast.
 
+use std::rc::Rc;
+
 use snapr_annotate::Image;
 use snapr_capture::readback::Mapped;
 use snapr_core::image::BgraView;
@@ -47,20 +49,21 @@ impl App {
 
     /// Everything after the clipboard. Auto-save and the thumbnail show the same picture as
     /// the clipboard; "open in editor" gets the capture without its frame.
-    pub(super) fn after_copy(&mut self, copied: &Copied, region: Option<Rect>) {
+    pub(super) fn after_copy(&mut self, copied: Copied, region: Option<Rect>) {
         let (raw, framed) = match copied {
-            Copied::Plain(mapped) => match to_image(mapped) {
+            Copied::Plain(mapped) => match to_image(&mapped) {
                 Some(raw) => (raw, None),
                 None => return,
             },
-            Copied::Framed { raw, framed } => (raw.clone(), Some(framed.clone())),
+            Copied::Framed { raw, framed } => (raw, Some(framed)),
         };
         if let Some(saver) = &self.saver {
             let image = framed.as_ref().unwrap_or(&raw).clone();
             saver.save(image, snapr_editor::default_name(""));
         }
         self.last_region = region;
-        self.last_image = Some(raw.clone());
+        let raw = Rc::new(raw);
+        self.last_image = Some(Rc::clone(&raw));
         let mut at = POINT::default();
         // SAFETY: plain query with a valid out pointer.
         let _ = unsafe { GetCursorPos(&mut at) };

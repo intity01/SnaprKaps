@@ -122,7 +122,7 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
             let copied = readback::read_region(&gpu, &canvas, whole)
                 .and_then(|mapped| app.put_on_clipboard(mapped));
             match copied {
-                Ok(copied) => app.after_copy(&copied, None),
+                Ok(copied) => app.after_copy(copied, None),
                 Err(e) => crate::host::warn(&format!("Could not copy the window: {e}")),
             }
         }

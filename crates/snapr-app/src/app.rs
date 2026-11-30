@@ -1,6 +1,7 @@
 //! One capture from hotkey to clipboard, plus Mode Bar state coordination.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use snapr_annotate::frame::Framer;
@@ -50,7 +51,7 @@ pub struct App {
     pub(super) settings_path: Option<PathBuf>,
     pub(super) mode: CaptureMode,
     pub(super) last_region: Option<Rect>,
-    pub(super) last_image: Option<Image>,
+    pub(super) last_image: Option<Rc<Image>>,
     pub(super) framer: Framer,
     pub(super) initial_bar: Option<(Monitor, usize, CaptureMode, BarLayout)>,
 }
@@ -250,12 +251,11 @@ impl App {
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
-        if let Some(copied) = &copied {
+        if let Some(copied) = copied {
             self.after_copy(copied, region);
             s.timings.up_to_toast_ms = ms(t_up.elapsed());
         }
         s.timings.autosave = self.saver.is_some();
-        drop(copied);
         self.overlay.reset();
         s.timings.frames = stats.frames;
         s.timings.max_frame_ms = stats.max_frame_ms;

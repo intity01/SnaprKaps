@@ -9,6 +9,8 @@ pub const MAX_CLIPBOARD_MS: f64 = 30.0;
 pub const MAX_TOAST_MS: f64 = 50.0;
 pub const MAX_EDITOR_FIRST_FRAME_MS: f64 = 150.0;
 pub const MAX_IDLE_MB: f64 = 15.0;
+/// Private commit while idle after captures, before any editor opens (SNAPR-003 R11).
+pub const MAX_IDLE_PRIVATE_MB: f64 = 135.0;
 /// Longest gap between pen frames, in refresh intervals: no refresh skipped (SNAPR-004 R10).
 pub const MAX_PEN_GAP_REFRESHES: f64 = 1.5;
 /// Longest gap between the bench's own pen moves, in refresh intervals: input slower than
@@ -72,6 +74,11 @@ impl Result {
             ));
         } else {
             c.push(check("idle working set, MB", self.idle_mb, MAX_IDLE_MB));
+            c.push(check(
+                "idle private bytes, MB",
+                self.idle_private_mb,
+                MAX_IDLE_PRIVATE_MB,
+            ));
         }
         if let Some(e) = &self.editor {
             c.push(check("failed editor rounds", Some(e.failures as f64), 0.0));
@@ -119,6 +126,7 @@ mod tests {
             name: "snapr",
             refresh_ms: 6.9,
             idle_mb: Some(9.0),
+            idle_private_mb: Some(120.0),
             internal_overlay: vec![20.0, 25.0],
             key_to_visible: vec![10.0],
             up_to_clipboard: vec![8.0],
@@ -144,12 +152,16 @@ mod tests {
         r.up_to_clipboard = vec![31.0];
         assert!(!r.checks().iter().all(|c| c.pass));
         assert!(r.to_json(true).contains("\"pass\":false"));
+        r.up_to_clipboard = vec![8.0];
+        r.idle_private_mb = Some(135.1);
+        assert!(!r.checks().iter().all(|c| c.pass));
     }
 
     #[test]
     fn autosave_counts_files_instead_of_memory() {
         let mut r = passing();
         r.idle_mb = None;
+        r.idle_private_mb = None;
         r.files = Some((20, 20));
         assert!(r.checks().iter().all(|c| c.pass), "{:?}", r.checks());
         r.files = Some((20, 19));

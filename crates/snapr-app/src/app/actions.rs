@@ -152,7 +152,7 @@ impl App {
     }
 
     pub fn open_last_in_editor(&mut self) {
-        if let Some(img) = self.last_image.clone() {
+        if let Some(img) = self.last_image.as_deref().cloned() {
             self.open_image_in_editor(img, Instant::now());
         }
     }
@@ -179,7 +179,7 @@ impl App {
             .and_then(|c| self.copy(&gpu, &c, desktop, r));
         self.gpu = Some(gpu);
         match res {
-            Ok(Some(copied)) => self.after_copy(&copied, Some(r)),
+            Ok(Some(copied)) => self.after_copy(copied, Some(r)),
             Ok(None) => {}
             Err(e) => host::warn(&format!("Capture failed: {e}")),
         }
