@@ -33,13 +33,14 @@ pub struct BarResources {
     pub badge_bg: ID2D1SolidColorBrush,
     pub divider: ID2D1SolidColorBrush,
     pub icons: HashMap<String, ID2D1Bitmap1>,
+    pub icons_gen: u64,
 }
 
 impl BarResources {
     pub fn new(dc: &ID2D1DeviceContext) -> Result<Self> {
-        // SAFETY: DirectWrite isolated factory and solid brushes created once on GPU init.
+        // SAFETY: DirectWrite shared factory and solid brushes created once on GPU init.
         unsafe {
-            let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED)?;
+            let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let mut formats = HashMap::new();
             for dpi in [96u32, 120, 144, 168, 192] {
                 formats.insert(dpi, make_formats(&dwrite, dpi)?);
@@ -58,12 +59,21 @@ impl BarResources {
                 badge_bg: dc.CreateSolidColorBrush(&color(0x29, 0x29, 0x2E, 1.0), None)?,
                 divider: dc.CreateSolidColorBrush(&color(0x36, 0x36, 0x3C, 1.0), None)?,
                 icons: HashMap::new(),
+                icons_gen: 0,
             })
         }
     }
 
+    pub fn has_icon(&self, exe_name: &str) -> bool {
+        self.icons.contains_key(exe_name)
+    }
+
     pub fn set_icons(&mut self, dc: &ID2D1DeviceContext, icons: &[AppIcon]) {
-        self.icons.clear();
+        let mut changed = false;
+        if self.icons.len() + icons.len() > 64 {
+            self.icons.clear();
+            changed = true;
+        }
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -75,6 +85,9 @@ impl BarResources {
             colorContext: std::mem::ManuallyDrop::new(None),
         };
         for ic in icons {
+            if self.icons.contains_key(&ic.exe_name) {
+                continue;
+            }
             let size = D2D_SIZE_U {
                 width: ic.width,
                 height: ic.height,
@@ -84,7 +97,11 @@ impl BarResources {
                 dc.CreateBitmap(size, Some(ic.bgra.as_ptr().cast()), ic.width * 4, &props)
             } {
                 self.icons.insert(ic.exe_name.clone(), bmp);
+                changed = true;
             }
+        }
+        if changed {
+            self.icons_gen = self.icons_gen.wrapping_add(1);
         }
     }
 

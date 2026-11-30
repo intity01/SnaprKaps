@@ -61,6 +61,7 @@ pub struct App {
     pub(super) mode: CaptureMode,
     pub(super) last_region: Option<Rect>,
     pub(super) last_image: Option<Image>,
+    pub(super) initial_bar: Option<(Monitor, usize, CaptureMode, BarLayout)>,
 }
 
 impl App {
@@ -74,8 +75,18 @@ impl App {
     ) -> windows_core::Result<Self> {
         let gpu = Gpu::new()?;
         let mut overlay = Overlay::new()?;
-        // Warm up now so the first hotkey press is as fast as the rest.
-        overlay.prepare(&gpu, &monitors::current().0)?;
+        // Warm up D2D/DirectWrite + static Mode Bar now so the first hotkey press is fast.
+        let desktop = monitors::current().0;
+        overlay.prepare(&gpu, &desktop)?;
+        let mon = app_capture::bar_monitor(&desktop, None);
+        let init_layout = bar_flow::build_layout(
+            mon,
+            desktop.monitors().len(),
+            CaptureMode::Region,
+            &[],
+            None,
+        );
+        let _ = overlay.warm_bar(&init_layout, mon.dpi);
         let toast = Toast::new(owner, toast_clicked)?;
         trim_memory();
         let editor_config = crate::config::editor_config(
@@ -100,6 +111,12 @@ impl App {
             mode: CaptureMode::Region,
             last_region: None,
             last_image: None,
+            initial_bar: Some((
+                mon,
+                desktop.monitors().len(),
+                CaptureMode::Region,
+                init_layout,
+            )),
         })
     }
 
@@ -124,22 +141,19 @@ impl App {
         let mut at = POINT::default();
         // SAFETY: plain cursor query before drawing Mode Bar on that monitor.
         let has_cursor = unsafe { GetCursorPos(&mut at) }.is_ok();
-        let bar_monitor = desktop
-            .monitor_at(Point::new(at.x, at.y))
-            .or_else(|| desktop.monitors().iter().find(|m| m.primary))
-            .cloned()
-            .unwrap_or(Monitor {
-                rect: desktop.bounds(),
-                dpi: 96,
-                primary: true,
-            });
-        let initial_layout =
-            bar_flow::build_layout(bar_monitor, desktop.monitors().len(), self.mode, &[], None);
+        let cursor_pt = has_cursor.then_some(Point::new(at.x, at.y));
+        let bar_monitor = app_capture::bar_monitor(&desktop, cursor_pt);
+        let initial_layout = app_capture::ensure_initial_bar(
+            &mut self.initial_bar,
+            bar_monitor,
+            desktop.monitors().len(),
+            self.mode,
+        );
 
         let t_ready = Instant::now();
         let shown = self
             .overlay
-            .show(&gpu, &desktop, Some((&initial_layout, bar_monitor.dpi)));
+            .show(&gpu, &desktop, Some((initial_layout, bar_monitor.dpi)));
         self.gpu = Some(gpu.clone());
         shown?;
         let t_overlay = Instant::now();

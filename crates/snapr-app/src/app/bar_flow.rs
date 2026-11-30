@@ -65,7 +65,7 @@ pub fn finish_bar_setup(
         selection.highlight(),
         Some((&bar_layout, bar_monitor.dpi, bar_hover)),
     );
-    spawn_icons(app.owner, &open_apps, &groups);
+    spawn_icons(app.owner, &open_apps, &groups, &app.overlay);
 
     Session {
         selection,

@@ -8,7 +8,9 @@ use snapr_capture::apps::OpenApp;
 use snapr_capture::icons::AppIcon;
 use snapr_capture::{readback, window_capture, Gpu};
 use snapr_core::apps_list::AppGroup;
-use snapr_core::Rect;
+use snapr_core::bar::BarLayout;
+use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect};
+use snapr_overlay::Overlay;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 
@@ -18,11 +20,43 @@ use crate::pixels::to_image;
 
 static PENDING_ICONS: Mutex<Vec<AppIcon>> = Mutex::new(Vec::new());
 
-pub fn spawn_icons(owner: HWND, open_apps: &[OpenApp], groups: &[AppGroup]) {
+pub fn bar_monitor(desktop: &Desktop, cursor: Option<Point>) -> Monitor {
+    cursor
+        .and_then(|p| desktop.monitor_at(p))
+        .or_else(|| desktop.monitors().iter().find(|m| m.primary))
+        .cloned()
+        .unwrap_or(Monitor {
+            rect: desktop.bounds(),
+            dpi: 96,
+            primary: true,
+        })
+}
+
+pub fn ensure_initial_bar(
+    cache: &mut Option<(Monitor, usize, CaptureMode, BarLayout)>,
+    mon: Monitor,
+    monitor_count: usize,
+    mode: CaptureMode,
+) -> &BarLayout {
+    let hit = cache
+        .as_ref()
+        .is_some_and(|(m, n, md, _)| *m == mon && *n == monitor_count && *md == mode);
+    if !hit {
+        *cache = None;
+    }
+    &cache
+        .get_or_insert_with(|| {
+            let layout = super::bar_flow::build_layout(mon, monitor_count, mode, &[], None);
+            (mon, monitor_count, mode, layout)
+        })
+        .3
+}
+
+pub fn spawn_icons(owner: HWND, open_apps: &[OpenApp], groups: &[AppGroup], overlay: &Overlay) {
     let mut seen = BTreeSet::new();
     let mut targets = Vec::new();
     for g in groups.iter().take(16) {
-        if !seen.insert(g.exe_name.clone()) {
+        if !seen.insert(g.exe_name.clone()) || overlay.has_icon(&g.exe_name) {
             continue;
         }
         if let Some(app) = open_apps.iter().find(|a| a.exe_name == g.exe_name) {

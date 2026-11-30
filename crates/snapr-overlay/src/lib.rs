@@ -7,6 +7,7 @@
 
 #![cfg(windows)]
 
+mod bar_cache;
 mod bar_draw;
 mod bar_res;
 mod render;
@@ -107,6 +108,17 @@ impl Overlay {
         if let Some(r) = self.renderer.as_mut() {
             r.set_icons(icons);
         }
+    }
+
+    pub fn warm_bar(&mut self, layout: &BarLayout, dpi: u32) -> Result<()> {
+        match self.renderer.as_mut() {
+            Some(r) => r.warm_bar(layout, dpi),
+            None => Ok(()),
+        }
+    }
+
+    pub fn has_icon(&self, exe_name: &str) -> bool {
+        self.renderer.as_ref().is_some_and(|r| r.has_icon(exe_name))
     }
 
     pub fn set_over_bar(&self, over: bool) {

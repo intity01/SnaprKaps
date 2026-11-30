@@ -13,7 +13,8 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows_core::{Interface, Result};
 
-use crate::bar_draw::{self, BarResources};
+use crate::bar_cache::BarCache;
+use crate::bar_res::BarResources;
 
 const DIM: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.0,
@@ -43,10 +44,12 @@ pub struct Renderer {
     _visual: IDCompositionVisual,
     swapchain: IDXGISwapChain1,
     dc: ID2D1DeviceContext,
+    target: ID2D1Bitmap1,
     dim: ID2D1SolidColorBrush,
     edge: ID2D1SolidColorBrush,
     canvas: Option<ID2D1Bitmap1>,
     bar_res: BarResources,
+    bar_cache: BarCache,
 }
 
 fn props(alpha: D2D1_ALPHA_MODE, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -109,7 +112,8 @@ impl Renderer {
                 D2D1_ALPHA_MODE_PREMULTIPLIED,
                 D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             );
-            dc.SetTarget(&dc.CreateBitmapFromDxgiSurface(&back, Some(&target_props))?);
+            let swap_target = dc.CreateBitmapFromDxgiSurface(&back, Some(&target_props))?;
+            dc.SetTarget(&swap_target);
             dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
             // One Direct2D unit = one physical pixel, whatever the monitor scaling.
             dc.SetDpi(96.0, 96.0);
@@ -125,10 +129,12 @@ impl Renderer {
                 _visual: visual,
                 swapchain,
                 dc,
+                target: swap_target,
                 dim,
                 edge,
                 canvas: None,
                 bar_res,
+                bar_cache: BarCache::default(),
             })
         }
     }
@@ -148,6 +154,15 @@ impl Renderer {
 
     pub fn set_icons(&mut self, icons: &[AppIcon]) {
         self.bar_res.set_icons(&self.dc, icons);
+    }
+
+    pub fn warm_bar(&mut self, layout: &BarLayout, dpi: u32) -> Result<()> {
+        self.bar_cache
+            .warm_up(&self.dc, &self.target, &mut self.bar_res, layout, dpi)
+    }
+
+    pub fn has_icon(&self, exe_name: &str) -> bool {
+        self.bar_res.has_icon(exe_name)
     }
 
     pub fn clear_canvas(&mut self) {
@@ -170,9 +185,20 @@ impl Renderer {
         let edge_px = selection
             .and_then(|s| desktop.nearest_monitor(s.top_left()))
             .map_or(1, |m| m.px(1.0));
+        let start = std::time::Instant::now();
+        let bar_bmp = match bar {
+            Some((layout, dpi, hover)) => Some(self.bar_cache.ensure_cached(
+                &self.dc,
+                &self.target,
+                &mut self.bar_res,
+                dpi,
+                layout,
+                hover,
+            )?),
+            None => None,
+        };
         let canvas = self.canvas.clone();
         let (dim, edge, dc) = (self.dim.clone(), self.edge.clone(), self.dc.clone());
-        let start = std::time::Instant::now();
         // SAFETY: a single-threaded draw on our own context and swap chain.
         unsafe {
             dc.BeginDraw();
@@ -211,8 +237,16 @@ impl Renderer {
                     dc.DrawRectangle(&outline, &edge, e, None);
                 }
             }
-            if let Some((layout, dpi, hover)) = bar {
-                bar_draw::draw_bar(&dc, &mut self.bar_res, origin, dpi, layout, hover);
+            if let Some((bmp, surf)) = &bar_bmp {
+                let dst = rect_f(surf.relative_to(origin));
+                dc.DrawBitmap(
+                    bmp,
+                    Some(&dst),
+                    1.0,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    None,
+                    None,
+                );
             }
             dc.EndDraw(None, None)?;
             let work = start.elapsed().as_secs_f64() * 1000.0;

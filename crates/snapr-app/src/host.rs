@@ -46,9 +46,12 @@ fn with_app(f: impl FnOnce(&mut App)) {
 }
 
 pub fn thai_ui() -> bool {
-    // SAFETY: plain query.
-    let lang = unsafe { GetUserDefaultUILanguage() };
-    lang & 0x3FF == 0x1E
+    static THAI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *THAI.get_or_init(|| {
+        // SAFETY: plain query.
+        let lang = unsafe { GetUserDefaultUILanguage() };
+        lang & 0x3FF == 0x1E
+    })
 }
 
 pub fn run(opts: Options) -> windows_core::Result<()> {
