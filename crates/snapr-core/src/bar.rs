@@ -91,6 +91,9 @@ pub struct BarKeyText {
     pub window: String,
     pub fullscreen: String,
     pub apps: [String; MAX_BAR_APPS],
+    /// Screens 1 to 4, then every screen.
+    pub screens: [String; 4],
+    pub all_screens: String,
     pub cancel: String,
     pub hide: String,
 }

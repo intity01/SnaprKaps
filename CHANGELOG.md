@@ -10,7 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - First-run setup and a settings window (opened from the tray, loaded only then) with a
   shortcut manager: record keys, warnings for reserved, taken and duplicate keys, Try, reset.
-- Shortcuts for the whole screen, the same region again and the last capture in the editor.
+- Shortcuts for the whole screen, the same region again and the last capture in the editor,
+  and optional capture-bar keys for the screen buttons.
 - The capture bar: icon buttons with names on hover for modes, screens and open apps, a hint
   line, Tab to hide it, and options for position, fading, size and animation.
 - Capturing an app's window from the bar even when it is covered.
@@ -20,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `snapr-bench --scenario frame|app|settings`, and a check of idle private memory.
 
 ### Changed (SNAPR-003)
+
+- While a shortcut is being recorded, a low-level keyboard hook reads the keys, so snapr can
+  say that Windows or another app already holds them.
 
 - snapr now writes `settings.toml` (from setup and the settings window), keeping comments, and
   applies changes without a restart.
@@ -34,9 +38,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Known issues
 
-- In the benchmark, some pen strokes miss one refresh (up to 13.9 ms between two frames on a
-  144 Hz display, 11 of 20 strokes in the 2026-11-30 run) although each frame's work is about
-  1 ms; SNAPR-004's build does the same on this machine. The pen-gap check therefore fails.
+- In the benchmark, some pen strokes miss one refresh (up to 15.8 ms between two frames on a
+  144 Hz display, 12 of 20 strokes in the latest 2026-11-30 run) although each frame's work is
+  about 1 ms; SNAPR-004's build did the same on this machine earlier that day. The pen-gap check
+  therefore fails.
+- The overlay comparison with SNAPR-004 is noisier than its 0.3 ms limit: one 2026-11-30 run
+  measured the first composited frame 0.49 ms later (failed), the latest one 1.76 ms earlier
+  (passed). Stage timers showed the spread is in the wait for the compositor.
 - In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
   the next 30 rounds and in the 2026-11-29 run, and the earlier cause is not found.
 - In the 2026-11-29 five-pair overlay A/B run (`tasks/SNAPR-004.evidence/overlay-ab-docs.json`),

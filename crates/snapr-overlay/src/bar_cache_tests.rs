@@ -43,7 +43,10 @@ fn hover_and_static_bar_detection_work() {
     assert_eq!(hover_indices(&l, Some(Point::new(10, 10))), (None, None));
     assert!(is_static_bar(&l, None));
     assert!(!is_static_bar(&l, Some(0)));
+    // A bar with apps keeps the pre-drawn slot too: the next first frame draws it.
     l.items.push(sample_item("Chrome", Some("chrome.exe"), 170));
+    assert!(is_static_bar(&l, None));
+    l.popup_rect = Some(Rect::from_size(120, 58, 100, 40));
     assert!(!is_static_bar(&l, None));
 }
 

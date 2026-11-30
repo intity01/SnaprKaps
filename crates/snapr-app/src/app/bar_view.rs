@@ -23,6 +23,10 @@ pub fn build_layout(
         window: k.window.label(),
         fullscreen: k.fullscreen.label(),
         apps: k.apps.map(|key| key.label()),
+        screens: k
+            .screens
+            .map(|key| key.map_or_else(String::new, |k| k.label())),
+        all_screens: k.all_screens.map_or_else(String::new, |k| k.label()),
         cancel: k.cancel.label(),
         hide: k.hide.label(),
     };

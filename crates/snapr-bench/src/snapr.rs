@@ -149,15 +149,16 @@ fn count_png(folder: &Path) -> usize {
 /// Adds snapr's own timings to `r`; returns how many captures it copied.
 pub fn read_trace(lines: &str, r: &mut Measured) -> usize {
     let mut copied = 0;
+    let mut frames = Vec::new();
     for line in lines.lines() {
+        if line.contains("\"bar_in_first_frame\":") {
+            frames.push(line.contains("\"bar_in_first_frame\":true"));
+        }
         if line.contains("\"copied\":false") {
             eprintln!("snapr reported a capture it could not copy: {line}");
         }
         if line.contains("\"copied\":true") {
             copied += 1;
-        }
-        if line.contains("\"bar_in_first_frame\":true") {
-            r.bar_in_first_frame = true;
         }
         let n = |k: &str| json_number(line, k);
         if let (Some(o), Some(c), Some(f)) = (
@@ -190,6 +191,8 @@ pub fn read_trace(lines: &str, r: &mut Measured) -> usize {
             e.pen_frames.push(c);
         }
     }
+    // Every capture must have had the bar, not just one of them.
+    r.bar_in_first_frame = !frames.is_empty() && frames.iter().all(|f| *f);
     copied
 }
 
@@ -233,6 +236,13 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(read_trace(lines, &mut r), 1);
+        assert!(!r.bar_in_first_frame, "no line reported the bar");
+        let bar = |on: bool| format!("{{\"bar_in_first_frame\":{on}}}\n");
+        let mut one = Measured::default();
+        read_trace(&(bar(true) + &bar(false)), &mut one);
+        assert!(!one.bar_in_first_frame, "one frame without the bar fails");
+        read_trace(&(bar(true) + &bar(true)), &mut one);
+        assert!(one.bar_in_first_frame);
         assert_eq!(r.internal_toast, vec![11.0]);
         let e = r.editor.unwrap();
         assert_eq!((e.cold, e.warm), (vec![80.0], vec![30.0]));

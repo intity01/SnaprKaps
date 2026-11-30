@@ -1,4 +1,5 @@
-//! Settings at startup (`%APPDATA%\snapr\settings.toml`, read only) and the auto-save writer.
+//! Settings at startup (`%APPDATA%\snapr\settings.toml`) and the auto-save writer. The file
+//! is written only by setup and the settings window (`snapr-settings`).
 //! `snapr --settings <file>` reads another file instead (snapr-bench uses its own).
 
 use std::path::PathBuf;

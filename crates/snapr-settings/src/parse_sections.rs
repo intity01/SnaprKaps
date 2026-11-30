@@ -21,11 +21,37 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
         "app_4",
         "app_5",
         "app_6",
+        "screen_1",
+        "screen_2",
+        "screen_3",
+        "screen_4",
+        "all_screens",
         "cancel",
         "hide",
     ];
     for k in table.keys().filter(|k| !known.contains(&k.as_str())) {
         problems.push(format!("unknown setting \"bar_keys.{k}\" (ignored)"));
+    }
+    let [s1, s2, s3, s4] = &mut out.screens;
+    let optional = [
+        ("screen_1", s1),
+        ("screen_2", s2),
+        ("screen_3", s3),
+        ("screen_4", s4),
+        ("all_screens", &mut out.all_screens),
+    ];
+    for (name, slot) in optional {
+        let Some(v) = table.get(name) else { continue };
+        match v.as_str().map(str::trim) {
+            Some("") => *slot = None,
+            Some(text) => match Hotkey::parse_in(text, KeyScope::CaptureBar) {
+                Ok(hk) => *slot = Some(hk),
+                Err(e) => problems.push(format!("bar_keys.{name}: {e}; using the default")),
+            },
+            None => problems.push(format!(
+                "bar_keys.{name}: expected shortcut text; using the default"
+            )),
+        }
     }
     let [a0, a1, a2, a3, a4, a5] = &mut out.apps;
     let pairs: [(&str, &mut Hotkey); 11] = [

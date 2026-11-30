@@ -11,6 +11,7 @@ fn keys() -> BarKeyText {
         apps: ["4", "5", "6", "7", "8", "9"].map(String::from),
         cancel: "Esc".into(),
         hide: "Tab".into(),
+        ..Default::default()
     }
 }
 

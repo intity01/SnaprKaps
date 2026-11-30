@@ -69,6 +69,20 @@ pub fn thai_ui() -> bool {
     })
 }
 
+pub fn capture_failed(error: &dyn std::fmt::Display) {
+    let what = pick("จับภาพไม่สำเร็จ", "Capture failed");
+    warn(&format!("{what}: {error}"));
+}
+
+/// `th` on a Thai Windows, otherwise `en`.
+pub fn pick<'a>(th: &'a str, en: &'a str) -> &'a str {
+    if thai_ui() {
+        th
+    } else {
+        en
+    }
+}
+
 pub fn run(opts: Options) -> windows_core::Result<()> {
     monitors::enable_per_monitor_dpi();
     // SAFETY: named mutex; the handle lives until the process exits.
@@ -94,10 +108,12 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
         let file = path
             .as_ref()
             .map_or("settings.toml".into(), |p| p.display().to_string());
-        warn_async(format!(
-            "Some settings in {file} were not used:\n\n{}",
-            problems.join("\n")
-        ));
+        let head = if thai_ui() {
+            format!("ค่าบางข้อใน {file} ใช้ไม่ได้:")
+        } else {
+            format!("Some settings in {file} were not used:")
+        };
+        warn_async(format!("{head}\n\n{}", problems.join("\n")));
     }
     let mut app = App::new(
         hwnd,
@@ -118,7 +134,12 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
-            with_app(|app| app.pump());
+            // Settings requests whose wake-up arrived while the app was busy are caught
+            // up on here.
+            with_app(|app| {
+                app.pump();
+                prefs_rpc::drain_requests(hwnd, app);
+            });
         }
     }
     tray::remove(hwnd, WM_TRAY);

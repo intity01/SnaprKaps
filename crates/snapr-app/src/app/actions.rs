@@ -36,7 +36,10 @@ impl App {
             }
             self.editors = None;
         }
-        host::warn("Could not open snapr settings window.");
+        host::warn(host::pick(
+            "เปิดหน้าตั้งค่าของ snapr ไม่ได้",
+            "Could not open the snapr settings window.",
+        ));
     }
 
     pub fn apply_settings(
@@ -45,38 +48,24 @@ impl App {
         fp: Option<FileFingerprint>,
         force: bool,
     ) -> Result<SaveOutcome, String> {
-        hotkey::rebind_all(self.owner, &new_settings)?;
-
-        let new_fp = if let Some(path) = &self.settings_path {
-            if let Some(dir) = path.parent() {
-                if let Err(e) = std::fs::create_dir_all(dir) {
-                    let _ = hotkey::rebind_all(self.owner, &self.settings);
-                    return Err(format!("Cannot create settings folder: {e}"));
-                }
+        let thai = host::thai_ui();
+        let staged = hotkey::stage_rebind(self.owner, &new_settings, &self.settings, thai)?;
+        let new_fp = match self.write_settings(&new_settings, fp, force, thai) {
+            Ok(WriteOutcome::Written(next)) => next.unwrap_or(FileFingerprint { len: 0, hash: 0 }),
+            Ok(WriteOutcome::ExternalChange) => {
+                hotkey::abort(self.owner, staged);
+                return Ok(SaveOutcome::ExternalChange);
             }
-            match snapr_settings::save_file(
-                path,
-                fp,
-                force,
-                &self.settings,
-                &new_settings,
-                host::thai_ui(),
-            ) {
-                Ok(WriteOutcome::Written(next_fp)) => {
-                    next_fp.unwrap_or(FileFingerprint { len: 0, hash: 0 })
-                }
-                Ok(WriteOutcome::ExternalChange) => {
-                    let _ = hotkey::rebind_all(self.owner, &self.settings);
-                    return Ok(SaveOutcome::ExternalChange);
-                }
-                Err(e) => {
-                    let _ = hotkey::rebind_all(self.owner, &self.settings);
-                    return Err(e);
-                }
+            Ok(WriteOutcome::Unreadable) => {
+                hotkey::abort(self.owner, staged);
+                return Ok(SaveOutcome::Unreadable);
             }
-        } else {
-            FileFingerprint { len: 0, hash: 0 }
+            Err(e) => {
+                hotkey::abort(self.owner, staged);
+                return Err(e);
+            }
         };
+        hotkey::commit(self.owner, staged);
 
         self.saver = config::make_saver(self.owner, config::WM_PROBLEM, &new_settings);
         self.editor_config = config::editor_config(
@@ -90,13 +79,35 @@ impl App {
             ed.update_config(self.editor_config.clone());
         }
         self.settings = new_settings.clone();
-        // The cached first-frame bar shows the old keys and options.
-        self.initial_bar = None;
+        // The pre-drawn first-frame bar shows the old keys and options.
+        self.prepare_first_bar();
         tray::refresh(self.owner, host::WM_TRAY, &hotkey::hotkey_label());
         Ok(SaveOutcome::Saved {
             fingerprint: new_fp,
             settings: Box::new(new_settings),
         })
+    }
+
+    fn write_settings(
+        &self,
+        new_settings: &Settings,
+        fp: Option<FileFingerprint>,
+        force: bool,
+        thai: bool,
+    ) -> Result<WriteOutcome, String> {
+        let Some(path) = &self.settings_path else {
+            return Ok(WriteOutcome::Written(None));
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                if thai {
+                    format!("สร้างโฟลเดอร์ตั้งค่าไม่ได้: {e}")
+                } else {
+                    format!("Cannot create the settings folder: {e}")
+                }
+            })?;
+        }
+        snapr_settings::save_file(path, fp, force, new_settings, thai)
     }
 
     pub(super) fn copy(
@@ -168,7 +179,7 @@ impl App {
             _ => match Gpu::new() {
                 Ok(g) => g,
                 Err(e) => {
-                    host::warn(&format!("Capture failed: {e}"));
+                    host::capture_failed(&e);
                     return;
                 }
             },
@@ -181,7 +192,7 @@ impl App {
         match res {
             Ok(Some(copied)) => self.after_copy(copied, Some(r)),
             Ok(None) => {}
-            Err(e) => host::warn(&format!("Capture failed: {e}")),
+            Err(e) => host::capture_failed(&e),
         }
         trim_memory();
     }

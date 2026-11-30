@@ -6,11 +6,12 @@ use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::clip_read::{self, Picture};
 use crate::extra::{Extra, Settings};
 use crate::process::Snapr;
 use crate::report::{json_number, Result as Measured};
 use crate::run::{ms, one_capture, SETTLE, WAIT};
-use crate::snapr::{settings_text, start, Files};
+use crate::snapr::{settings_text, start};
 use crate::target::{self, TestWindows};
 use crate::watch::{self, ClipboardWatch};
 use crate::{input, Args};
@@ -30,15 +31,29 @@ fn measured(name: &'static str, runs: usize, extra: Extra) -> Measured {
     }
 }
 
-fn expect_size(want: (i32, i32)) -> Result<(), &'static str> {
-    match watch::clipboard_image_size() {
-        Some(got) if got == want => Ok(()),
+fn expect_size(want: (i32, i32)) -> Result<Picture, &'static str> {
+    match clip_read::picture() {
+        Some(got) if got.size == want => Ok(got),
         Some(got) => {
-            eprintln!("clipboard picture is {got:?}, expected {want:?}");
+            eprintln!("clipboard picture is {:?}, expected {want:?}", got.size);
             Err("the captured picture has the wrong size")
         }
         None => Err("no picture on the clipboard"),
     }
+}
+
+/// The covered window itself must be in the picture, not whatever lies on top of it.
+fn expect_target(got: Picture) -> Result<(), &'static str> {
+    let near = |(a, b): (u8, u8)| a.abs_diff(b) <= 2;
+    if got.centre.into_iter().zip(target::COLOUR).all(near) {
+        return Ok(());
+    }
+    eprintln!(
+        "middle pixel is {:?}, expected {:?}",
+        got.centre,
+        target::COLOUR
+    );
+    Err("the picture is not of the covered window")
 }
 
 fn record(r: &mut Measured, run: usize, outcome: Result<f64, &'static str>) {
@@ -88,8 +103,17 @@ pub fn framed(args: &Args, clip: &ClipboardWatch, blur: bool) -> Result<Measured
     Ok(r)
 }
 
-/// Opens the overlay, closes it again and reads where snapr drew the first app button.
-fn find_app_button(trace: &Path) -> Result<(i32, i32), String> {
+/// What a new snapr's first overlay showed.
+struct FirstOverlay {
+    /// The first app button's centre.
+    at: (i32, i32),
+    first_frame_apps: Option<f64>,
+    /// First frame to the icons arriving.
+    icons_ms: Option<f64>,
+}
+
+/// Opens the overlay, closes it again and reads what snapr reported about it.
+fn find_app_button(trace: &Path) -> Result<FirstOverlay, String> {
     input::snapr_hotkey();
     watch::wait_until(WAIT, watch::snapr_overlay_visible).ok_or("overlay never appeared")?;
     sleep(Duration::from_millis(300));
@@ -100,7 +124,11 @@ fn find_app_button(trace: &Path) -> Result<(i32, i32), String> {
     let lines = std::fs::read_to_string(trace).unwrap_or_default();
     let last = lines.lines().last().unwrap_or_default();
     match (json_number(last, "app_x"), json_number(last, "app_y")) {
-        (Some(x), Some(y)) if x != 0.0 || y != 0.0 => Ok((x as i32, y as i32)),
+        (Some(x), Some(y)) if x != 0.0 || y != 0.0 => Ok(FirstOverlay {
+            at: (x as i32, y as i32),
+            first_frame_apps: json_number(last, "first_frame_apps"),
+            icons_ms: json_number(last, "icons_ms").filter(|ms| *ms > 0.0),
+        }),
         _ => Err("snapr reported no app button on the bar".into()),
     }
 }
@@ -138,11 +166,15 @@ pub fn app_button(args: &Args, clip: &ClipboardWatch, frame: bool) -> Result<Mea
         want = (want.0 + FRAME_ADDS, want.1 + FRAME_ADDS);
     }
     let (_snapr, files) = start(args, name, &text)?;
-    let at = find_app_button(&files.trace)?;
-    let mut r = measured(name, args.runs, Extra::AppButton);
+    let first = find_app_button(&files.trace)?;
+    let extra = Extra::AppButton {
+        first_frame_apps: first.first_frame_apps,
+        icons_ms: first.icons_ms,
+    };
+    let mut r = measured(name, args.runs, extra);
     for i in 0..args.runs {
-        let shot = one_click(clip, at).and_then(|t| {
-            expect_size(want)?;
+        let shot = one_click(clip, first.at).and_then(|t| {
+            expect_target(expect_size(want)?)?;
             Ok(t)
         });
         record(&mut r, i, shot);
@@ -150,19 +182,8 @@ pub fn app_button(args: &Args, clip: &ClipboardWatch, frame: bool) -> Result<Mea
     Ok(r)
 }
 
-fn first_frames(files: &Files) -> Vec<(f64, bool)> {
-    std::fs::read_to_string(&files.trace)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| {
-            let t = json_number(l, "settings_first_frame_ms")?;
-            Some((t, l.contains("\"cold\":true")))
-        })
-        .collect()
-}
-
-fn open_and_close_settings(snapr: &Snapr, files: &Files) -> Result<(), &'static str> {
-    let before = first_frames(files).len();
+/// Opens Settings from the tray menu and closes it; returns the click-to-window time.
+fn open_and_close_settings(snapr: &Snapr) -> Result<f64, &'static str> {
     let (w, h) = watch::primary_size();
     input::move_to((w / 2, h / 2));
     watch::open_tray_menu(snapr.id()).ok_or("snapr's main window is gone")?;
@@ -171,42 +192,40 @@ fn open_and_close_settings(snapr: &Snapr, files: &Files) -> Result<(), &'static 
     // The menu window is visible a moment before Windows moves it into place.
     sleep(Duration::from_millis(300));
     let menu = watch::menu_of(snapr.id()).ok_or("the tray menu closed on its own")?;
+    let clicked = Instant::now();
     // Three items; the middle one is Settings.
     input::click(((menu.left + menu.right) / 2, (menu.top + menu.bottom) / 2));
-    watch::wait_until(WAIT, || first_frames(files).len() > before)
+    watch::wait_until(WAIT, || watch::visible(watch::EDITOR))
         .ok_or("no settings window after choosing Settings")?;
+    let shown = ms(clicked.elapsed());
     sleep(Duration::from_millis(300));
     watch::close(watch::EDITOR);
     watch::wait_until(WAIT, || !watch::visible(watch::EDITOR))
         .ok_or("the settings window did not close")?;
-    Ok(())
+    Ok(shown)
 }
 
 pub fn settings_window(args: &Args) -> Result<Measured, String> {
-    let (snapr, files) = start(args, "snapr-settings", &settings_text(None))?;
+    let (snapr, _files) = start(args, "snapr-settings", &settings_text(None))?;
     let empty = Extra::Settings(Settings::default());
     let mut r = measured("snapr-settings", args.runs, empty);
+    let mut s = Settings::default();
     for i in 0..args.runs {
-        if let Err(step) = open_and_close_settings(&snapr, &files) {
-            r.failures += 1;
-            eprintln!("run {}: {}: {step}", i + 1, r.name);
-            watch::dismiss_snapr();
-            watch::close(watch::EDITOR);
+        match open_and_close_settings(&snapr) {
+            // Only the first window of this snapr starts the editor thread.
+            Ok(t) if i == 0 => s.cold.push(t),
+            Ok(t) => s.warm.push(t),
+            Err(step) => {
+                r.failures += 1;
+                eprintln!("run {}: {}: {step}", i + 1, r.name);
+                watch::dismiss_snapr();
+                watch::close(watch::EDITOR);
+            }
         }
         sleep(SETTLE);
     }
     sleep(Duration::from_secs(2));
-    let mut s = Settings {
-        after_mb: snapr.memory_mb().map(|(ws, _)| ws),
-        ..Default::default()
-    };
-    for (t, cold) in first_frames(&files) {
-        if cold {
-            s.cold.push(t);
-        } else {
-            s.warm.push(t);
-        }
-    }
+    s.after_mb = snapr.memory_mb().map(|(ws, _)| ws);
     r.extra = Some(Extra::Settings(s));
     Ok(r)
 }

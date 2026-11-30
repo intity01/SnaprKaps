@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::files::write_atomic;
+use crate::hotkey::Hotkey;
 use crate::parse_sections::format_frame_bg;
 use crate::Settings;
 
@@ -15,6 +16,16 @@ pub fn commented_defaults_toml() -> String {
         .map(|[r, g, b, _]| format!("\"#{r:02X}{g:02X}{b:02X}\""))
         .collect::<Vec<_>>()
         .join(", ");
+    let mut keys = String::from("# [bar_keys]\n");
+    let optional = d.bar_keys.optional_entries();
+    let bar = d.bar_keys.entries().map(|(f, k)| (f, Some(k)));
+    for (field, key) in bar.into_iter().chain(optional) {
+        push_key(&mut keys, field, key);
+    }
+    keys.push_str("# [editor_keys]\n");
+    for (field, key) in d.editor_keys.entries() {
+        push_key(&mut keys, field, Some(key));
+    }
     format!(
         "# snapr settings (all defaults; uncomment any line to override)\n\
          # hotkey = \"{}\"\n\
@@ -24,7 +35,9 @@ pub fn commented_defaults_toml() -> String {
          # palette = [{palette}]\n\
          # width = {}\n\
          # autosave = {}\n\
+         # autosave_folder = \"C:/Users/you/Pictures/snapr\"  (default: Pictures\\snapr)\n\
          # pinned_apps = []\n\
+         {keys}\
          # [bar]\n\
          # hint = {}\n\
          # dim_idle = {}\n\
@@ -60,6 +73,12 @@ pub fn commented_defaults_toml() -> String {
         d.frame.aspect.as_str(),
         d.frame.window_bar,
     )
+}
+
+fn push_key(out: &mut String, field: &str, key: Option<Hotkey>) {
+    let name = field.split_once('.').map_or(field, |(_, name)| name);
+    let value = key.map_or_else(String::new, |k| k.label());
+    out.push_str(&format!("# {name} = \"{value}\"\n"));
 }
 
 /// Writes the comment-only defaults file if no `settings.toml` exists yet.

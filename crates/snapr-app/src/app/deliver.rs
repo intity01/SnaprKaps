@@ -61,7 +61,8 @@ impl App {
             let image = framed.as_ref().unwrap_or(&raw).clone();
             saver.save(image, snapr_editor::default_name(""));
         }
-        self.last_region = region;
+        // A window picture has no screen region: "same region again" keeps the earlier one.
+        self.last_region = region.or(self.last_region);
         let raw = Rc::new(raw);
         self.last_image = Some(Rc::clone(&raw));
         let mut at = POINT::default();

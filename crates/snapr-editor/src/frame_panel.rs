@@ -27,7 +27,7 @@ impl Framing {
         Self {
             style: default.clone(),
             open: default.enabled,
-            framer: Framer::default(),
+            framer: Framer::in_language(crate::place::thai_ui()),
             shown: None,
         }
     }

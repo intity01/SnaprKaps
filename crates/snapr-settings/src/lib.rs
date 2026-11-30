@@ -8,10 +8,14 @@ mod bar_options;
 mod defaults;
 pub mod files;
 pub mod hotkey;
+mod labels;
 mod parse;
 mod parse_sections;
 #[cfg(test)]
 mod parse_tests;
+pub mod rebind;
+#[cfg(test)]
+mod rebind_tests;
 pub mod schema;
 pub mod shortcut_rules;
 pub mod startup;
@@ -24,6 +28,7 @@ pub use bar_options::{BarOptions, BAR_APP_CHOICES};
 pub use defaults::{commented_defaults_toml, write_commented_defaults_if_missing};
 pub use files::write_atomic;
 pub use hotkey::{Hotkey, KeyScope, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_REPEAT};
+pub use labels::{field_label, qualified_label};
 pub use parse::{load, parse};
 pub use schema::{
     BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT,
@@ -38,8 +43,10 @@ pub use startup::{
     StartupState, RUN_REG_PATH, RUN_VALUE_NAME, STARTUP_TASK_ID,
 };
 pub use writer::{
-    fingerprint, save_file, update_toml, validate_for_save, FileFingerprint, WriteOutcome,
+    describe_error, fingerprint, readable, save_file, update_toml, validate_for_save,
+    FileFingerprint, WriteOutcome,
 };
+pub use writer::{CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE, WIDTH_RANGE};
 
 use std::path::PathBuf;
 

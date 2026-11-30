@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::prefs_conflict::Conflict;
 use snapr_settings::{
-    is_checked, validate_for_save, FileFingerprint, Hotkey, Settings, StartupState,
+    describe_error, is_checked, validate_for_save, FileFingerprint, Hotkey, Settings, StartupState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,16 @@ pub enum PrefsPage {
 pub struct AppCandidate {
     pub exe_name: String,
     pub display_name: String,
+    /// The program's own icon, when it has one.
+    pub icon: Option<AppPicture>,
+}
+
+/// A small picture as premultiplied RGBA.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppPicture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +38,8 @@ pub enum SaveOutcome {
         settings: Box<Settings>,
     },
     ExternalChange,
+    /// The file cannot be parsed; saving again with `force` replaces it.
+    Unreadable,
 }
 
 pub type ApplySettingsFn = Arc<
@@ -43,7 +56,8 @@ pub struct PrefsHost {
     pub is_store: bool,
     pub updater_present: bool,
     pub open_apps: Arc<dyn Fn() -> Vec<AppCandidate> + Send + Sync>,
-    pub probe_hotkey: Arc<dyn Fn(Hotkey) -> bool + Send + Sync>,
+    /// Whether the key is free; `None` when snapr could not check.
+    pub probe_hotkey: Arc<dyn Fn(Hotkey) -> Option<bool> + Send + Sync>,
     pub arm_try: Arc<dyn Fn(Option<Hotkey>) + Send + Sync>,
     pub take_try_heard: Arc<dyn Fn() -> bool + Send + Sync>,
     pub apply_settings: ApplySettingsFn,
@@ -55,19 +69,28 @@ pub struct PrefsHost {
     pub request_borderless: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
 }
 
+/// How finishing Setup went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SetupSave {
+    Done,
+    /// The file changed or cannot be parsed; the user decides before anything is written.
+    Conflict(Conflict),
+}
+
 pub fn commit_setup(
     host: &PrefsHost,
     settings: &mut Settings,
     fp: &mut Option<FileFingerprint>,
     start_with_windows: bool,
     startup_state: &StartupState,
+    force: bool,
     thai: bool,
-) -> Result<(), String> {
+) -> Result<SetupSave, String> {
     let errs = validate_for_save(settings, thai);
-    if let Some((_, first)) = errs.first() {
-        return Err(first.clone());
+    if let Some(first) = errs.first() {
+        return Err(describe_error(first, thai));
     }
-    match (host.apply_settings)(settings.clone(), *fp, true)? {
+    match (host.apply_settings)(settings.clone(), *fp, force)? {
         SaveOutcome::Saved {
             fingerprint,
             settings: saved,
@@ -77,8 +100,9 @@ pub fn commit_setup(
             if start_with_windows != is_checked(startup_state) {
                 let _ = (host.set_startup)(start_with_windows)?;
             }
-            Ok(())
+            Ok(SetupSave::Done)
         }
-        SaveOutcome::ExternalChange => Err("Settings file changed externally.".into()),
+        SaveOutcome::ExternalChange => Ok(SetupSave::Conflict(Conflict::ChangedOnDisk)),
+        SaveOutcome::Unreadable => Ok(SetupSave::Conflict(Conflict::Unreadable)),
     }
 }

@@ -5,10 +5,12 @@ use snapr_settings::{can_toggle, is_checked, needs_system_settings_link, status_
 use windows::Win32::Foundation::HWND;
 
 use crate::dialogs;
+use crate::fields;
 use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
+use crate::prefs_pins::pinned_apps_card;
 use crate::prefs_ui::SettingsState;
-use crate::prefs_widgets::{borderless_card, frame_card, pinned_apps_card};
+use crate::prefs_widgets::{borderless_card, frame_card};
 use crate::tokens;
 
 pub fn show_capture_bar_tab(
@@ -21,15 +23,7 @@ pub fn show_capture_bar_tab(
 ) {
     bar_card(ui, &mut settings.bar, thai);
     ui.add_space(8.0);
-    pinned_apps_card(
-        ui,
-        hwnd,
-        settings,
-        &mut st.apps,
-        &*host.open_apps,
-        true,
-        thai,
-    );
+    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, thai);
     ui.add_space(8.0);
     borderless_card(
         ui,
@@ -55,13 +49,15 @@ pub fn show_autosave_editor_tab(
         } else {
             "Auto-save captures"
         };
+        fields::drawn(ui, "autosave");
         ui.checkbox(&mut settings.autosave, lbl);
+        fields::drawn(ui, "autosave_folder");
         ui.horizontal(|ui| {
             let folder = settings
                 .autosave_folder
                 .as_ref()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "Pictures\\snapr".into());
+                .unwrap_or_else(|| default_folder(thai).into());
             ui.label(RichText::new(folder).monospace().color(tokens::TEXT_2));
             let browse = if thai {
                 "เปลี่ยนโฟลเดอร์..."
@@ -69,7 +65,12 @@ pub fn show_autosave_editor_tab(
                 "Browse..."
             };
             if ui.button(browse).clicked() {
-                if let Some(dir) = dialogs::pick_folder(hwnd, "Choose auto-save folder") {
+                let title = if thai {
+                    "เลือกโฟลเดอร์บันทึกอัตโนมัติ"
+                } else {
+                    "Choose the auto-save folder"
+                };
+                if let Some(dir) = dialogs::pick_folder(hwnd, title) {
                     settings.autosave_folder = Some(dir);
                 }
             }
@@ -80,7 +81,9 @@ pub fn show_autosave_editor_tab(
         } else {
             "Default stroke width"
         };
-        ui.add(egui::Slider::new(&mut settings.width, 1.0_f32..=16.0_f32).text(w_lbl));
+        fields::drawn(ui, "width");
+        ui.add(egui::Slider::new(&mut settings.width, snapr_settings::WIDTH_RANGE).text(w_lbl));
+        fields::drawn(ui, "palette");
         ui.horizontal_wrapped(|ui| {
             ui.label(if thai { "จานสี:" } else { "Palette:" });
             for rgba in &mut settings.palette {
@@ -100,6 +103,15 @@ pub fn show_autosave_editor_tab(
             }
         });
     });
+}
+
+/// What an unset auto-save folder means.
+pub fn default_folder(thai: bool) -> &'static str {
+    if thai {
+        "Pictures\\snapr (ค่าเริ่มต้น)"
+    } else {
+        "Pictures\\snapr (default)"
+    }
 }
 
 pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
@@ -136,10 +148,11 @@ pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsH
 pub fn show_about_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
     tokens::card_frame().show(ui, |ui| {
         ui.strong(format!("snapr {}", host.version));
-        ui.label(if host.is_store {
-            "Distribution: Microsoft Store package"
-        } else {
-            "Distribution: Standalone desktop installer"
+        ui.label(match (host.is_store, thai) {
+            (true, true) => "รุ่น: แพ็กเกจจาก Microsoft Store",
+            (true, false) => "Distribution: Microsoft Store package",
+            (false, true) => "รุ่น: ตัวติดตั้งสำหรับเดสก์ท็อป",
+            (false, false) => "Distribution: Standalone desktop installer",
         });
         ui.add_space(6.0);
         if let Some(p) = &host.settings_path {

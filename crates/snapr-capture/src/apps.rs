@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use snapr_core::apps_list::AppWindow;
+use snapr_core::window_filter::{app_window, WindowFacts};
 use snapr_core::Rect;
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
@@ -18,8 +19,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use windows_core::BOOL;
-
-const SKIP_CLASSES: [&str; 3] = ["Progman", "WorkerW", "Shell_TrayWnd"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenApp {
@@ -113,72 +112,99 @@ unsafe extern "system" fn on_window(hwnd: HWND, data: LPARAM) -> BOOL {
     true.into()
 }
 
-fn inspect_window(hwnd: HWND, skip_pid: u32, z_order: usize) -> Option<OpenApp> {
-    // SAFETY: `hwnd` is a window handle yielded by EnumWindows; buffers are stack locals.
-    unsafe {
-        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
-            return None;
-        }
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        if ex & (WS_EX_TRANSPARENT.0 | WS_EX_TOOLWINDOW.0) != 0 {
-            return None;
-        }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 || pid == skip_pid {
-            return None;
-        }
-        let mut cloaked = 0u32;
-        let _ = DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            &mut cloaked as *mut u32 as *mut _,
-            size_of::<u32>() as u32,
-        );
-        if cloaked != 0 {
-            return None;
-        }
-        let mut class = [0u16; 32];
-        let cn = GetClassNameW(hwnd, &mut class).max(0) as usize;
-        let class = String::from_utf16_lossy(&class[..cn]);
-        if SKIP_CLASSES.contains(&class.as_str()) {
-            return None;
-        }
-        let title_len = GetWindowTextLengthW(hwnd);
-        if title_len <= 0 {
-            return None;
-        }
-        let mut tbuf = vec![0u16; title_len as usize + 1];
-        let tn = GetWindowTextW(hwnd, &mut tbuf).max(0) as usize;
-        let title = String::from_utf16_lossy(&tbuf[..tn]).trim().to_string();
-        if title.is_empty() {
-            return None;
-        }
-        let mut r = RECT::default();
-        let dwm = DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_EXTENDED_FRAME_BOUNDS,
-            &mut r as *mut RECT as *mut _,
-            size_of::<RECT>() as u32,
-        );
-        if dwm.is_err() && GetWindowRect(hwnd, &mut r).is_err() {
-            return None;
-        }
-        if r.right <= r.left || r.bottom <= r.top {
-            return None;
-        }
-        let (exe_name, exe_path) = process_exe_info(pid)?;
-        Some(OpenApp {
-            display_name: display_name_from_exe(&exe_name),
-            exe_name,
-            exe_path,
-            pid,
-            hwnd: hwnd.0 as isize,
-            title,
-            bounds: Rect::new(r.left, r.top, r.right, r.bottom),
-            z_order,
-        })
+/// The Win32 answers the filter in `snapr-core` asks for.
+struct Win32Window(HWND);
+
+impl WindowFacts for Win32Window {
+    fn visible(&self) -> bool {
+        // SAFETY: plain query on a window handle from EnumWindows.
+        unsafe { IsWindowVisible(self.0) }.as_bool()
     }
+
+    fn minimised(&self) -> bool {
+        // SAFETY: as above.
+        unsafe { IsIconic(self.0) }.as_bool()
+    }
+
+    fn tool_or_transparent(&self) -> bool {
+        // SAFETY: as above.
+        let ex = unsafe { GetWindowLongPtrW(self.0, GWL_EXSTYLE) } as u32;
+        ex & (WS_EX_TRANSPARENT.0 | WS_EX_TOOLWINDOW.0) != 0
+    }
+
+    fn process_id(&self) -> u32 {
+        let mut pid = 0u32;
+        // SAFETY: the out pointer is a live local.
+        unsafe { GetWindowThreadProcessId(self.0, Some(&mut pid)) };
+        pid
+    }
+
+    fn cloaked(&self) -> bool {
+        let mut cloaked = 0u32;
+        // SAFETY: the out pointer is a live local of the size passed.
+        let _ = unsafe {
+            DwmGetWindowAttribute(
+                self.0,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut _,
+                size_of::<u32>() as u32,
+            )
+        };
+        cloaked != 0
+    }
+
+    fn class_name(&self) -> String {
+        let mut class = [0u16; 32];
+        // SAFETY: the buffer is a live local; its length is passed with it.
+        let n = unsafe { GetClassNameW(self.0, &mut class) }.max(0) as usize;
+        String::from_utf16_lossy(&class[..n])
+    }
+
+    fn title(&self) -> String {
+        // SAFETY: plain query.
+        let len = unsafe { GetWindowTextLengthW(self.0) };
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u16; len as usize + 1];
+        // SAFETY: the buffer is live and its length is passed with it.
+        let n = unsafe { GetWindowTextW(self.0, &mut buf) }.max(0) as usize;
+        String::from_utf16_lossy(&buf[..n])
+    }
+
+    fn bounds(&self) -> Option<Rect> {
+        let mut r = RECT::default();
+        // SAFETY: both calls write one RECT to the live local.
+        unsafe {
+            let dwm = DwmGetWindowAttribute(
+                self.0,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                &mut r as *mut RECT as *mut _,
+                size_of::<RECT>() as u32,
+            );
+            if dwm.is_err() && GetWindowRect(self.0, &mut r).is_err() {
+                return None;
+            }
+        }
+        Some(Rect::new(r.left, r.top, r.right, r.bottom))
+    }
+}
+
+fn inspect_window(hwnd: HWND, skip_pid: u32, z_order: usize) -> Option<OpenApp> {
+    let window = Win32Window(hwnd);
+    let (title, bounds) = app_window(&window, skip_pid)?;
+    let pid = window.process_id();
+    let (exe_name, exe_path) = process_exe_info(pid)?;
+    Some(OpenApp {
+        display_name: display_name_from_exe(&exe_name),
+        exe_name,
+        exe_path,
+        pid,
+        hwnd: hwnd.0 as isize,
+        title,
+        bounds,
+        z_order,
+    })
 }
 
 fn process_exe_info(pid: u32) -> Option<(String, PathBuf)> {

@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod a2;
 pub mod apps_list;
 pub mod bar;
 pub mod dib;
@@ -13,6 +14,7 @@ pub mod geometry;
 pub mod image;
 pub mod monitor;
 pub mod selection;
+pub mod window_filter;
 
 pub use geometry::{Point, Rect};
 pub use monitor::{Desktop, Monitor};

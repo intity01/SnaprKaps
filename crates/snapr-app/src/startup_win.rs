@@ -20,6 +20,7 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+use crate::host::pick;
 use crate::reveal;
 
 const STARTUP_APPROVED_PATH: PCWSTR =
@@ -109,8 +110,10 @@ fn set_registry_startup(enable: bool) -> Result<(), String> {
     // SAFETY: writing/deleting HKCU Run value for snapr; HKEY closed on every branch.
     unsafe {
         if enable {
-            let exe =
-                std::env::current_exe().map_err(|e| format!("Cannot locate snapr.exe: {e}"))?;
+            let exe = std::env::current_exe().map_err(|e| {
+                let what = pick("หา snapr.exe ไม่พบ", "Cannot locate snapr.exe");
+                format!("{what}: {e}")
+            })?;
             let quoted = format!("\"{}\"", exe.display());
             let utf16: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes = std::slice::from_raw_parts(utf16.as_ptr() as *const u8, utf16.len() * 2);
@@ -127,14 +130,20 @@ fn set_registry_startup(enable: bool) -> Result<(), String> {
                 None,
             );
             if rc.0 != 0 {
-                return Err(format!("Cannot open Run registry key (code {})", rc.0));
+                return Err(registry_error(
+                    pick(
+                        "เปิดคีย์ Run ใน registry ไม่ได้",
+                        "Cannot open the Run registry key",
+                    ),
+                    rc.0,
+                ));
             }
             let set_rc = RegSetValueExW(hkey, &val_name, Some(0), REG_SZ, Some(bytes));
             let _ = RegCloseKey(hkey);
             if set_rc.0 != 0 {
-                return Err(format!(
-                    "Cannot write Run registry value (code {})",
-                    set_rc.0
+                return Err(registry_error(
+                    pick("เขียนค่า Run ไม่ได้", "Cannot write the Run registry value"),
+                    set_rc.0,
                 ));
             }
         } else {
@@ -150,7 +159,10 @@ fn set_registry_startup(enable: bool) -> Result<(), String> {
                 let del_rc = RegDeleteValueW(hkey, &val_name);
                 let _ = RegCloseKey(hkey);
                 if del_rc.0 != 0 && del_rc != ERROR_FILE_NOT_FOUND {
-                    return Err(format!("Cannot remove Run value (code {})", del_rc.0));
+                    return Err(registry_error(
+                        pick("ลบค่า Run ไม่ได้", "Cannot remove the Run registry value"),
+                        del_rc.0,
+                    ));
                 }
             }
         }
@@ -160,10 +172,18 @@ fn set_registry_startup(enable: bool) -> Result<(), String> {
 
 fn read_package_startup() -> StartupState {
     let Ok(op) = StartupTask::GetAsync(&HSTRING::from(STARTUP_TASK_ID)) else {
-        return StartupState::Unavailable("WinRT StartupTask failed".into());
+        return StartupState::Unavailable(
+            pick("เรียก StartupTask ไม่ได้", "Windows StartupTask failed").into(),
+        );
     };
     let Ok(task) = op.join() else {
-        return StartupState::Unavailable("No StartupTask declared in manifest".into());
+        return StartupState::Unavailable(
+            pick(
+                "แพ็กเกจไม่ได้ประกาศ StartupTask",
+                "No StartupTask declared in the package",
+            )
+            .into(),
+        );
     };
     map_task_state(task.State().ok())
 }
@@ -193,7 +213,9 @@ fn map_task_state(s: Option<StartupTaskState>) -> StartupState {
         Some(StartupTaskState::DisabledByUser) => StartupState::DisabledByUser,
         Some(StartupTaskState::DisabledByPolicy) => StartupState::DisabledByPolicy,
         Some(StartupTaskState::EnabledByPolicy) => StartupState::EnabledByPolicy,
-        _ => StartupState::Unavailable("Unknown package startup state".into()),
+        _ => StartupState::Unavailable(
+            pick("ไม่รู้จักสถานะของแพ็กเกจ", "Unknown package startup state").into(),
+        ),
     }
 }
 
@@ -233,25 +255,37 @@ pub fn updater_exe() -> Option<PathBuf> {
 }
 
 pub fn launch_updater() -> Result<(), String> {
-    let exe = updater_exe().ok_or_else(|| "snapr-update.exe not present".to_string())?;
+    let exe = updater_exe()
+        .ok_or_else(|| pick("ไม่พบ snapr-update.exe", "snapr-update.exe is not present"))?;
     std::process::Command::new(exe)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Failed to start updater: {e}"))
+        .map_err(|e| {
+            let what = pick("เปิดตัวอัปเดตไม่ได้", "Failed to start the updater");
+            format!("{what}: {e}")
+        })
 }
 
 pub fn request_borderless_access() -> Result<(), String> {
-    let op = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
-        .map_err(|e| format!("Windows Capture Access API unavailable: {}", e.message()))?;
-    let status = op
+    let failed = |e: windows::core::Error| {
+        let what = pick("ขอสิทธิ์จาก Windows ไม่ได้", "Windows capture access failed");
+        format!("{what}: {}", e.message())
+    };
+    let status = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
+        .map_err(failed)?
         .join()
-        .map_err(|e| format!("Request failed: {}", e.message()))?;
+        .map_err(failed)?;
     if status == AppCapabilityAccessStatus::Allowed {
         Ok(())
     } else {
-        Err(format!(
-            "Borderless access status: {:?}. Unpackaged apps may require Store identity.",
-            status
-        ))
+        Err(pick(
+            "Windows ไม่ให้สิทธิ์ ยังจับแอปได้ แต่อาจมีกรอบสีเหลือง",
+            "Windows did not allow it. App capture still works; a yellow border may show.",
+        )
+        .into())
     }
+}
+
+fn registry_error(what: &str, code: u32) -> String {
+    format!("{what} ({code})")
 }

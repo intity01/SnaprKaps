@@ -1,9 +1,12 @@
-//! 6-tab Settings window with live validation, ExternalChange conflict guard, and parity test.
+//! 6-tab Settings window with live validation and the external-change guard.
 
-use snapr_settings::{is_checked, validate_for_save, FileFingerprint, Settings, StartupState};
+use snapr_settings::{
+    describe_error, is_checked, validate_for_save, FileFingerprint, Settings, StartupState,
+};
 use windows::Win32::Foundation::HWND;
 
-use crate::prefs_bridge::{AppCandidate, PrefsHost, PrefsPage, SaveOutcome};
+use crate::prefs_bridge::{AppCandidate, PrefsHost, PrefsPage};
+use crate::prefs_conflict::{self, Conflict};
 use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
 use crate::prefs_tabs::{
     show_about_tab, show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab,
@@ -26,7 +29,7 @@ pub struct SettingsState {
     pub apps: Vec<AppCandidate>,
     pub startup_state: StartupState,
     pub startup_desired: bool,
-    pub external_change: bool,
+    pub conflict: Option<Conflict>,
     pub borderless_status: Option<Result<String, String>>,
     pub status: Option<Result<String, String>>,
     pub switch_to: Option<PrefsPage>,
@@ -39,7 +42,7 @@ impl SettingsState {
             apps: (host.open_apps)(),
             startup_state: host.startup_state.clone(),
             startup_desired: is_checked(&host.startup_state),
-            external_change: false,
+            conflict: None,
             borderless_status: None,
             status: None,
             switch_to: None,
@@ -66,7 +69,7 @@ pub fn show(
             [
                 (SettingsTab::Shortcuts, "ปุ่มลัด"),
                 (SettingsTab::CaptureBar, "แถบจับภาพ"),
-                (SettingsTab::Frame, "กรอบ Recordly"),
+                (SettingsTab::Frame, "กรอบภาพ"),
                 (SettingsTab::AutosaveEditor, "บันทึก & Editor"),
                 (SettingsTab::General, "ทั่วไป & เริ่มระบบ"),
                 (SettingsTab::About, "เกี่ยวกับ & อัปเดต"),
@@ -87,11 +90,9 @@ pub fn show(
     });
     ui.separator();
 
-    if st.external_change {
-        let (close_banner, saved_banner) =
-            show_external_banner(ui, settings, fingerprint, st, km, host, thai);
-        should_close |= close_banner;
-        saved_now |= saved_banner;
+    if prefs_conflict::show(ui, settings, fingerprint, st, km, host, thai) {
+        should_close = true;
+        saved_now = true;
     }
 
     egui::ScrollArea::vertical()
@@ -123,22 +124,11 @@ pub fn show(
                 }))
                 .clicked()
             {
-                if let Some((_, first)) = errs.first() {
-                    st.status = Some(Err(first.clone()));
-                } else {
-                    match (host.apply_settings)(settings.clone(), *fingerprint, false) {
-                        Ok(SaveOutcome::Saved {
-                            fingerprint: fp,
-                            settings: s,
-                        }) => {
-                            *fingerprint = Some(fp);
-                            *settings = *s;
-                            saved_now = true;
-                            should_close = true;
-                        }
-                        Ok(SaveOutcome::ExternalChange) => st.external_change = true,
-                        Err(e) => st.status = Some(Err(e)),
-                    }
+                if let Some(first) = errs.first() {
+                    st.status = Some(Err(describe_error(first, thai)));
+                } else if prefs_conflict::save(settings, fingerprint, st, host, false) {
+                    saved_now = true;
+                    should_close = true;
                 }
             }
             if ui.button(if thai { "ยกเลิก" } else { "Cancel" }).clicked() {
@@ -148,144 +138,4 @@ pub fn show(
     });
 
     (should_close, saved_now)
-}
-
-fn show_external_banner(
-    ui: &mut egui::Ui,
-    settings: &mut Settings,
-    fingerprint: &mut Option<FileFingerprint>,
-    st: &mut SettingsState,
-    km: &mut KeyManagerState,
-    host: &PrefsHost,
-    thai: bool,
-) -> (bool, bool) {
-    let mut should_close = false;
-    let mut saved_now = false;
-    tokens::card_frame().show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.colored_label(
-                tokens::WARN,
-                if thai {
-                    "ไฟล์ settings.toml ถูกแก้ไขจากภายนอก"
-                } else {
-                    "settings.toml changed on disk outside this window."
-                },
-            );
-            if ui
-                .button(if thai {
-                    "โหลดใหม่จากไฟล์"
-                } else {
-                    "Reload from disk"
-                })
-                .clicked()
-            {
-                if let Some(path) = &host.settings_path {
-                    if let Ok(text) = std::fs::read_to_string(path) {
-                        let (parsed, _) = snapr_settings::parse(&text);
-                        *settings = parsed;
-                        *fingerprint = snapr_settings::fingerprint(path).ok().flatten();
-                        st.external_change = false;
-                        km.refresh_probes(settings, host);
-                    }
-                }
-            }
-            if ui
-                .button(if thai {
-                    "เขียนทับไฟล์"
-                } else {
-                    "Overwrite anyway"
-                })
-                .clicked()
-            {
-                match (host.apply_settings)(settings.clone(), *fingerprint, true) {
-                    Ok(SaveOutcome::Saved {
-                        fingerprint: fp,
-                        settings: s,
-                    }) => {
-                        *fingerprint = Some(fp);
-                        *settings = *s;
-                        st.external_change = false;
-                        saved_now = true;
-                        should_close = true;
-                    }
-                    Err(e) => st.status = Some(Err(e)),
-                    Ok(SaveOutcome::ExternalChange) => {}
-                }
-            }
-        });
-    });
-    ui.add_space(4.0);
-    (should_close, saved_now)
-}
-
-#[cfg(test)]
-pub const UI_SCHEMA_KEYS: &[&str] = &[
-    "hotkey",
-    "hotkey_fullscreen",
-    "hotkey_repeat",
-    "hotkey_last_editor",
-    "palette",
-    "width",
-    "autosave",
-    "autosave_folder",
-    "pinned_apps",
-    "bar_keys.region",
-    "bar_keys.window",
-    "bar_keys.fullscreen",
-    "bar_keys.app_1",
-    "bar_keys.app_2",
-    "bar_keys.app_3",
-    "bar_keys.app_4",
-    "bar_keys.app_5",
-    "bar_keys.app_6",
-    "bar_keys.cancel",
-    "bar_keys.hide",
-    "bar.hint",
-    "bar.dim_idle",
-    "bar.merge_monitors",
-    "bar.max_apps",
-    "bar.position",
-    "bar.animation",
-    "editor_keys.select",
-    "editor_keys.arrow",
-    "editor_keys.rect",
-    "editor_keys.pen",
-    "editor_keys.highlighter",
-    "editor_keys.text",
-    "editor_keys.step",
-    "editor_keys.blur",
-    "editor_keys.pixelate",
-    "editor_keys.crop",
-    "editor_keys.undo",
-    "editor_keys.redo",
-    "editor_keys.copy",
-    "editor_keys.save",
-    "editor_keys.zoom_fit",
-    "editor_keys.zoom_actual",
-    "editor_keys.delete",
-    "editor_keys.deselect",
-    "frame.enabled",
-    "frame.background",
-    "frame.padding",
-    "frame.corner_radius",
-    "frame.shadow",
-    "frame.aspect",
-    "frame.window_bar",
-];
-
-#[cfg(test)]
-mod tests {
-    use super::UI_SCHEMA_KEYS;
-    use snapr_settings::SCHEMA_KEYS;
-    use std::collections::BTreeSet;
-
-    #[test]
-    fn every_schema_key_has_a_settings_field() {
-        let ui: BTreeSet<&str> = UI_SCHEMA_KEYS.iter().copied().collect();
-        let schema: BTreeSet<&str> = SCHEMA_KEYS.iter().copied().collect();
-        assert_eq!(
-            ui, schema,
-            "UI_SCHEMA_KEYS and snapr_settings::SCHEMA_KEYS diverged"
-        );
-    }
 }

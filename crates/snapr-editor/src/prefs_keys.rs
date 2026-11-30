@@ -2,12 +2,14 @@
 
 use egui::RichText;
 use snapr_settings::{
-    issue_message, printscreen_advisory, validate_all, windows_reserved, Hotkey, KeyScope,
-    Settings, ShortcutIssue, ShortcutIssueKind,
+    field_label, issue_message, printscreen_advisory, validate_all, windows_reserved, Hotkey,
+    KeyScope, Settings, ShortcutIssue, ShortcutIssueKind,
 };
 
+use crate::fields;
 use crate::prefs_bridge::PrefsHost;
 pub use crate::prefs_key_state::KeyManagerState;
+use crate::prefs_key_state::Probe;
 use crate::prefs_slots::{
     clear_slot, default_slot, get_slot, set_slot, KeySlot, BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS,
 };
@@ -17,16 +19,13 @@ use crate::tokens;
 pub fn show_single_global_row(
     ui: &mut egui::Ui,
     slot: KeySlot,
-    en: &str,
-    th: &str,
     settings: &mut Settings,
     km: &mut KeyManagerState,
     host: &PrefsHost,
     thai: bool,
 ) {
     let issues = validate_all(settings);
-    let label = if thai { th } else { en };
-    show_row(ui, slot, label, settings, km, host, &issues, thai);
+    show_row(ui, slot, settings, km, host, &issues, thai);
 }
 
 pub fn show_shortcuts_tab(
@@ -79,9 +78,8 @@ pub fn show_shortcuts_tab(
         tokens::card_frame().show(ui, |ui| {
             ui.strong(if thai { th_title } else { en_title });
             ui.add_space(4.0);
-            for &(slot, en, th) in rows {
-                let label = if thai { th } else { en };
-                show_row(ui, slot, label, settings, km, host, &issues, thai);
+            for &slot in rows {
+                show_row(ui, slot, settings, km, host, &issues, thai);
             }
         });
         ui.add_space(8.0);
@@ -92,7 +90,6 @@ pub fn show_shortcuts_tab(
 fn show_row(
     ui: &mut egui::Ui,
     slot: KeySlot,
-    label: &str,
     settings: &mut Settings,
     km: &mut KeyManagerState,
     host: &PrefsHost,
@@ -106,6 +103,8 @@ fn show_row(
     let heard = km.try_heard_at.is_some_and(|(s, _)| s == slot);
 
     ui.horizontal(|ui| {
+        fields::drawn(ui, slot.field());
+        let label = field_label(slot.field(), thai);
         ui.add_sized([200.0, 22.0], egui::Label::new(label));
         let pill = if is_rec {
             if thai {
@@ -115,7 +114,12 @@ fn show_row(
             }
             .into()
         } else {
-            cur.map_or_else(|| "None".into(), |h| h.label())
+            let none = if thai {
+                "ไม่ได้ตั้ง"
+            } else {
+                "None"
+            };
+            cur.map_or_else(|| none.into(), |h| h.label())
         };
         let rt = if is_rec {
             RichText::new(pill).color(tokens::ON_ACCENT)
@@ -133,11 +137,17 @@ fn show_row(
             km.try_slot = None;
         }
         if slot.scope() == KeyScope::Global {
-            draw_global_controls(ui, slot, cur, is_trying, heard, settings, km, host, thai);
+            draw_global_controls(ui, slot, cur, is_trying, heard, km, host, thai);
         }
-        if cur != Some(def) && ui.button("↺").clicked() {
-            set_slot(settings, slot, def);
+        if slot.is_optional() && cur.is_some() && ui.button("×").clicked() {
+            clear_slot(settings, slot);
             km.refresh_probes(settings, host);
+        }
+        if let Some(def) = def.filter(|d| cur != Some(*d)) {
+            if ui.button("↺").clicked() {
+                set_slot(settings, slot, def);
+                km.refresh_probes(settings, host);
+            }
         }
     });
     show_warnings(ui, slot, cur, km, issues, thai);
@@ -150,7 +160,6 @@ fn draw_global_controls(
     cur: Option<Hotkey>,
     is_trying: bool,
     heard: bool,
-    settings: &mut Settings,
     km: &mut KeyManagerState,
     host: &PrefsHost,
     thai: bool,
@@ -182,10 +191,6 @@ fn draw_global_controls(
         };
         ui.colored_label(tokens::OK, ok);
     }
-    if slot.is_optional() && cur.is_some() && ui.button("×").clicked() {
-        clear_slot(settings, slot);
-        km.refresh_probes(settings, host);
-    }
 }
 
 fn show_warnings(
@@ -198,15 +203,18 @@ fn show_warnings(
 ) {
     if slot.scope() == KeyScope::Global {
         if let Some(hk) = cur {
-            if let Some(reason) = windows_reserved(hk) {
-                ui.colored_label(tokens::ERROR, format!("  ! {reason}"));
-            } else if km.conflicts.get(&slot).copied().unwrap_or(false) {
-                let msg = if thai {
-                    "  ! ปุ่มนี้ถูกโปรแกรมอื่นใช้งานอยู่"
-                } else {
-                    "  ! Already registered by another app"
+            // A reserved key already has its message among the issues below.
+            let probe = km.conflicts.get(&slot).copied();
+            if let Some(probe) = probe.filter(|_| windows_reserved(hk).is_none()) {
+                let (color, msg) = match (probe, thai) {
+                    (Probe::Taken, true) => (tokens::ERROR, "  ! แอปอื่นใช้ปุ่มนี้อยู่"),
+                    (Probe::Taken, false) => (tokens::ERROR, "  ! Another app uses this key"),
+                    (Probe::Unknown, true) => (tokens::WARN, "  * ตรวจไม่ได้ว่าปุ่มนี้ว่างไหม"),
+                    (Probe::Unknown, false) => {
+                        (tokens::WARN, "  * Could not check whether this key is free")
+                    }
                 };
-                ui.colored_label(tokens::ERROR, msg);
+                ui.colored_label(color, msg);
             }
             if printscreen_advisory(hk) {
                 let adv = if thai {

@@ -2,29 +2,34 @@
 
 use egui::epaint::Shadow;
 use egui::{Color32, CornerRadius, Stroke, Style, Visuals};
+use snapr_core::a2;
 
-pub const GROUND: Color32 = Color32::from_rgb(0x18, 0x18, 0x1B);
-pub const RAISED: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x23);
-pub const PLATE: Color32 = Color32::from_rgb(0x29, 0x29, 0x2E);
-pub const CONTROL: Color32 = Color32::from_rgb(0x2E, 0x2E, 0x33);
-pub const CONTROL_LINE: Color32 = Color32::from_rgb(0x3C, 0x3C, 0x42);
-pub const ACTIVE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x40);
-pub const WELL: Color32 = Color32::from_rgb(0x14, 0x14, 0x16);
-pub const LINE: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x31);
-pub const LINE_STRONG: Color32 = Color32::from_rgb(0x36, 0x36, 0x3C);
+const fn rgb([r, g, b]: a2::Rgb) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
 
-pub const TEXT: Color32 = Color32::from_rgb(0xE6, 0xE3, 0xDC);
-pub const TEXT_2: Color32 = Color32::from_rgb(0xC4, 0xC1, 0xBA);
-pub const MUTED: Color32 = Color32::from_rgb(0x9C, 0x99, 0x91);
+pub const GROUND: Color32 = rgb(a2::GROUND);
+pub const RAISED: Color32 = rgb(a2::RAISED);
+pub const PLATE: Color32 = rgb(a2::PLATE);
+pub const CONTROL: Color32 = rgb(a2::CONTROL);
+pub const CONTROL_LINE: Color32 = rgb(a2::CONTROL_LINE);
+pub const ACTIVE: Color32 = rgb(a2::ACTIVE);
+pub const WELL: Color32 = rgb(a2::WELL);
+pub const LINE: Color32 = rgb(a2::LINE);
+pub const LINE_STRONG: Color32 = rgb(a2::LINE_STRONG);
 
-pub const ACCENT: Color32 = Color32::from_rgb(0x7A, 0xA7, 0xFF);
-pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x8D, 0xB4, 0xFF);
-pub const ACCENT_PRESSED: Color32 = Color32::from_rgb(0x6A, 0x98, 0xF0);
-pub const ON_ACCENT: Color32 = Color32::from_rgb(0x1A, 0x1A, 0x1C);
+pub const TEXT: Color32 = rgb(a2::TEXT);
+pub const TEXT_2: Color32 = rgb(a2::TEXT_2);
+pub const MUTED: Color32 = rgb(a2::MUTED);
 
-pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x7A, 0x66);
-pub const WARN: Color32 = Color32::from_rgb(0xF5, 0xB8, 0x51);
-pub const OK: Color32 = Color32::from_rgb(0x6C, 0xD9, 0x9A);
+pub const ACCENT: Color32 = rgb(a2::ACCENT);
+pub const ACCENT_HOVER: Color32 = rgb(a2::ACCENT_HOVER);
+pub const ACCENT_PRESSED: Color32 = rgb(a2::ACCENT_PRESSED);
+pub const ON_ACCENT: Color32 = rgb(a2::ON_ACCENT);
+
+pub const ERROR: Color32 = rgb(a2::ERROR);
+pub const WARN: Color32 = rgb(a2::WARN);
+pub const OK: Color32 = rgb(a2::OK);
 
 /// Applies Direction A2 graphite theme on top of `phantom_kit` baseline spacing/radii.
 pub fn apply_a2(ctx: &egui::Context) {

@@ -1,8 +1,6 @@
 //! Slot mapping & row tables for Shortcut Manager (global, capture-bar, and editor scopes).
 
-use snapr_settings::{
-    Hotkey, KeyScope, Settings, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_REPEAT,
-};
+use snapr_settings::{Hotkey, KeyScope, Settings};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeySlot {
@@ -19,6 +17,11 @@ pub enum KeySlot {
     BarApp4,
     BarApp5,
     BarApp6,
+    BarScreen1,
+    BarScreen2,
+    BarScreen3,
+    BarScreen4,
+    BarAllScreens,
     BarCancel,
     BarHide,
     EdSelect,
@@ -57,6 +60,11 @@ impl KeySlot {
             Self::BarApp4 => "bar_keys.app_4",
             Self::BarApp5 => "bar_keys.app_5",
             Self::BarApp6 => "bar_keys.app_6",
+            Self::BarScreen1 => "bar_keys.screen_1",
+            Self::BarScreen2 => "bar_keys.screen_2",
+            Self::BarScreen3 => "bar_keys.screen_3",
+            Self::BarScreen4 => "bar_keys.screen_4",
+            Self::BarAllScreens => "bar_keys.all_screens",
             Self::BarCancel => "bar_keys.cancel",
             Self::BarHide => "bar_keys.hide",
             Self::EdSelect => "editor_keys.select",
@@ -94,6 +102,11 @@ impl KeySlot {
             | Self::BarApp4
             | Self::BarApp5
             | Self::BarApp6
+            | Self::BarScreen1
+            | Self::BarScreen2
+            | Self::BarScreen3
+            | Self::BarScreen4
+            | Self::BarAllScreens
             | Self::BarCancel
             | Self::BarHide => KeyScope::CaptureBar,
             _ => KeyScope::Editor,
@@ -103,7 +116,14 @@ impl KeySlot {
     pub fn is_optional(self) -> bool {
         matches!(
             self,
-            Self::HotkeyFullscreen | Self::HotkeyRepeat | Self::HotkeyLastEditor
+            Self::HotkeyFullscreen
+                | Self::HotkeyRepeat
+                | Self::HotkeyLastEditor
+                | Self::BarScreen1
+                | Self::BarScreen2
+                | Self::BarScreen3
+                | Self::BarScreen4
+                | Self::BarAllScreens
         )
     }
 }
@@ -123,6 +143,11 @@ pub fn get_slot(s: &Settings, slot: KeySlot) -> Option<Hotkey> {
         KeySlot::BarApp4 => Some(s.bar_keys.apps[3]),
         KeySlot::BarApp5 => Some(s.bar_keys.apps[4]),
         KeySlot::BarApp6 => Some(s.bar_keys.apps[5]),
+        KeySlot::BarScreen1 => s.bar_keys.screens[0],
+        KeySlot::BarScreen2 => s.bar_keys.screens[1],
+        KeySlot::BarScreen3 => s.bar_keys.screens[2],
+        KeySlot::BarScreen4 => s.bar_keys.screens[3],
+        KeySlot::BarAllScreens => s.bar_keys.all_screens,
         KeySlot::BarCancel => Some(s.bar_keys.cancel),
         KeySlot::BarHide => Some(s.bar_keys.hide),
         KeySlot::EdSelect => Some(s.editor_keys.select),
@@ -161,6 +186,11 @@ pub fn set_slot(s: &mut Settings, slot: KeySlot, hk: Hotkey) {
         KeySlot::BarApp4 => s.bar_keys.apps[3] = hk,
         KeySlot::BarApp5 => s.bar_keys.apps[4] = hk,
         KeySlot::BarApp6 => s.bar_keys.apps[5] = hk,
+        KeySlot::BarScreen1 => s.bar_keys.screens[0] = Some(hk),
+        KeySlot::BarScreen2 => s.bar_keys.screens[1] = Some(hk),
+        KeySlot::BarScreen3 => s.bar_keys.screens[2] = Some(hk),
+        KeySlot::BarScreen4 => s.bar_keys.screens[3] = Some(hk),
+        KeySlot::BarAllScreens => s.bar_keys.all_screens = Some(hk),
         KeySlot::BarCancel => s.bar_keys.cancel = hk,
         KeySlot::BarHide => s.bar_keys.hide = hk,
         KeySlot::EdSelect => s.editor_keys.select = hk,
@@ -189,66 +219,63 @@ pub fn clear_slot(s: &mut Settings, slot: KeySlot) {
         KeySlot::HotkeyFullscreen => s.hotkey_fullscreen = None,
         KeySlot::HotkeyRepeat => s.hotkey_repeat = None,
         KeySlot::HotkeyLastEditor => s.hotkey_last_editor = None,
+        KeySlot::BarScreen1 => s.bar_keys.screens[0] = None,
+        KeySlot::BarScreen2 => s.bar_keys.screens[1] = None,
+        KeySlot::BarScreen3 => s.bar_keys.screens[2] = None,
+        KeySlot::BarScreen4 => s.bar_keys.screens[3] = None,
+        KeySlot::BarAllScreens => s.bar_keys.all_screens = None,
         _ => {}
     }
 }
 
-pub fn default_slot(slot: KeySlot) -> Hotkey {
-    let d = Settings::default();
-    match slot {
-        KeySlot::HotkeyFullscreen => DEFAULT_FULLSCREEN,
-        KeySlot::HotkeyRepeat => DEFAULT_REPEAT,
-        KeySlot::HotkeyLastEditor => DEFAULT_LAST_EDITOR,
-        _ => get_slot(&d, slot).unwrap_or_default(),
-    }
+/// The key a slot starts with; the screen buttons start with none.
+pub fn default_slot(slot: KeySlot) -> Option<Hotkey> {
+    get_slot(&Settings::default(), slot)
 }
 
-pub const GLOBAL_ROWS: &[(KeySlot, &str, &str)] = &[
-    (KeySlot::Hotkey, "Capture (mode bar)", "จับภาพ (แถบเลือกโหมด)"),
-    (
-        KeySlot::HotkeyFullscreen,
-        "Capture fullscreen",
-        "จับเต็มหน้าจอทันที",
-    ),
-    (KeySlot::HotkeyRepeat, "Repeat last region", "จับซ้ำพื้นที่ล่าสุด"),
-    (
-        KeySlot::HotkeyLastEditor,
-        "Reopen last capture",
-        "เปิดภาพล่าสุดใน Editor",
-    ),
+pub const GLOBAL_ROWS: &[KeySlot] = &[
+    KeySlot::Hotkey,
+    KeySlot::HotkeyFullscreen,
+    KeySlot::HotkeyRepeat,
+    KeySlot::HotkeyLastEditor,
 ];
 
-pub const BAR_ROWS: &[(KeySlot, &str, &str)] = &[
-    (KeySlot::BarRegion, "Region mode", "โหมดลากเลือก"),
-    (KeySlot::BarWindow, "Window mode", "โหมดหน้าต่าง"),
-    (KeySlot::BarFullscreen, "Fullscreen mode", "โหมดเต็มจอ"),
-    (KeySlot::BarApp1, "Pinned App 1", "แอปปักหมุด 1"),
-    (KeySlot::BarApp2, "Pinned App 2", "แอปปักหมุด 2"),
-    (KeySlot::BarApp3, "Pinned App 3", "แอปปักหมุด 3"),
-    (KeySlot::BarApp4, "Pinned App 4", "แอปปักหมุด 4"),
-    (KeySlot::BarApp5, "Pinned App 5", "แอปปักหมุด 5"),
-    (KeySlot::BarApp6, "Pinned App 6", "แอปปักหมุด 6"),
-    (KeySlot::BarCancel, "Cancel overlay", "ยกเลิกการจับภาพ"),
-    (KeySlot::BarHide, "Hide / show the bar", "ซ่อน / แสดงแถบ"),
+pub const BAR_ROWS: &[KeySlot] = &[
+    KeySlot::BarRegion,
+    KeySlot::BarWindow,
+    KeySlot::BarFullscreen,
+    KeySlot::BarApp1,
+    KeySlot::BarApp2,
+    KeySlot::BarApp3,
+    KeySlot::BarApp4,
+    KeySlot::BarApp5,
+    KeySlot::BarApp6,
+    KeySlot::BarScreen1,
+    KeySlot::BarScreen2,
+    KeySlot::BarScreen3,
+    KeySlot::BarScreen4,
+    KeySlot::BarAllScreens,
+    KeySlot::BarCancel,
+    KeySlot::BarHide,
 ];
 
-pub const EDITOR_ROWS: &[(KeySlot, &str, &str)] = &[
-    (KeySlot::EdSelect, "Select", "เลือก"),
-    (KeySlot::EdArrow, "Arrow", "ลูกศร"),
-    (KeySlot::EdRect, "Rectangle", "สี่เหลี่ยม"),
-    (KeySlot::EdPen, "Pen", "ปากกา"),
-    (KeySlot::EdHighlighter, "Highlighter", "ไฮไลต์"),
-    (KeySlot::EdText, "Text", "ข้อความ"),
-    (KeySlot::EdStep, "Step counter", "ลำดับเลข"),
-    (KeySlot::EdBlur, "Blur", "เบลอ"),
-    (KeySlot::EdPixelate, "Pixelate", "พิกเซล"),
-    (KeySlot::EdCrop, "Crop", "ครอบตัด"),
-    (KeySlot::EdUndo, "Undo", "เลิกทำ"),
-    (KeySlot::EdRedo, "Redo", "ทำซ้ำ"),
-    (KeySlot::EdCopy, "Copy", "คัดลอก"),
-    (KeySlot::EdSave, "Save", "บันทึก"),
-    (KeySlot::EdZoomFit, "Zoom fit", "พอดีหน้าต่าง"),
-    (KeySlot::EdZoomActual, "Zoom 100%", "ซูม 100%"),
-    (KeySlot::EdDelete, "Delete selection", "ลบที่เลือก"),
-    (KeySlot::EdDeselect, "Deselect", "ยกเลิกการเลือก"),
+pub const EDITOR_ROWS: &[KeySlot] = &[
+    KeySlot::EdSelect,
+    KeySlot::EdArrow,
+    KeySlot::EdRect,
+    KeySlot::EdPen,
+    KeySlot::EdHighlighter,
+    KeySlot::EdText,
+    KeySlot::EdStep,
+    KeySlot::EdBlur,
+    KeySlot::EdPixelate,
+    KeySlot::EdCrop,
+    KeySlot::EdUndo,
+    KeySlot::EdRedo,
+    KeySlot::EdCopy,
+    KeySlot::EdSave,
+    KeySlot::EdZoomFit,
+    KeySlot::EdZoomActual,
+    KeySlot::EdDelete,
+    KeySlot::EdDeselect,
 ];

@@ -34,7 +34,13 @@ impl App {
             }
             self.editors = None;
         }
-        warn("The editor could not open this capture.".to_string());
+        warn(
+            crate::host::pick(
+                "editor เปิดภาพนี้ไม่ได้",
+                "The editor could not open this capture.",
+            )
+            .to_string(),
+        );
     }
 
     /// The toast was clicked: open its image in an editor, starting the editor thread the

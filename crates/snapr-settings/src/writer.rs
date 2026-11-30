@@ -7,6 +7,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, Value};
 use crate::bar_options::write_bar_changes;
 use crate::files::write_atomic;
 use crate::hotkey::Hotkey;
+use crate::labels::qualified_label;
 use crate::parse_sections::format_frame_bg;
 use crate::shortcut_rules::{issue_message, validate_all};
 use crate::Settings;
@@ -22,6 +23,8 @@ pub struct FileFingerprint {
 pub enum WriteOutcome {
     Written(Option<FileFingerprint>),
     ExternalChange,
+    /// The file on disk is not valid UTF-8 TOML; only `force` replaces it.
+    Unreadable,
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -48,45 +51,52 @@ pub fn fingerprint(path: &Path) -> std::io::Result<Option<FileFingerprint>> {
     }
 }
 
+/// The ranges a value may be saved with; the settings window's sliders cover exactly these.
+pub const WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=64.0;
+pub const PADDING_RANGE: std::ops::RangeInclusive<u32> = 0..=256;
+pub const CORNER_RANGE: std::ops::RangeInclusive<u32> = 0..=64;
+pub const SHADOW_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
+
 /// Validates all fields before writing; returns `(field_key, message)` pairs.
 pub fn validate_for_save(s: &Settings, thai: bool) -> Vec<(String, String)> {
-    let mut errs = Vec::new();
+    let mut errs: Vec<(String, String)> = Vec::new();
+    let mut wrong = |field: &str, th: &str, en: &str| {
+        errs.push((field.into(), if thai { th } else { en }.into()));
+    };
     if s.palette.is_empty() || s.palette.len() > 16 {
-        errs.push(("palette".into(), "palette needs 1–16 colours".into()));
+        wrong("palette", "ต้องมี 1–16 สี", "needs 1–16 colours");
     }
     if s.palette.iter().any(|c| c[3] == 0) {
-        errs.push((
-            "palette".into(),
-            "transparent alpha 0 colour is not allowed".into(),
-        ));
+        wrong(
+            "palette",
+            "ใช้สีโปร่งใสทั้งหมดไม่ได้",
+            "a fully transparent colour is not allowed",
+        );
     }
-    if !s.width.is_finite() || !(1.0..=64.0).contains(&s.width) {
-        errs.push(("width".into(), "width must be 1–64".into()));
+    if !s.width.is_finite() || !WIDTH_RANGE.contains(&s.width) {
+        wrong("width", "ต้องอยู่ระหว่าง 1–64", "must be 1–64");
     }
-    if let Some(p) = &s.autosave_folder {
-        if !p.is_absolute() {
-            errs.push((
-                "autosave_folder".into(),
-                "autosave_folder must be a full path".into(),
-            ));
-        }
+    if s.autosave_folder.as_ref().is_some_and(|p| !p.is_absolute()) {
+        wrong("autosave_folder", "ต้องเป็นที่อยู่เต็ม", "must be a full path");
     }
-    if s.frame.padding > 256 {
-        errs.push(("frame.padding".into(), "frame.padding must be 0–256".into()));
+    if !PADDING_RANGE.contains(&s.frame.padding) {
+        wrong("frame.padding", "ต้องอยู่ระหว่าง 0–256", "must be 0–256");
     }
-    if s.frame.corner_radius > 64 {
-        errs.push((
-            "frame.corner_radius".into(),
-            "frame.corner_radius must be 0–64".into(),
-        ));
+    if !CORNER_RANGE.contains(&s.frame.corner_radius) {
+        wrong("frame.corner_radius", "ต้องอยู่ระหว่าง 0–64", "must be 0–64");
     }
-    if !s.frame.shadow.is_finite() || !(0.0..=1.0).contains(&s.frame.shadow) {
-        errs.push(("frame.shadow".into(), "frame.shadow must be 0.0–1.0".into()));
+    if !s.frame.shadow.is_finite() || !SHADOW_RANGE.contains(&s.frame.shadow) {
+        wrong("frame.shadow", "ต้องอยู่ระหว่าง 0.0–1.0", "must be 0.0–1.0");
     }
     for issue in validate_all(s) {
         errs.push((issue.field.to_string(), issue_message(&issue, thai)));
     }
     errs
+}
+
+/// One validation error as a line to show: the setting's name, then what is wrong.
+pub fn describe_error((field, message): &(String, String), thai: bool) -> String {
+    format!("{}: {message}", qualified_label(field, thai))
 }
 
 /// Updates only keys where `new` differs from `old`, preserving comments, key order and unknown
@@ -179,6 +189,18 @@ fn write_section_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) 
         }
     }
     for ((k, nv), (_, ov)) in new
+        .bar_keys
+        .optional_entries()
+        .into_iter()
+        .zip(old.bar_keys.optional_entries())
+    {
+        if nv != ov {
+            let key = k.strip_prefix("bar_keys.").unwrap_or(k);
+            let text = nv.map_or_else(String::new, |k| k.label());
+            ensure_table(doc, "bar_keys")[key] = toml_edit::value(text);
+        }
+    }
+    for ((k, nv), (_, ov)) in new
         .editor_keys
         .entries()
         .iter()
@@ -230,38 +252,48 @@ fn set_opt_hotkey(doc: &mut DocumentMut, key: &str, old: Option<Hotkey>, new: Op
 }
 
 /// Validates and atomically writes `settings.toml`, checking `expected` against on-disk bytes
-/// unless `force` is true.
+/// unless `force` is true. Only the values that differ from what the file says now are written.
+/// A file that cannot be parsed is replaced whole, and only with `force`.
 pub fn save_file(
     path: &Path,
     expected: Option<FileFingerprint>,
     force: bool,
-    old: &Settings,
     new: &Settings,
     thai: bool,
 ) -> Result<WriteOutcome, String> {
     let errs = validate_for_save(new, thai);
     if !errs.is_empty() {
-        return Err(errs
-            .into_iter()
-            .map(|(k, m)| format!("{k}: {m}"))
-            .collect::<Vec<_>>()
-            .join("; "));
+        let lines: Vec<String> = errs.iter().map(|e| describe_error(e, thai)).collect();
+        return Err(lines.join("; "));
     }
+    let failed = |thai_text: &str, english: &str, e: std::io::Error| {
+        let what = if thai { thai_text } else { english };
+        format!("{what} {}: {e}", path.display())
+    };
     let current = match std::fs::read(path) {
         Ok(b) => Some(b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("could not read {}: {e}", path.display())),
+        Err(e) => return Err(failed("อ่านไฟล์ไม่ได้", "Could not read", e)),
     };
     let actual_fp = current.as_deref().map(fingerprint_bytes);
     if !force && actual_fp != expected {
         return Ok(WriteOutcome::ExternalChange);
     }
-    let existing = current
-        .as_deref()
-        .map(|b| String::from_utf8(b.to_vec()).map_err(|e| format!("invalid UTF-8: {e}")))
-        .transpose()?;
-    let updated = update_toml(existing.as_deref(), old, new)?;
-    write_atomic(path, updated.as_bytes(), true).map_err(|e| format!("write failed: {e}"))?;
+    let existing = match current.as_deref().map(readable) {
+        Some(None) if !force => return Ok(WriteOutcome::Unreadable),
+        text => text.flatten(),
+    };
+    let (on_disk, _) = crate::parse(existing.unwrap_or_default());
+    let updated = update_toml(existing, &on_disk, new)?;
+    write_atomic(path, updated.as_bytes(), true)
+        .map_err(|e| failed("เขียนไฟล์ไม่ได้", "Could not write", e))?;
     let next_fp = Some(fingerprint_bytes(updated.as_bytes()));
     Ok(WriteOutcome::Written(next_fp))
+}
+
+/// The file's text, when it is UTF-8 and parses as TOML.
+pub fn readable(bytes: &[u8]) -> Option<&str> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    body.parse::<DocumentMut>().is_ok().then_some(text)
 }

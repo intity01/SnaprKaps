@@ -205,10 +205,9 @@ pub fn hover_indices(layout: &BarLayout, hover: Option<Point>) -> (Option<usize>
     (pill, popup)
 }
 
+/// The bar as a first frame draws it: nothing pointed at and no popup open.
 pub fn is_static_bar(layout: &BarLayout, hovered_pill: Option<usize>) -> bool {
-    hovered_pill.is_none()
-        && layout.popup_rect.is_none()
-        && layout.items.iter().all(|(it, _)| it.exe_name.is_none())
+    hovered_pill.is_none() && layout.popup_rect.is_none()
 }
 
 pub fn layout_matches(a: &BarLayout, b: &BarLayout) -> bool {

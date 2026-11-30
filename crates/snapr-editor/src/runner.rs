@@ -42,10 +42,11 @@ pub(crate) fn run(
         Ok(g) => g,
         Err(e) => {
             if let Some(p) = &config.problem {
-                p(format!(
-                    "The editor could not start Direct3D: {}",
-                    e.message()
-                ));
+                let what = place::pick(
+                    "เปิด editor ไม่ได้ (Direct3D)",
+                    "The editor could not start Direct3D",
+                );
+                p(format!("{what}: {}", e.message()));
             }
             while let Ok(cmd) = rx.try_recv() {
                 if matches!(cmd, Cmd::OpenEditor(..)) {
@@ -163,14 +164,18 @@ fn drain_cmds(
                     Err(e) => {
                         open.fetch_sub(1, Ordering::SeqCst);
                         if let Some(p) = &config.problem {
-                            p(format!("The editor window could not open: {}", e.message()));
+                            let what = place::pick(
+                                "เปิดหน้าต่าง editor ไม่ได้",
+                                "The editor window could not open",
+                            );
+                            p(format!("{what}: {}", e.message()));
                         }
                     }
                 }
             }
             Cmd::OpenPrefs { page, host, opened } => {
                 if let Some(existing) = prefs.as_mut() {
-                    existing.focus(page, *host);
+                    existing.focus();
                 } else {
                     let is_cold = std::mem::replace(cold, false);
                     match PrefsView::open(
@@ -183,7 +188,11 @@ fn drain_cmds(
                         Ok(pv) => *prefs = Some(pv),
                         Err(e) => {
                             if let Some(p) = &config.problem {
-                                p(format!("Settings window could not open: {}", e.message()));
+                                let what = place::pick(
+                                    "เปิดหน้าตั้งค่าไม่ได้",
+                                    "The settings window could not open",
+                                );
+                                p(format!("{what}: {}", e.message()));
                             }
                         }
                     }

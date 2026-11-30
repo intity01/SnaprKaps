@@ -70,17 +70,16 @@ fn external_change_blocks_overwrite_until_forced() {
     // External edit on disk after opening Settings window.
     std::fs::write(&path, "# edited manually\nwidth = 12\n").unwrap();
 
-    let old = Settings::default();
     let new = Settings {
         autosave: true,
         ..Default::default()
     };
 
-    let res = save_file(&path, fp, false, &old, &new, false).unwrap();
+    let res = save_file(&path, fp, false, &new, false).unwrap();
     assert_eq!(res, WriteOutcome::ExternalChange);
     assert!(!std::fs::read_to_string(&path).unwrap().contains("autosave"));
 
-    let res = save_file(&path, fp, true, &old, &new, false).unwrap();
+    let res = save_file(&path, fp, true, &new, false).unwrap();
     assert!(matches!(res, WriteOutcome::Written(Some(_))));
     let after = std::fs::read_to_string(&path).unwrap();
     assert!(after.contains("# edited manually"));
@@ -104,7 +103,7 @@ fn invalid_settings_are_refused_before_writing() {
 
     let dir = std::env::temp_dir().join(format!("snapr-writer-bad-{}", std::process::id()));
     let path = dir.join("settings.toml");
-    assert!(save_file(&path, None, false, &Settings::default(), &bad, false).is_err());
+    assert!(save_file(&path, None, false, &bad, false).is_err());
     assert!(!path.exists());
 }
 
@@ -147,4 +146,77 @@ fn closing_setup_on_a_new_computer_creates_the_folder_and_file() {
     write_commented_defaults_if_missing(&path).unwrap();
     assert!(path.is_file());
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_broken_file_is_replaced_only_when_forced() {
+    let dir = std::env::temp_dir().join(format!("snapr-writer-broken-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.toml");
+    for broken in [&b"width = = 4\n"[..], &b"# \xff\n"[..]] {
+        std::fs::write(&path, broken).unwrap();
+        let fp = fingerprint(&path).unwrap();
+        let new = Settings {
+            autosave: true,
+            ..Default::default()
+        };
+        let res = save_file(&path, fp, false, &new, false).unwrap();
+        assert_eq!(res, WriteOutcome::Unreadable);
+        assert_eq!(std::fs::read(&path).unwrap(), broken);
+
+        let res = save_file(&path, fp, true, &new, false).unwrap();
+        assert!(matches!(res, WriteOutcome::Written(Some(_))));
+        assert_eq!(
+            parse(&std::fs::read_to_string(&path).unwrap()),
+            (new, vec![])
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn values_are_compared_with_the_file_as_it_is_now() {
+    let dir = std::env::temp_dir().join(format!("snapr-writer-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.toml");
+    // Edited outside to 8, reloaded, then set back to the value snapr started with.
+    std::fs::write(&path, "# mine\nwidth = 8\n").unwrap();
+    let fp = fingerprint(&path).unwrap();
+    save_file(&path, fp, false, &Settings::default(), false).unwrap();
+    let after = std::fs::read_to_string(&path).unwrap();
+    assert!(after.contains("# mine"), "{after}");
+    assert_eq!(parse(&after).0.width, 4.0, "{after}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_key_in_the_defaults_file_can_be_uncommented() {
+    let text: String = commented_defaults_toml()
+        .lines()
+        .skip(1)
+        .filter(|l| !l.contains("autosave_folder"))
+        .map(|l| format!("{}\n", l.trim_start_matches("# ")))
+        .collect();
+    assert!(
+        text.contains("[bar_keys]") && text.contains("[editor_keys]"),
+        "{text}"
+    );
+    assert_eq!(parse(&text), (Settings::default(), vec![]), "{text}");
+}
+
+#[test]
+fn screen_keys_are_empty_by_default_and_round_trip() {
+    let old = Settings::default();
+    assert!(old
+        .bar_keys
+        .optional_entries()
+        .iter()
+        .all(|(_, k)| k.is_none()));
+    let mut new = old.clone();
+    new.bar_keys.screens[1] = Some(Hotkey::plain(b'Q' as u32));
+    new.bar_keys.all_screens = Some(Hotkey::plain(b'0' as u32));
+    let text = update_toml(None, &old, &new).unwrap();
+    assert_eq!(parse(&text), (new.clone(), vec![]), "{text}");
+    let cleared = update_toml(Some(&text), &new, &old).unwrap();
+    assert_eq!(parse(&cleared), (old, vec![]), "{cleared}");
 }

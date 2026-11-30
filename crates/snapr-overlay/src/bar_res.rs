@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use snapr_capture::icons::AppIcon;
+use snapr_core::a2;
 use windows::core::w;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -10,11 +11,11 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_core::Result;
 
-fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
+fn token([r, g, b]: a2::Rgb, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
-        r: r as f32 / 255.0,
-        g: g as f32 / 255.0,
-        b: b as f32 / 255.0,
+        r: f32::from(r) / 255.0,
+        g: f32::from(g) / 255.0,
+        b: f32::from(b) / 255.0,
         a,
     }
 }
@@ -63,18 +64,18 @@ impl BarResources {
             Ok(Self {
                 dwrite,
                 formats,
-                bar_bg: dc.CreateSolidColorBrush(&color(0x1F, 0x1F, 0x23, 0.95), None)?,
-                bar_border: dc.CreateSolidColorBrush(&color(0x36, 0x36, 0x3C, 1.0), None)?,
-                pill_hover: dc.CreateSolidColorBrush(&color(0x3A, 0x3A, 0x40, 1.0), None)?,
-                pill_active: dc.CreateSolidColorBrush(&color(0x7A, 0xA7, 0xFF, 1.0), None)?,
-                text: dc.CreateSolidColorBrush(&color(0xE6, 0xE3, 0xDC, 1.0), None)?,
-                text_muted: dc.CreateSolidColorBrush(&color(0x9C, 0x99, 0x91, 1.0), None)?,
-                text_on_accent: dc.CreateSolidColorBrush(&color(0x1A, 0x1A, 0x1C, 1.0), None)?,
-                badge_bg: dc.CreateSolidColorBrush(&color(0x29, 0x29, 0x2E, 1.0), None)?,
-                divider: dc.CreateSolidColorBrush(&color(0x36, 0x36, 0x3C, 1.0), None)?,
-                label_bg: dc.CreateSolidColorBrush(&color(0x29, 0x29, 0x2E, 1.0), None)?,
-                label_border: dc.CreateSolidColorBrush(&color(0x3C, 0x3C, 0x42, 1.0), None)?,
-                ground: dc.CreateSolidColorBrush(&color(0x18, 0x18, 0x1B, 1.0), None)?,
+                bar_bg: dc.CreateSolidColorBrush(&token(a2::RAISED, 0.95), None)?,
+                bar_border: dc.CreateSolidColorBrush(&token(a2::LINE_STRONG, 1.0), None)?,
+                pill_hover: dc.CreateSolidColorBrush(&token(a2::ACTIVE, 1.0), None)?,
+                pill_active: dc.CreateSolidColorBrush(&token(a2::ACCENT, 1.0), None)?,
+                text: dc.CreateSolidColorBrush(&token(a2::TEXT, 1.0), None)?,
+                text_muted: dc.CreateSolidColorBrush(&token(a2::MUTED, 1.0), None)?,
+                text_on_accent: dc.CreateSolidColorBrush(&token(a2::ON_ACCENT, 1.0), None)?,
+                badge_bg: dc.CreateSolidColorBrush(&token(a2::PLATE, 1.0), None)?,
+                divider: dc.CreateSolidColorBrush(&token(a2::LINE_STRONG, 1.0), None)?,
+                label_bg: dc.CreateSolidColorBrush(&token(a2::PLATE, 1.0), None)?,
+                label_border: dc.CreateSolidColorBrush(&token(a2::CONTROL_LINE, 1.0), None)?,
+                ground: dc.CreateSolidColorBrush(&token(a2::GROUND, 1.0), None)?,
                 icons: HashMap::new(),
                 icons_gen: 0,
             })

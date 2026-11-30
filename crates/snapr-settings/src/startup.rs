@@ -37,7 +37,10 @@ pub fn can_toggle(state: &StartupState) -> bool {
 }
 
 pub fn needs_system_settings_link(state: &StartupState) -> bool {
-    matches!(state, StartupState::DisabledByUser)
+    matches!(
+        state,
+        StartupState::DisabledByUser | StartupState::DisabledByPolicy
+    )
 }
 
 pub fn status_text(state: &StartupState, thai: bool) -> String {
@@ -52,9 +55,9 @@ pub fn status_text(state: &StartupState, thai: bool) -> String {
         }
         StartupState::DisabledByPolicy => {
             if thai {
-                "ถูกปิดโดยนโยบายของระบบ (Group Policy)".into()
+                "ถูกปิดโดยนโยบายของระบบ ดูได้ใน Task Manager หรือหน้า Startup ของ Windows".into()
             } else {
-                "Disabled by system policy".into()
+                "Disabled by system policy; see Task Manager or Windows Startup settings".into()
             }
         }
         StartupState::EnabledByPolicy => {
@@ -100,8 +103,9 @@ mod tests {
         assert!(status_text(&StartupState::DisabledByUser, true).contains("Task Manager"));
 
         assert!(!can_toggle(&StartupState::DisabledByPolicy));
-        assert!(!status_text(&StartupState::DisabledByPolicy, false).is_empty());
-        assert!(!status_text(&StartupState::DisabledByPolicy, true).is_empty());
+        assert!(needs_system_settings_link(&StartupState::DisabledByPolicy));
+        assert!(status_text(&StartupState::DisabledByPolicy, false).contains("Task Manager"));
+        assert!(status_text(&StartupState::DisabledByPolicy, true).contains("Task Manager"));
 
         assert!(is_checked(&StartupState::EnabledByPolicy));
         assert!(!can_toggle(&StartupState::EnabledByPolicy));

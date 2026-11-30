@@ -1,4 +1,4 @@
-//! 4-step Setup Wizard (A2 theme, EN/TH, live Recordly frame preview, no blocking network calls).
+//! 4-step Setup Wizard (A2 theme, EN/TH, live frame preview, no blocking network calls).
 
 use egui::RichText;
 use snapr_settings::{
@@ -8,9 +8,12 @@ use windows::Win32::Foundation::HWND;
 
 use crate::dialogs;
 use crate::prefs_bridge::{AppCandidate, PrefsHost};
+use crate::prefs_conflict::Conflict;
 use crate::prefs_keys::{show_single_global_row, KeyManagerState};
+use crate::prefs_pins::pinned_apps_card;
 use crate::prefs_slots::KeySlot;
-use crate::prefs_widgets::{borderless_card, frame_card, pinned_apps_card};
+use crate::prefs_tabs::default_folder;
+use crate::prefs_widgets::{borderless_card, frame_card};
 use crate::tokens;
 
 pub struct SetupState {
@@ -20,6 +23,8 @@ pub struct SetupState {
     pub apps: Vec<AppCandidate>,
     pub borderless_status: Option<Result<String, String>>,
     pub error: Option<String>,
+    /// Set when finishing found the file changed or broken.
+    pub conflict: Option<Conflict>,
     pub finished: bool,
 }
 
@@ -33,6 +38,7 @@ impl SetupState {
             apps: (host.open_apps)(),
             borderless_status: None,
             error: None,
+            conflict: None,
             finished: false,
         }
     }
@@ -152,16 +158,7 @@ fn step_shortcut(
         ui.strong(heading);
         ui.label(RichText::new(desc).color(tokens::TEXT_2));
         ui.add_space(8.0);
-        show_single_global_row(
-            ui,
-            KeySlot::Hotkey,
-            "Capture shortcut",
-            "ปุ่มลัดจับภาพ",
-            settings,
-            km,
-            host,
-            thai,
-        );
+        show_single_global_row(ui, KeySlot::Hotkey, settings, km, host, thai);
         if let Some(err) = &km.record_error {
             ui.colored_label(tokens::ERROR, err);
         }
@@ -176,15 +173,7 @@ fn step_apps(
     host: &PrefsHost,
     thai: bool,
 ) {
-    pinned_apps_card(
-        ui,
-        hwnd,
-        settings,
-        &mut st.apps,
-        &*host.open_apps,
-        false,
-        thai,
-    );
+    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, thai);
     ui.add_space(8.0);
     borderless_card(
         ui,
@@ -214,7 +203,7 @@ fn step_autosave(
                 .autosave_folder
                 .as_ref()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "Pictures\\snapr".into());
+                .unwrap_or_else(|| default_folder(thai).into());
             ui.label(RichText::new(folder).monospace().color(tokens::TEXT_2));
             let browse = if thai {
                 "เลือกโฟลเดอร์..."
@@ -222,7 +211,12 @@ fn step_autosave(
                 "Browse..."
             };
             if ui.button(browse).clicked() {
-                if let Some(dir) = dialogs::pick_folder(hwnd, "Choose auto-save folder") {
+                let title = if thai {
+                    "เลือกโฟลเดอร์บันทึกอัตโนมัติ"
+                } else {
+                    "Choose the auto-save folder"
+                };
+                if let Some(dir) = dialogs::pick_folder(hwnd, title) {
                     settings.autosave_folder = Some(dir);
                 }
             }

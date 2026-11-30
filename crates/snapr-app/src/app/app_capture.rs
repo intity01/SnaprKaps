@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use snapr_capture::apps::OpenApp;
+use snapr_capture::apps::{self, OpenApp};
 use snapr_capture::icons::AppIcon;
 use snapr_capture::window_capture::{self, WindowCaptureError};
 use snapr_capture::{readback, Gpu};
-use snapr_core::apps_list::AppGroup;
+use snapr_core::apps_list::{self, AppGroup};
 use snapr_core::bar::BarLayout;
 use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect};
 use snapr_overlay::Overlay;
@@ -33,11 +33,23 @@ pub fn bar_monitor(desktop: &Desktop, cursor: Option<Point>) -> Monitor {
         })
 }
 
+/// The bar of the next first frame, with what it was built for.
+pub type FirstBar = (Monitor, usize, CaptureMode, BarLayout);
+
+/// The open apps in the bar's order.
+pub fn listed_apps(settings: &Settings) -> Vec<AppGroup> {
+    let (_, windows) = apps::open_app_windows(std::process::id());
+    apps_list::group_and_order(windows, &settings.pinned_apps)
+}
+
+/// The first frame draws `known`, the apps listed last time: listing them again would delay the
+/// overlay. The fresh list replaces it right after that frame.
 pub fn ensure_initial_bar<'a>(
-    cache: &'a mut Option<(Monitor, usize, CaptureMode, BarLayout)>,
+    cache: &'a mut Option<FirstBar>,
     mon: Monitor,
     monitor_count: usize,
     mode: CaptureMode,
+    known: &[AppGroup],
     settings: &Settings,
 ) -> &'a BarLayout {
     let hit = cache
@@ -49,10 +61,25 @@ pub fn ensure_initial_bar<'a>(
     &cache
         .get_or_insert_with(|| {
             let layout =
-                super::bar_view::build_layout(mon, monitor_count, mode, &[], None, settings);
+                super::bar_view::build_layout(mon, monitor_count, mode, known, None, settings);
             (mon, monitor_count, mode, layout)
         })
         .3
+}
+
+/// Lays out and pre-draws the next first frame's bar, away from the hotkey path.
+pub fn warm_first_bar(
+    overlay: &mut Overlay,
+    desktop: &Desktop,
+    mode: CaptureMode,
+    known: &[AppGroup],
+    settings: &Settings,
+) -> FirstBar {
+    let mon = bar_monitor(desktop, None);
+    let count = desktop.monitors().len();
+    let layout = super::bar_view::build_layout(mon, count, mode, known, None, settings);
+    let _ = overlay.warm_bar(&layout, mon.dpi);
+    (mon, count, mode, layout)
 }
 
 pub fn spawn_icons(owner: HWND, open_apps: &[OpenApp], groups: &[AppGroup], overlay: &Overlay) {
@@ -97,6 +124,11 @@ pub fn on_app_icons(app: &mut App) {
     }
     app.overlay.set_icons(&icons);
     redraw_active(app);
+    if let Some(s) = app.session.as_mut() {
+        if s.timings.icons_ms == 0.0 {
+            s.timings.icons_ms = crate::trace::ms(s.t_overlay.elapsed());
+        }
+    }
 }
 
 /// A failed app capture ends in a warning toast, never a dialog that must be closed.

@@ -5,6 +5,7 @@
 //! It **moves your mouse and presses keys**: do not touch the mouse while it runs.
 
 mod checks;
+mod clip_read;
 #[cfg(windows)]
 mod editor;
 mod extra;

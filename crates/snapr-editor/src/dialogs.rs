@@ -18,9 +18,14 @@ pub fn pick_folder(owner: HWND, title: &str) -> Option<PathBuf> {
 }
 
 pub fn pick_exe(owner: HWND, title: &str) -> Option<PathBuf> {
-    run_open(owner, title, FOS_FILEMUSTEXIST, &[("Executable", "*.exe")])
-        .ok()
-        .flatten()
+    run_open(
+        owner,
+        title,
+        FOS_FILEMUSTEXIST,
+        &[(crate::place::pick("โปรแกรม", "Programs"), "*.exe")],
+    )
+    .ok()
+    .flatten()
 }
 
 pub fn pick_image(owner: HWND, title: &str) -> Option<PathBuf> {
@@ -28,7 +33,10 @@ pub fn pick_image(owner: HWND, title: &str) -> Option<PathBuf> {
         owner,
         title,
         FOS_FILEMUSTEXIST,
-        &[("Images", "*.png;*.jpg;*.jpeg;*.webp")],
+        &[(
+            crate::place::pick("รูปภาพ", "Images"),
+            "*.png;*.jpg;*.jpeg;*.webp",
+        )],
     )
     .ok()
     .flatten()

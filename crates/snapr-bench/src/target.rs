@@ -13,6 +13,8 @@ use windows_core::{w, PCWSTR};
 
 /// Size of the window being captured (R11).
 pub const SIZE: (i32, i32) = (1280, 800);
+/// The captured window's fill, as red, green, blue; the cover is a different colour.
+pub const COLOUR: [u8; 3] = [0x20, 0x80, 0x40];
 const AT: (i32, i32) = (200, 150);
 const MARGIN: i32 = 40;
 
@@ -75,7 +77,7 @@ fn window(
 fn both() -> windows_core::Result<[HWND; 2]> {
     let target = window(
         w!("snapr.bench.target"),
-        0x0040_8020,
+        u32::from_le_bytes([COLOUR[0], COLOUR[1], COLOUR[2], 0]),
         WINDOW_EX_STYLE(0),
         AT,
         SIZE,

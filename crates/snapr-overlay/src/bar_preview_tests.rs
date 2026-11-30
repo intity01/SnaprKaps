@@ -62,6 +62,7 @@ fn layout(scene: &Scene, row: i32) -> (BarLayout, Option<Point>) {
         apps: ["4", "5", "6", "7", "8", "9"].map(String::from),
         cancel: "Esc".into(),
         hide: "Tab".into(),
+        ..Default::default()
     };
     let apps = apps();
     let input = BarInput {
@@ -235,7 +236,8 @@ fn preview() -> Result<()> {
         dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
         for (view, layer) in &layers {
             if let Some(layer) = layer {
-                layer.draw(&dc, &mut res, view, Point::new(0, 0), now);
+                let screen = Rect::from_size(0, 0, i32::MAX / 2, i32::MAX / 2);
+                layer.draw(&dc, &mut res, view, Point::new(0, 0), now, screen);
             }
         }
         dc.EndDraw(None, None)?;

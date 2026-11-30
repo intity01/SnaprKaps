@@ -10,12 +10,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::gfx::{Gpu, Surface};
-use crate::prefs_bridge::{commit_setup, PrefsHost, PrefsPage};
+use crate::prefs_bridge::{PrefsHost, PrefsPage};
 use crate::prefs_keys::KeyManagerState;
 use crate::prefs_ui::{self, SettingsState};
-use crate::setup_ui::{self, SetupState};
+use crate::record_hook::Recorder;
+use crate::setup_ui::SetupState;
 use crate::view::Status;
 use crate::{cursor, ms, place, tokens, ui, win, Report, Reporter};
+
+#[path = "prefs_win_setup.rs"]
+mod setup_page;
 
 pub struct PrefsView {
     pub hwnd: HWND,
@@ -26,6 +30,7 @@ pub struct PrefsView {
     setup: SetupState,
     prefs: SettingsState,
     km: KeyManagerState,
+    recorder: Recorder,
     ctx: egui::Context,
     renderer: egui_directx11::Renderer,
     surface: Surface,
@@ -58,7 +63,7 @@ impl PrefsView {
     ) -> windows::core::Result<Self> {
         let thai = place::thai_ui();
         let hwnd = win::create(title_for(page, thai), place::centered(780.0, 560.0))?;
-        place::dark_title(hwnd);
+        place::dark_title(hwnd, tokens::GROUND, tokens::TEXT);
         let surface = destroy_on_err(hwnd, Surface::new(gpu, hwnd, win::client_size(hwnd)))?;
         let renderer = destroy_on_err(hwnd, egui_directx11::Renderer::new(&gpu.device))?;
         let ctx = egui::Context::default();
@@ -82,6 +87,7 @@ impl PrefsView {
             setup,
             prefs,
             km,
+            recorder: Recorder::default(),
             ctx,
             renderer,
             surface,
@@ -95,16 +101,12 @@ impl PrefsView {
         })
     }
 
-    pub fn focus(&mut self, page: PrefsPage, host: PrefsHost) {
-        self.page = page;
-        self.host = host;
-        self.settings = self.host.settings.clone();
-        self.fingerprint = self.host.fingerprint;
+    /// Opening again only brings the window up: its page and unsaved edits stay.
+    pub fn focus(&mut self) {
         self.prefs.startup_state = (self.host.refresh_startup)();
         self.setup.startup_state = self.prefs.startup_state.clone();
         self.prefs.apps = (self.host.open_apps)();
         self.setup.apps = self.prefs.apps.clone();
-        self.km.refresh_probes(&self.settings, &self.host);
         // SAFETY: bringing our own preferences window to front.
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -114,7 +116,7 @@ impl PrefsView {
     }
 
     pub fn next_paint(&self) -> Option<Instant> {
-        if win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
+        if self.recorder.pending() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
             return Some(Instant::now());
         }
         let poll = (self.km.try_slot.is_some() || self.km.try_heard_at.is_some())
@@ -134,8 +136,10 @@ impl PrefsView {
         if let Some(size) = ib.resized {
             let _ = self.surface.resize(size);
         }
+        let mut keys = self.recorder.take();
+        keys.extend_from_slice(&ib.raw_keys);
         self.km
-            .process_raw_keys(&ib.raw_keys, &mut self.settings, &self.host);
+            .process_raw_keys(&keys, &mut self.settings, &self.host, self.thai);
 
         let ppp = win::dpi(self.hwnd) as f32 / 96.0;
         let (w, h) = self.surface.size;
@@ -170,6 +174,7 @@ impl PrefsView {
             return Status::Closed;
         }
         self.after_frame(gpu, out, ppp);
+        self.recorder.sync(self.km.recording.is_some(), self.hwnd);
         Status::Open
     }
 
@@ -192,37 +197,6 @@ impl PrefsView {
                     self.setup = SetupState::new(&self.host);
                 }
                 close
-            }
-        }
-    }
-
-    fn draw_setup(&mut self, ui: &mut egui::Ui) -> bool {
-        if !setup_ui::show(
-            ui,
-            self.hwnd,
-            &mut self.settings,
-            &mut self.setup,
-            &mut self.km,
-            &self.host,
-            self.thai,
-        ) {
-            return false;
-        }
-        match commit_setup(
-            &self.host,
-            &mut self.settings,
-            &mut self.fingerprint,
-            self.setup.start_with_windows,
-            &self.setup.startup_state,
-            self.thai,
-        ) {
-            Ok(()) => {
-                self.setup.finished = true;
-                true
-            }
-            Err(e) => {
-                self.setup.error = Some(e);
-                false
             }
         }
     }
@@ -267,10 +241,12 @@ impl PrefsView {
 
     fn cleanup_on_close(&mut self) {
         (self.host.arm_try)(None);
+        self.recorder.sync(false, self.hwnd);
         if self.page == PrefsPage::Setup && !self.setup.finished {
             if let Some(p) = &self.host.settings_path {
                 if let Err(e) = write_commented_defaults_if_missing(p) {
-                    self.close_problem = Some(format!("Could not save the settings file: {e}"));
+                    let what = place::pick("บันทึกไฟล์ตั้งค่าไม่ได้", "Could not save the settings file");
+                    self.close_problem = Some(format!("{what}: {e}"));
                 }
             }
         }

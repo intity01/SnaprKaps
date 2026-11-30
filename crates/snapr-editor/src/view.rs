@@ -74,7 +74,11 @@ impl View {
         opened: (Instant, bool),
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("snapr", outer)?;
-        place::dark_title(hwnd);
+        place::dark_title(
+            hwnd,
+            phantom_kit::theme::BG_WINDOW,
+            phantom_kit::theme::TEXT_PRIMARY,
+        );
         let surface = match Surface::new(gpu, hwnd, win::client_size(hwnd)) {
             Ok(s) => s,
             Err(e) => {

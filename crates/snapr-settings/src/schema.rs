@@ -22,6 +22,11 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "bar_keys.app_4",
     "bar_keys.app_5",
     "bar_keys.app_6",
+    "bar_keys.screen_1",
+    "bar_keys.screen_2",
+    "bar_keys.screen_3",
+    "bar_keys.screen_4",
+    "bar_keys.all_screens",
     "bar_keys.cancel",
     "bar_keys.hide",
     "bar.hint",
@@ -64,6 +69,9 @@ pub struct BarShortcuts {
     pub window: Hotkey,
     pub fullscreen: Hotkey,
     pub apps: [Hotkey; 6],
+    /// Capture one monitor, or all of them; none has a key unless the user sets one.
+    pub screens: [Option<Hotkey>; 4],
+    pub all_screens: Option<Hotkey>,
     pub cancel: Hotkey,
     /// Hides or shows the bar during one capture.
     pub hide: Hotkey,
@@ -83,6 +91,8 @@ impl Default for BarShortcuts {
                 Hotkey::plain(b'8' as u32),
                 Hotkey::plain(b'9' as u32),
             ],
+            screens: [None; 4],
+            all_screens: None,
             cancel: Hotkey::plain(VK_ESCAPE),
             hide: Hotkey::plain(VK_TAB),
         }
@@ -104,6 +114,27 @@ impl BarShortcuts {
             ("bar_keys.cancel", self.cancel),
             ("bar_keys.hide", self.hide),
         ]
+    }
+}
+
+impl BarShortcuts {
+    /// The keys that may be left empty.
+    pub fn optional_entries(&self) -> [(&'static str, Option<Hotkey>); 5] {
+        let [a, b, c, d] = self.screens;
+        [
+            ("bar_keys.screen_1", a),
+            ("bar_keys.screen_2", b),
+            ("bar_keys.screen_3", c),
+            ("bar_keys.screen_4", d),
+            ("bar_keys.all_screens", self.all_screens),
+        ]
+    }
+
+    /// Every bar key that is set.
+    pub fn assigned(&self) -> Vec<(&'static str, Hotkey)> {
+        let optional = self.optional_entries();
+        let set = optional.into_iter().filter_map(|(f, k)| Some((f, k?)));
+        self.entries().into_iter().chain(set).collect()
     }
 }
 

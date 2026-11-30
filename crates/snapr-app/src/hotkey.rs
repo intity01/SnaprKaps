@@ -1,18 +1,23 @@
-//! Global hotkeys registered on the main window, with atomic rebinding, probe, and Try mode.
+//! Global hotkeys registered on the main window, with gap-free rebinding, probe, and Try mode.
 
 use std::cell::RefCell;
 
-use snapr_settings::{global_entries, Hotkey, Settings};
+use crate::host::thai_ui;
+use snapr_settings::rebind::{self, Bindings, Bound, Staged};
+use snapr_settings::{Hotkey, Settings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
     MOD_SHIFT, MOD_WIN,
 };
 
-pub const ID_CAPTURE: i32 = 1;
-pub const ID_FULLSCREEN: i32 = 2;
-pub const ID_REPEAT: i32 = 3;
-pub const ID_LAST_EDITOR: i32 = 4;
+/// What each binding slot does, in `slots_from` order.
+const SLOT_ACTIONS: [HotkeyAction; rebind::SLOTS] = [
+    HotkeyAction::Capture,
+    HotkeyAction::Fullscreen,
+    HotkeyAction::Repeat,
+    HotkeyAction::LastEditor,
+];
 const ID_PROBE: i32 = 98;
 const ID_TRY: i32 = 99;
 
@@ -27,9 +32,9 @@ pub enum HotkeyAction {
 
 #[derive(Default)]
 struct HotkeyState {
-    active: [Option<Hotkey>; 4],
+    active: Bindings,
     try_key: Option<Hotkey>,
-    suspended: Option<(usize, Hotkey)>,
+    suspended: Option<(usize, Bound)>,
 }
 
 thread_local! {
@@ -39,18 +44,20 @@ thread_local! {
 }
 
 pub fn hotkey_label() -> String {
-    STATE.with(|s| s.borrow().active[0].map_or_else(String::new, |k| k.label()))
+    STATE.with(|s| s.borrow().active[0].map_or_else(String::new, |b| b.key.label()))
 }
 
 pub fn action_for(id: i32) -> Option<HotkeyAction> {
-    match id {
-        ID_CAPTURE => Some(HotkeyAction::Capture),
-        ID_FULLSCREEN => Some(HotkeyAction::Fullscreen),
-        ID_REPEAT => Some(HotkeyAction::Repeat),
-        ID_LAST_EDITOR => Some(HotkeyAction::LastEditor),
-        ID_TRY => Some(HotkeyAction::TryHeard),
-        _ => None,
+    if id == ID_TRY {
+        return Some(HotkeyAction::TryHeard);
     }
+    STATE.with(|s| {
+        s.borrow()
+            .active
+            .iter()
+            .position(|b| b.is_some_and(|b| b.id == id))
+            .map(|slot| SLOT_ACTIONS[slot])
+    })
 }
 
 fn mods(k: Hotkey) -> HOT_KEY_MODIFIERS {
@@ -78,7 +85,7 @@ fn unreg(hwnd: HWND, id: i32) {
     let _ = unsafe { UnregisterHotKey(Some(hwnd), id) };
 }
 
-fn slots_from(s: &Settings) -> [Option<Hotkey>; 4] {
+fn slots_from(s: &Settings) -> [Option<Hotkey>; rebind::SLOTS] {
     [
         Some(s.hotkey),
         s.hotkey_fullscreen,
@@ -89,25 +96,35 @@ fn slots_from(s: &Settings) -> [Option<Hotkey>; 4] {
 
 pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<String>) {
     let wanted = slots_from(settings);
-    let mut active = [None; 4];
+    let mut active: Bindings = [None; rebind::SLOTS];
 
     if let Some(main_key) = wanted[0] {
-        if reg(hwnd, ID_CAPTURE, main_key) {
-            active[0] = Some(main_key);
+        if reg(hwnd, 1, main_key) {
+            active[0] = Some(Bound {
+                id: 1,
+                key: main_key,
+            });
         } else {
             let def = Hotkey::default();
-            if main_key != def && reg(hwnd, ID_CAPTURE, def) {
-                active[0] = Some(def);
-                problems.push(format!(
-                    "{} is already used by another app; using {} instead.",
-                    main_key.label(),
-                    def.label()
-                ));
+            // The default stands in only when no other shortcut is set to it.
+            let free = main_key != def && !wanted[1..].contains(&Some(def));
+            if free && reg(hwnd, 1, def) {
+                active[0] = Some(Bound { id: 1, key: def });
+                let (wanted, used) = (main_key.label(), def.label());
+                problems.push(if thai_ui() {
+                    format!("แอปอื่นใช้ปุ่ม {wanted} อยู่ จึงใช้ {used} แทน")
+                } else {
+                    format!("{wanted} is already used by another app; using {used} instead.")
+                });
             } else {
-                problems.push(format!(
-                    "{} is already used by another app. Use the tray icon to capture.",
-                    main_key.label()
-                ));
+                let wanted = main_key.label();
+                problems.push(if thai_ui() {
+                    format!("แอปอื่นใช้ปุ่ม {wanted} อยู่ จับภาพจากไอคอน tray ได้")
+                } else {
+                    format!(
+                        "{wanted} is already used by another app. Use the tray icon to capture."
+                    )
+                });
             }
         }
     }
@@ -116,67 +133,60 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
         if let Some(k) = *maybe_key {
             let id = idx as i32 + 1;
             if reg(hwnd, id, k) {
-                active[idx] = Some(k);
+                active[idx] = Some(Bound { id, key: k });
             } else {
-                problems.push(format!(
-                    "Secondary hotkey {} could not be registered (already in use).",
-                    k.label()
-                ));
+                let key = k.label();
+                problems.push(if thai_ui() {
+                    format!("ลงทะเบียนปุ่มลัด {key} ไม่ได้ (มีแอปอื่นใช้อยู่)")
+                } else {
+                    format!("Shortcut {key} could not be registered (already in use).")
+                });
             }
         }
     }
     STATE.with(|s| s.borrow_mut().active = active);
 }
 
-/// Atomically rebinds all 4 global hotkeys; rolls back to previous bindings if any slot fails.
-pub fn rebind_all(hwnd: HWND, settings: &Settings) -> Result<(), String> {
+/// Registers the new keys next to the old ones, which keep working. `commit` releases the old
+/// ones once the settings are saved; `abort` releases the new ones. Only a key that differs
+/// from `previous` can make this fail.
+pub fn stage_rebind(
+    hwnd: HWND,
+    settings: &Settings,
+    previous: &Settings,
+    thai: bool,
+) -> Result<Staged, String> {
     arm_try(hwnd, None);
+    let old = STATE.with(|s| s.borrow().active);
     let wanted = slots_from(settings);
-    let prev = STATE.with(|s| s.borrow().active);
-
-    for (i, slot) in prev.iter().enumerate() {
-        if slot.is_some() {
-            unreg(hwnd, i as i32 + 1);
-        }
-    }
-
-    let mut installed = [None; 4];
-    for (i, maybe_k) in wanted.iter().enumerate() {
-        let Some(k) = *maybe_k else { continue };
-        let id = i as i32 + 1;
-        if reg(hwnd, id, k) {
-            installed[i] = Some(k);
+    let before = slots_from(previous);
+    let changed = std::array::from_fn(|i| wanted[i] != before[i]);
+    let register = |id, k| reg(hwnd, id, k);
+    rebind::stage(old, wanted, changed, register, |id| unreg(hwnd, id)).map_err(|k| {
+        let key = k.label();
+        if thai {
+            format!("แอปอื่นใช้ปุ่ม {key} อยู่ ปุ่มเดิมยังใช้ได้")
         } else {
-            for (j, old_new) in installed.iter().enumerate() {
-                if old_new.is_some() {
-                    unreg(hwnd, j as i32 + 1);
-                }
-            }
-            let mut restored = [None; 4];
-            for (j, old_k) in prev.iter().enumerate() {
-                if let Some(k2) = *old_k {
-                    if reg(hwnd, j as i32 + 1, k2) {
-                        restored[j] = Some(k2);
-                    }
-                }
-            }
-            STATE.with(|s| s.borrow_mut().active = restored);
-            return Err(format!(
-                "{} is already registered by another application.",
-                k.label()
-            ));
+            format!("Another app uses {key}. Your previous shortcuts still work.")
         }
-    }
-    let _ = global_entries(settings);
-    STATE.with(|s| s.borrow_mut().active = installed);
-    Ok(())
+    })
+}
+
+pub fn commit(hwnd: HWND, staged: Staged) {
+    let active = staged.commit(|id| unreg(hwnd, id));
+    STATE.with(|s| s.borrow_mut().active = active);
+}
+
+pub fn abort(hwnd: HWND, staged: Staged) {
+    let active = staged.abort(|id| unreg(hwnd, id));
+    STATE.with(|s| s.borrow_mut().active = active);
 }
 
 /// Checks whether `k` is free (or already owned by snapr's own active bindings).
 pub fn probe_hotkey(hwnd: HWND, k: Hotkey) -> bool {
     let owned = STATE.with(|s| {
         let st = s.borrow();
-        st.active.contains(&Some(k)) || st.try_key == Some(k)
+        st.active.iter().flatten().any(|b| b.key == k) || st.try_key == Some(k)
     });
     if owned {
         return true;
@@ -190,25 +200,48 @@ pub fn probe_hotkey(hwnd: HWND, k: Hotkey) -> bool {
 
 /// Arms or clears the temporary `[Try]` hotkey listener on the UI thread.
 pub fn arm_try(hwnd: HWND, target: Option<Hotkey>) {
-    STATE.with(|s| {
+    let lost = STATE.with(|s| {
         let mut st = s.borrow_mut();
         if st.try_key.take().is_some() {
             unreg(hwnd, ID_TRY);
         }
-        if let Some((idx, k)) = st.suspended.take() {
-            if reg(hwnd, idx as i32 + 1, k) {
-                st.active[idx] = Some(k);
-            }
-        }
+        let mut lost = restore_suspended(hwnd, &mut st);
         if let Some(k) = target {
-            if let Some(idx) = st.active.iter().position(|x| *x == Some(k)) {
-                unreg(hwnd, idx as i32 + 1);
+            let held = st
+                .active
+                .iter()
+                .enumerate()
+                .find_map(|(i, b)| b.filter(|b| b.key == k).map(|b| (i, b)));
+            if let Some((idx, b)) = held {
+                unreg(hwnd, b.id);
                 st.active[idx] = None;
-                st.suspended = Some((idx, k));
+                st.suspended = Some((idx, b));
             }
             if reg(hwnd, ID_TRY, k) {
                 st.try_key = Some(k);
+            } else {
+                lost = lost.or(restore_suspended(hwnd, &mut st));
             }
         }
+        lost
     });
+    if let Some(k) = lost {
+        let key = k.label();
+        crate::host::warn_async(if thai_ui() {
+            format!("ปุ่มลัด {key} ใช้ไม่ได้แล้ว เพราะแอปอื่นนำไปใช้ระหว่างที่ลองกด")
+        } else {
+            format!("Shortcut {key} stopped working: another app took it during Try.")
+        });
+    }
+}
+
+/// Registers the key set aside for Try again; returns it when Windows now refuses.
+fn restore_suspended(hwnd: HWND, st: &mut HotkeyState) -> Option<Hotkey> {
+    let (slot, bound) = st.suspended.take()?;
+    if reg(hwnd, bound.id, bound.key) {
+        st.active[slot] = Some(bound);
+        None
+    } else {
+        Some(bound.key)
+    }
 }

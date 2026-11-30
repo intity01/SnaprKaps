@@ -95,10 +95,7 @@ impl Overlay {
     ) -> Result<()> {
         self.prepare(gpu, desktop)?;
         self.desktop = desktop.clone();
-        self.stats = FrameStats {
-            bar_in_first_frame: bar.is_some(),
-            ..Default::default()
-        };
+        self.stats = FrameStats::default();
         window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
         let view = bar.map(|(layout, dpi)| BarView {
@@ -109,6 +106,8 @@ impl Overlay {
             animate: false,
         });
         self.draw(None, view)?;
+        // Read from the renderer after the frame was presented, not from what was asked for.
+        self.stats.bar_in_first_frame = self.renderer.as_ref().is_some_and(|r| r.drew_bar());
         window::show_inactive(self.hwnd);
         // SAFETY: plain call; waits for the next composition pass.
         unsafe { DwmFlush()? };

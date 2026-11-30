@@ -53,6 +53,7 @@ pub struct Renderer {
     bar_cache: BarCache,
     /// Fade state of the bar on screen; `None` while no bar is shown.
     bar_layer: Option<BarLayer>,
+    bar_shown: bool,
 }
 
 fn props(alpha: D2D1_ALPHA_MODE, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -139,6 +140,7 @@ impl Renderer {
                 bar_res,
                 bar_cache: BarCache::default(),
                 bar_layer: None,
+                bar_shown: false,
             })
         }
     }
@@ -185,6 +187,11 @@ impl Renderer {
     }
 
     /// Frozen desktop (if captured yet), dimmed everywhere except the selection, plus Mode Bar.
+    /// Whether the last presented frame showed the bar.
+    pub fn drew_bar(&self) -> bool {
+        self.bar_shown
+    }
+
     pub fn draw(
         &mut self,
         desktop: &Desktop,
@@ -254,12 +261,15 @@ impl Renderer {
                     dc.DrawRectangle(&outline, &edge, e, None);
                 }
             }
+            let mut bar_shown = false;
             if let (Some(layer), Some(view)) = (&self.bar_layer, bar) {
-                layer.draw(&dc, &mut self.bar_res, view, origin, start);
+                let screen = desktop.bounds();
+                bar_shown = layer.draw(&dc, &mut self.bar_res, view, origin, start, screen);
             }
             dc.EndDraw(None, None)?;
             let work = start.elapsed().as_secs_f64() * 1000.0;
             self.swapchain.Present(1, DXGI_PRESENT(0)).ok()?;
+            self.bar_shown = bar_shown;
             Ok(work)
         }
     }

@@ -1,18 +1,19 @@
-"""SNAPR-004 R12: hotkey -> overlay, this build against SNAPR-001 (f15969b), same bench.
+"""Hotkey -> overlay: this checkout's build against an older one, measured by the same bench.
 
-Builds snapr at f15969b in a temporary worktree (its own target folder) and this checkout's
-snapr and snapr-bench, all with the same toolchain. Then runs the capture bench on each in
-turn, alternating which goes first, for --pairs pairs. SNAPR-001's snapr knows only --trace
-and has no toast, so both get --no-settings and --no-toast: both run with the default hotkey,
-no auto-save, and no wait for a toast between captures.
+Builds snapr at --base (a commit or tag; the default is SNAPR-001, f15969b) in a temporary
+worktree with its own target folder, and this checkout's snapr and snapr-bench, all with the
+same toolchain. Then runs the capture bench on each in turn, alternating which goes first, for
+--pairs pairs. Both run with --no-settings and --no-toast: the default hotkey, no auto-save, and
+no wait for a toast between captures, which every base build understands.
 
 Pass (--assert): over the pairs, the median of
   key_to_visible_median_ms   (hotkey -> overlay window visible, outside view)
-is at most SNAPR-001's + 0.3 ms, and the median of
+is at most the base's + 0.3 ms, and the median of
   internal_overlay_median_ms (snapr's own trace: hotkey -> first overlay frame composited)
-is at most SNAPR-001's + 0.3 ms (owner, 2026-11-24: same margin as the visible check).
+is at most the base's + 0.3 ms (owner, 2026-11-24). SNAPR-003 R12 runs it against
+snapr-004-done and also needs the bar in every first frame of this build.
 Moves the real mouse and keyboard (the bench's synthetic hotkey and drags). snapr.exe must not
-be running. Writes tasks/SNAPR-004.evidence/overlay-ab.json.
+be running. Writes --out (default tasks/SNAPR-004.evidence/overlay-ab.json).
 """
 import argparse
 import json

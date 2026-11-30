@@ -41,6 +41,11 @@ fn target_opacity(view: &BarView<'_>) -> f32 {
     }
 }
 
+/// Whether blitting the bar's picture puts a bar with buttons on the screen.
+fn shows(layout: &BarLayout, surface: Rect, screen: Rect, opacity: f32) -> bool {
+    !layout.items.is_empty() && opacity > 0.0 && surface.intersect(&screen).is_some()
+}
+
 fn pointed_button(view: &BarView<'_>) -> Option<usize> {
     let p = view.hover?;
     view.layout.items.iter().position(|(_, r)| r.contains(p))
@@ -96,9 +101,10 @@ impl BarLayer {
         view: &BarView<'_>,
         origin: Point,
         now: Instant,
-    ) {
+        screen: Rect,
+    ) -> bool {
         let Some((bitmap, surface)) = &self.shown else {
-            return;
+            return false;
         };
         let opacity = self.opacity.value(now, view.animate);
         let t = progress(self.pointed_since, now, view.animate);
@@ -122,6 +128,7 @@ impl BarLayer {
                 }
             }
         }
+        shows(view.layout, *surface, screen, opacity)
     }
 
     /// Lays the previous look of the two buttons that changed over the new one.
@@ -200,5 +207,39 @@ unsafe fn draw_tooltip(
         for brush in brushes {
             brush.SetOpacity(1.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bar_counts_only_when_it_can_be_seen() {
+        let item = snapr_core::bar::BarItem {
+            id: 1,
+            icon: snapr_core::bar::BarIcon::Close,
+            label: String::new(),
+            monogram: None,
+            exe_name: None,
+            window_count: 0,
+            active: false,
+            separator_before: false,
+            action: snapr_core::bar::BarAction::Close,
+        };
+        let surface = Rect::from_size(100, 10, 200, 40);
+        let screen = Rect::from_size(0, 0, 1920, 1080);
+        let bar = BarLayout {
+            items: vec![(item, surface)],
+            ..Default::default()
+        };
+        assert!(shows(&bar, surface, screen, 1.0));
+        assert!(
+            !shows(&BarLayout::default(), surface, screen, 1.0),
+            "no buttons"
+        );
+        assert!(!shows(&bar, surface, screen, 0.0), "fully transparent");
+        let away = Rect::from_size(4000, 10, 200, 40);
+        assert!(!shows(&bar, away, screen, 1.0), "off the screen");
     }
 }

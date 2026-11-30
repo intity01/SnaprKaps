@@ -135,6 +135,13 @@ fn wait_and_copy(
         let src_tex: ID3D11Texture2D =
             unsafe { access.GetInterface() }.map_err(|e| WindowCaptureError::Os(e.message()))?;
 
+        // A window that grew since the pool was made reports more content than the surface
+        // holds; a box past its edge would copy nothing.
+        let mut held = D3D11_TEXTURE2D_DESC::default();
+        // SAFETY: writes the description of the live texture.
+        unsafe { src_tex.GetDesc(&mut held) };
+        let (w, h) = (w.min(held.Width), h.min(held.Height));
+
         let desc = D3D11_TEXTURE2D_DESC {
             Width: w,
             Height: h,

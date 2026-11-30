@@ -7,6 +7,8 @@ use crate::report::{max, median, num, Result};
 pub const MAX_FRAMED_CLIPBOARD_MS: f64 = 60.0;
 pub const MAX_APP_CLIPBOARD_MS: f64 = 150.0;
 pub const MAX_SETTINGS_FIRST_FRAME_MS: f64 = 300.0;
+/// R6: app icons follow the first overlay frame within this.
+pub const MAX_ICONS_MS: f64 = 100.0;
 
 /// What a run measured besides plain captures. Capture times are in `Result::up_to_clipboard`.
 #[derive(Debug, Clone)]
@@ -14,14 +16,19 @@ pub enum Extra {
     /// A 1920×1080 capture with the frame on.
     Framed,
     /// A click on an app's button on the Mode Bar, while another window covers the app's.
-    AppButton,
+    AppButton {
+        /// App buttons in the first frame of a new snapr's first overlay.
+        first_frame_apps: Option<f64>,
+        /// First overlay frame of a new snapr to its app icons arriving.
+        icons_ms: Option<f64>,
+    },
     /// The settings window opened from the tray menu.
     Settings(Settings),
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct Settings {
-    /// snapr's trace: menu choice → first frame, first window and the rest.
+    /// Click on the menu item → settings window visible (outside), first window and the rest.
     pub cold: Vec<f64>,
     pub warm: Vec<f64>,
     /// Working set after the last settings window closed.
@@ -37,11 +44,27 @@ impl Extra {
                 median(&r.up_to_clipboard),
                 MAX_FRAMED_CLIPBOARD_MS,
             )),
-            Extra::AppButton => c.push(check(
-                "app button click to clipboard (outside), median ms",
-                median(&r.up_to_clipboard),
-                MAX_APP_CLIPBOARD_MS,
-            )),
+            Extra::AppButton {
+                first_frame_apps,
+                icons_ms,
+            } => {
+                c.push(check(
+                    "app button click to clipboard (outside), median ms",
+                    median(&r.up_to_clipboard),
+                    MAX_APP_CLIPBOARD_MS,
+                ));
+                c.push(Check {
+                    name: "app buttons in the first overlay frame (at least)".into(),
+                    value: *first_frame_apps,
+                    limit: 1.0,
+                    pass: first_frame_apps.is_some_and(|n| n >= 1.0),
+                });
+                c.push(check(
+                    "app icons after the first overlay frame, ms",
+                    *icons_ms,
+                    MAX_ICONS_MS,
+                ));
+            }
             Extra::Settings(s) => {
                 c.push(check(
                     "settings first frame, first window, ms",
@@ -65,6 +88,17 @@ impl Extra {
 
     /// Extra JSON members for the report, starting with a comma, or nothing.
     pub fn to_json(&self) -> String {
+        if let Extra::AppButton {
+            first_frame_apps,
+            icons_ms,
+        } = self
+        {
+            return format!(
+                ",\"first_frame_apps\":{},\"icons_ms\":{}",
+                num(*first_frame_apps),
+                num(*icons_ms)
+            );
+        }
         let Extra::Settings(s) = self else {
             return String::new();
         };
@@ -100,8 +134,22 @@ mod tests {
     fn framed_and_app_runs_check_only_their_own_limit() {
         assert!(passes(&run(Extra::Framed, 60.0)));
         assert!(!passes(&run(Extra::Framed, 60.1)));
-        assert!(passes(&run(Extra::AppButton, 150.0)));
-        assert!(!passes(&run(Extra::AppButton, 150.1)));
+        let app = |icons_ms| Extra::AppButton {
+            first_frame_apps: Some(1.0),
+            icons_ms,
+        };
+        assert!(passes(&run(app(Some(100.0)), 150.0)));
+        assert!(!passes(&run(app(Some(100.0)), 150.1)));
+        assert!(!passes(&run(app(Some(100.1)), 10.0)));
+        assert!(!passes(&run(app(None), 10.0)), "icons never arrived");
+        let bare = Extra::AppButton {
+            first_frame_apps: Some(0.0),
+            icons_ms: Some(10.0),
+        };
+        assert!(
+            !passes(&run(bare, 10.0)),
+            "no app button in the first frame"
+        );
         let mut failed = run(Extra::Framed, 10.0);
         failed.failures = 1;
         assert!(!passes(&failed));

@@ -52,6 +52,15 @@ pub fn finish_bar_setup(
     );
     spawn_icons(app.owner, &open_apps, &groups, &app.overlay);
     let (app_x, app_y) = first_app_button(&bar_layout);
+    let first_frame_apps = app
+        .initial_bar
+        .as_ref()
+        .map_or(0, |(.., layout)| app_buttons(layout));
+    if app.known_apps != groups {
+        app.known_apps.clone_from(&groups);
+        // Rebuilt at the next hotkey; the overlay already holds this bar's picture.
+        app.initial_bar = None;
+    }
 
     Session {
         selection,
@@ -65,6 +74,7 @@ pub fn finish_bar_setup(
             bar_in_first_frame: app.overlay.stats().bar_in_first_frame,
             app_x,
             app_y,
+            first_frame_apps,
             ..Default::default()
         },
         bar_monitor,
@@ -76,6 +86,14 @@ pub fn finish_bar_setup(
         bar_hidden: false,
         bar_animate,
     }
+}
+
+fn app_buttons(layout: &BarLayout) -> usize {
+    layout
+        .items
+        .iter()
+        .filter(|(it, _)| it.exe_name.is_some())
+        .count()
 }
 
 /// Where snapr-bench clicks to capture an app; (0, 0) when the bar has no app button.

@@ -1,6 +1,6 @@
 //! Popup rows (screens, overflow apps, an app's windows) and where the popup goes.
 
-use super::items::{all_screens_name, monogram, screen_name, screen_number, truncate};
+use super::items::{all_screens_label, monogram, screen_label, screen_number, truncate};
 use crate::apps_list::AppGroup;
 use crate::bar::{BarAction, BarIcon, BarInput, PopupItem, PopupKind};
 use crate::geometry::Rect;
@@ -45,13 +45,13 @@ pub(crate) fn place_popup(
             .map(|idx| {
                 row(
                     BarIcon::Screen(screen_number(idx)),
-                    screen_name(input.thai, idx),
+                    screen_label(input, idx),
                     BarAction::CaptureMonitor(idx),
                 )
             })
             .chain(std::iter::once(row(
                 BarIcon::AllScreens,
-                all_screens_name(input.thai).into(),
+                all_screens_label(input),
                 BarAction::CaptureAllMonitors,
             )))
             .collect(),

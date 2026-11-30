@@ -3,15 +3,12 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, EnumDisplaySettingsW, BITMAPINFOHEADER, DEVMODEW, ENUM_CURRENT_SETTINGS,
+    ClientToScreen, EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
 };
-use windows::Win32::System::DataExchange::{
-    AddClipboardFormatListener, CloseClipboard, GetClipboardData, OpenClipboard,
-};
+use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -229,27 +226,6 @@ pub fn menu_of(pid: u32) -> Option<RECT> {
         }
     }
     None
-}
-
-/// Width and height of the picture on the clipboard.
-pub fn clipboard_image_size() -> Option<(i32, i32)> {
-    const CF_DIB: u32 = 8;
-    // Another program may hold the clipboard for a moment after it changes.
-    // SAFETY: opens, reads and closes the clipboard on this thread; the locked memory is a
-    // DIB, which starts with a BITMAPINFOHEADER, and is only read while locked.
-    unsafe {
-        wait_until(Duration::from_millis(500), || OpenClipboard(None).is_ok())?;
-        let size = GetClipboardData(CF_DIB).ok().and_then(|h| {
-            let memory = HGLOBAL(h.0);
-            let header = GlobalLock(memory) as *const BITMAPINFOHEADER;
-            let size = (!header.is_null() && GlobalSize(memory) >= size_of::<BITMAPINFOHEADER>())
-                .then(|| ((*header).biWidth, (*header).biHeight.abs()));
-            let _ = GlobalUnlock(memory);
-            size
-        });
-        let _ = CloseClipboard();
-        size
-    }
 }
 
 /// True when the foreground window differs from `before` and covers the primary monitor,

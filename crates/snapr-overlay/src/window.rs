@@ -7,8 +7,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
-    VK_SHIFT,
+    GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_F4, VK_LWIN, VK_MENU,
+    VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{w, Result};
@@ -166,7 +166,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             push(Sel(SelectionEvent::Up(screen_point(hwnd, lparam))));
         }
         WM_RBUTTONDOWN => push(OverlayEvent::RightClick(screen_point(hwnd, lparam))),
-        WM_KEYDOWN => {
+        // Alt combinations and F10 arrive as system keys; bar shortcuts may use them.
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
             // SAFETY: plain GetKeyState modifier queries.
             let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
             push(OverlayEvent::Key {
@@ -176,7 +177,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 shift: down(VK_SHIFT.0),
                 win: down(VK_LWIN.0) || down(VK_RWIN.0),
             });
+            // Alt+F4 keeps its meaning; the other system keys must not open a menu or beep.
+            if msg == WM_SYSKEYDOWN && wparam.0 != VK_F4.0 as usize {
+                return LRESULT(0);
+            }
         }
+        WM_SYSCHAR => return LRESULT(0),
+        WM_SYSCOMMAND if (wparam.0 as u32 & 0xFFF0) == SC_KEYMENU => return LRESULT(0),
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE && is_visible(hwnd) => {
             push(Sel(SelectionEvent::Cancel))
         }

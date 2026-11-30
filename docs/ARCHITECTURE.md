@@ -150,12 +150,14 @@ Win32 message loop) and `glow`/OpenGL (a new GL context per window, no reuse of 
 
 ## The capture bar
 
-`snapr-core` lays the bar out as plain rectangles (modes, screens, apps, popups, hint) and
+`snapr-core` filters the open windows (`window_filter`), lays the bar out as plain rectangles (modes, screens, apps, popups, hint) and
 answers hit tests, so all of it is unit tested without a window. `snapr-overlay` draws it
 with Direct2D: vector icons, a tooltip, and the bar rendered once into an offscreen bitmap
 that later frames copy; fades run from a window timer only while one is in progress. The bar
-is in the overlay's first frame, so it does not delay the overlay. Open windows are listed
-after that frame; their icons are read from each executable on a worker thread
+is in the overlay's first frame. Listing the open windows there would delay the overlay, so
+that frame shows the apps listed last (at startup, after saving settings, or by the previous
+capture), pre-drawn in a bitmap; the windows are listed again right after it and the bar is
+redrawn if anything changed. Their icons are read from each executable on a worker thread
 (`ExtractIconExW`: the shell's lookup keeps several libraries loaded) and appear when ready.
 
 An app button captures one window with its own Windows.Graphics.Capture session
@@ -173,7 +175,9 @@ editor receives the capture without it and applies the frame on export.
 
 Both are egui pages on the editor thread, so nothing of them is loaded until opened. The app
 passes in a set of functions (probe a hotkey, apply settings, startup state), which keeps the
-window free of capture state. When the last editor or settings window closes, the thread
+window free of capture state. Recording a shortcut installs a `WH_KEYBOARD_LL` hook on that
+thread (`record_hook`) for as long as a shortcut box waits: held and reserved combinations never
+arrive as window messages. It keeps key presses only while the settings window is in front. When the last editor or settings window closes, the thread
 clears and flushes its Direct3D context and trims the working set.
 
 ## Settings and auto-save
@@ -181,8 +185,11 @@ clears and flushes its Direct3D context and trims the working set.
 `snapr-settings` parses `%APPDATA%\snapr\settings.toml` field by field. It is written only
 by setup and the settings window: `toml_edit` changes the keys in place so comments survive,
 the new text goes to a temporary file that is renamed over the old one, and a file changed on
-disk since it was read is not overwritten without asking. New hotkeys are registered before
-the old ones are released. When reading, a bad field keeps its default and adds one line to a
+disk since it was read is not overwritten without asking; one that cannot be parsed is replaced
+only after a second confirmation. The values to write are found by comparing with the file as
+it is at that moment. Applying settings registers the new hotkeys next to the old ones
+(`snapr-settings::rebind`), writes the file, and only then releases the old ones; a refused key
+or a failed write releases the new ones instead, so the old keys never stop working. When reading, a bad field keeps its default and adds one line to a
 single warning. The warning is a message box on its own thread, not a tray balloon, because
 Windows can hide balloons from every app (Focus assist and notification settings), and the box
 must not block capturing.

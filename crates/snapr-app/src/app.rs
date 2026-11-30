@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use snapr_annotate::frame::Framer;
 use snapr_annotate::Image;
 use snapr_capture::{monitors, CaptureJob, Gpu};
-use snapr_core::bar::BarLayout;
-use snapr_core::{CaptureMode, Monitor, Point, Rect, Selection};
+use snapr_core::apps_list::AppGroup;
+use snapr_core::{CaptureMode, Point, Rect, Selection};
 use snapr_overlay::Overlay;
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
@@ -53,7 +53,9 @@ pub struct App {
     pub(super) last_region: Option<Rect>,
     pub(super) last_image: Option<Rc<Image>>,
     pub(super) framer: Framer,
-    pub(super) initial_bar: Option<(Monitor, usize, CaptureMode, BarLayout)>,
+    /// The apps listed last, which the next first frame draws.
+    pub(super) known_apps: Vec<AppGroup>,
+    pub(super) initial_bar: Option<app_capture::FirstBar>,
 }
 
 impl App {
@@ -70,16 +72,14 @@ impl App {
         // Warm up D2D/DirectWrite + static Mode Bar now so the first hotkey press is fast.
         let desktop = monitors::current().0;
         overlay.prepare(&gpu, &desktop)?;
-        let mon = app_capture::bar_monitor(&desktop, None);
-        let init_layout = bar_view::build_layout(
-            mon,
-            desktop.monitors().len(),
+        let known_apps = app_capture::listed_apps(&settings);
+        let first_bar = app_capture::warm_first_bar(
+            &mut overlay,
+            &desktop,
             CaptureMode::Region,
-            &[],
-            None,
+            &known_apps,
             &settings,
         );
-        let _ = overlay.warm_bar(&init_layout, mon.dpi);
         let toast = Toast::new(owner, toast_clicked)?;
         trim_memory();
         let editor_config = crate::config::editor_config(
@@ -104,13 +104,9 @@ impl App {
             mode: CaptureMode::Region,
             last_region: None,
             last_image: None,
-            framer: Framer::default(),
-            initial_bar: Some((
-                mon,
-                desktop.monitors().len(),
-                CaptureMode::Region,
-                init_layout,
-            )),
+            framer: Framer::in_language(crate::host::thai_ui()),
+            known_apps,
+            initial_bar: Some(first_bar),
         })
     }
 
@@ -122,7 +118,7 @@ impl App {
         self.overlay.take_events();
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
-            crate::host::warn(&format!("Capture failed: {e}"));
+            crate::host::capture_failed(&e);
         }
     }
 
@@ -142,6 +138,7 @@ impl App {
             bar_monitor,
             desktop.monitors().len(),
             self.mode,
+            &self.known_apps,
             &self.settings,
         );
 
@@ -178,6 +175,19 @@ impl App {
         Ok(())
     }
 
+    /// Lists the apps again and pre-draws the bar, after the settings changed.
+    pub(super) fn prepare_first_bar(&mut self) {
+        let desktop = monitors::current().0;
+        self.known_apps = app_capture::listed_apps(&self.settings);
+        self.initial_bar = Some(app_capture::warm_first_bar(
+            &mut self.overlay,
+            &desktop,
+            self.mode,
+            &self.known_apps,
+            &self.settings,
+        ));
+    }
+
     pub fn on_app_icons(&mut self) {
         app_capture::on_app_icons(self);
     }
@@ -186,7 +196,10 @@ impl App {
         crate::host::stop_watchdog(self.owner);
         if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
             self.abort();
-            crate::host::warn("Screen capture did not respond. Please try again.");
+            crate::host::warn(crate::host::pick(
+                "การจับภาพหน้าจอไม่ตอบสนอง ลองอีกครั้ง",
+                "Screen capture did not respond. Please try again.",
+            ));
         }
     }
 
@@ -210,13 +223,13 @@ impl App {
                 self.overlay.activate();
                 if let Err(e) = shown {
                     self.abort();
-                    crate::host::warn(&format!("Capture failed: {e}"));
+                    crate::host::capture_failed(&e);
                 }
             }
             Ok(None) => {}
             Err(e) => {
                 self.abort();
-                crate::host::warn(&format!("Capture failed: {e}"));
+                crate::host::capture_failed(&e);
             }
         }
     }
@@ -247,7 +260,10 @@ impl App {
                     s.timings.width = r.width();
                     s.timings.height = r.height();
                 }
-                Err(e) => crate::host::warn(&format!("Could not copy the capture: {e}")),
+                Err(e) => {
+                    let what = crate::host::pick("คัดลอกภาพไม่ได้", "Could not copy the capture");
+                    crate::host::warn(&format!("{what}: {e}"))
+                }
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());

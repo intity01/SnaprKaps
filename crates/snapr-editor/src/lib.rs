@@ -8,6 +8,7 @@ mod bar;
 mod canvas;
 mod cursor;
 mod dialogs;
+mod fields;
 mod frame_panel;
 mod frame_preview;
 mod gfx;
@@ -18,13 +19,16 @@ mod paint;
 mod place;
 mod prefs_bar;
 pub mod prefs_bridge;
+mod prefs_conflict;
 mod prefs_key_state;
 mod prefs_keys;
+mod prefs_pins;
 mod prefs_slots;
 mod prefs_tabs;
 mod prefs_ui;
 mod prefs_widgets;
 mod prefs_win;
+mod record_hook;
 mod runner;
 mod setup_ui;
 mod shortcuts;
@@ -51,7 +55,7 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
 pub use output::default_name;
-pub use prefs_bridge::{AppCandidate, PrefsHost, PrefsPage, SaveOutcome};
+pub use prefs_bridge::{AppCandidate, AppPicture, PrefsHost, PrefsPage, SaveOutcome};
 
 pub(crate) const WM_OPEN: u32 = WM_APP + 1;
 
@@ -146,10 +150,17 @@ impl Editors {
         std::thread::Builder::new()
             .name("snapr-editor".into())
             .spawn(move || runner::run(rx, id_tx, count, config))
-            .map_err(|e| format!("The editor could not start: {e}"))?;
-        let thread = id_rx
-            .recv()
-            .map_err(|_| "The editor stopped while starting.".to_string())?;
+            .map_err(|e| {
+                let what = place::pick("เปิด editor ไม่ได้", "The editor could not start");
+                format!("{what}: {e}")
+            })?;
+        let thread = id_rx.recv().map_err(|_| {
+            place::pick(
+                "editor หยุดทำงานระหว่างเปิด",
+                "The editor stopped while starting.",
+            )
+            .to_string()
+        })?;
         Ok(Self { thread, tx, open })
     }
 

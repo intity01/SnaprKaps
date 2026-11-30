@@ -107,10 +107,10 @@ fn colorref(c: egui::Color32) -> COLORREF {
 }
 
 /// A dark title bar in the toolbar's colour (Windows 11; older builds ignore the colours).
-pub fn dark_title(hwnd: HWND) {
+pub fn dark_title(hwnd: HWND, caption: egui::Color32, text: egui::Color32) {
     let on: i32 = 1;
-    let caption = colorref(phantom_kit::theme::BG_WINDOW);
-    let text = colorref(phantom_kit::theme::TEXT_PRIMARY);
+    let caption = colorref(caption);
+    let text = colorref(text);
     // SAFETY: each pointer is to a live local of the size passed.
     unsafe {
         let _ = DwmSetWindowAttribute(
@@ -131,6 +131,15 @@ pub fn dark_title(hwnd: HWND) {
             &text as *const COLORREF as *const c_void,
             4,
         );
+    }
+}
+
+/// `th` on a Thai Windows, otherwise `en`.
+pub fn pick<'a>(th: &'a str, en: &'a str) -> &'a str {
+    if thai_ui() {
+        th
+    } else {
+        en
     }
 }
 

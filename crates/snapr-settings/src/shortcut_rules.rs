@@ -1,14 +1,18 @@
 //! Validation rules for global, capture-bar and editor shortcuts.
 
 use crate::hotkey::{global_alone_ok, Hotkey, VK_DELETE, VK_ESCAPE, VK_PRINT_SCREEN, VK_TAB};
-use crate::Settings;
+use crate::{qualified_label, Settings};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShortcutIssueKind {
     WindowsReserved(&'static str),
     GlobalSingleKeyNotAllowed,
-    Duplicate { other_field: &'static str },
+    Duplicate {
+        other_field: &'static str,
+    },
     TakenByOtherApp,
+    /// Plain Esc always cancels the overlay, so no other bar action can use it.
+    EscAlwaysCancels,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +104,18 @@ pub fn validate_all(s: &Settings) -> Vec<ShortcutIssue> {
             }
         }
     }
-    check_scoped(&s.bar_keys.entries(), &globals, &mut issues);
+    let bar = s.bar_keys.assigned();
+    check_scoped(&bar, &globals, &mut issues);
+    for &(field, key) in &bar {
+        if field != "bar_keys.cancel" && key == Hotkey::plain(VK_ESCAPE) {
+            // The duplicate report against `cancel` would say the same thing less clearly.
+            issues.retain(|i| i.field != field);
+            issues.push(ShortcutIssue {
+                field,
+                kind: ShortcutIssueKind::EscAlwaysCancels,
+            });
+        }
+    }
     check_scoped(&s.editor_keys.entries(), &globals, &mut issues);
     issues
 }
@@ -148,10 +163,18 @@ pub fn issue_message(issue: &ShortcutIssue, thai: bool) -> String {
             }
         }
         ShortcutIssueKind::Duplicate { other_field } => {
+            let other_field = qualified_label(other_field, thai);
             if thai {
                 format!("ซ้ำกับ {other_field}")
             } else {
                 format!("Duplicates {other_field}")
+            }
+        }
+        ShortcutIssueKind::EscAlwaysCancels => {
+            if thai {
+                "Esc ใช้ยกเลิกเสมอ เลือกปุ่มอื่น".into()
+            } else {
+                "Esc always cancels; choose another key".into()
             }
         }
         ShortcutIssueKind::TakenByOtherApp => {
@@ -230,6 +253,23 @@ mod tests {
                     other_field: "hotkey"
                 }
             )));
+    }
+
+    #[test]
+    fn plain_esc_is_only_for_cancelling_the_bar() {
+        let mut s = Settings::default();
+        s.bar_keys.cancel = Hotkey::plain(b'Q' as u32);
+        s.bar_keys.hide = Hotkey::plain(VK_ESCAPE);
+        let issues = validate_all(&s);
+        assert_eq!(
+            issues,
+            vec![ShortcutIssue {
+                field: "bar_keys.hide",
+                kind: ShortcutIssueKind::EscAlwaysCancels,
+            }]
+        );
+        // The editor's own Esc (deselect) is not touched.
+        assert!(validate_all(&Settings::default()).is_empty());
     }
 
     #[test]

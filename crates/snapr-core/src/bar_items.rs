@@ -36,6 +36,16 @@ pub(crate) fn all_screens_name(thai: bool) -> &'static str {
     }
 }
 
+/// The screen's name with its shortcut, for the screens that have one.
+pub(crate) fn screen_label(input: &BarInput<'_>, idx: usize) -> String {
+    let key = input.keys.screens.get(idx).map_or("", String::as_str);
+    with_key(&screen_name(input.thai, idx), key)
+}
+
+pub(crate) fn all_screens_label(input: &BarInput<'_>) -> String {
+    with_key(all_screens_name(input.thai), &input.keys.all_screens)
+}
+
 pub(crate) fn screen_number(idx: usize) -> u8 {
     u8::try_from(idx + 1).unwrap_or(u8::MAX)
 }
@@ -101,7 +111,7 @@ pub(crate) fn static_items(
                 ..button(
                     10 + idx as u32,
                     BarIcon::Screen(screen_number(idx)),
-                    screen_name(thai, idx),
+                    screen_label(input, idx),
                     BarAction::CaptureMonitor(idx),
                 )
             });
@@ -109,7 +119,7 @@ pub(crate) fn static_items(
         out.push(button(
             99,
             BarIcon::AllScreens,
-            all_screens_name(thai).into(),
+            all_screens_label(input),
             BarAction::CaptureAllMonitors,
         ));
     }

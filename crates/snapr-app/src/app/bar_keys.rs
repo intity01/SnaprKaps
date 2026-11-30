@@ -29,6 +29,7 @@ pub(super) fn handle_key(app: &mut App, vk: u32, ctrl: bool, alt: bool, shift: b
         }
         return;
     }
+    let pressed = |k: Hotkey| key_matches(k, vk, ctrl, alt, shift, win);
     if key_matches(bk.hide, vk, ctrl, alt, shift, win) {
         toggle_bar(app);
     } else if key_matches(bk.region, vk, ctrl, alt, shift, win) {
@@ -37,6 +38,14 @@ pub(super) fn handle_key(app: &mut App, vk: u32, ctrl: bool, alt: bool, shift: b
         exec_action(app, BarAction::SetMode(CaptureMode::Window));
     } else if key_matches(bk.fullscreen, vk, ctrl, alt, shift, win) {
         exec_action(app, BarAction::SetMode(CaptureMode::Fullscreen));
+    } else if bk.all_screens.is_some_and(pressed) {
+        exec_action(app, BarAction::CaptureAllMonitors);
+    } else if let Some(idx) = bk.screens.iter().position(|k| k.is_some_and(pressed)) {
+        // A key for a monitor that is not connected does nothing.
+        let connected = |s: &super::Session| idx < s.desktop.monitors().len();
+        if app.session.as_ref().is_some_and(connected) {
+            exec_action(app, BarAction::CaptureMonitor(idx));
+        }
     } else {
         for (idx, key) in bk.apps.iter().enumerate() {
             if key_matches(*key, vk, ctrl, alt, shift, win) {
