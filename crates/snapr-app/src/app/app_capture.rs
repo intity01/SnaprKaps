@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use snapr_capture::apps::OpenApp;
 use snapr_capture::icons::AppIcon;
-use snapr_capture::{readback, window_capture, Gpu};
+use snapr_capture::window_capture::{self, WindowCaptureError};
+use snapr_capture::{readback, Gpu};
 use snapr_core::apps_list::AppGroup;
 use snapr_core::bar::BarLayout;
 use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect};
@@ -98,6 +99,16 @@ pub fn on_app_icons(app: &mut App) {
     redraw_active(app);
 }
 
+/// A failed app capture ends in a warning toast, never a dialog that must be closed.
+fn notice(app: &App, error: WindowCaptureError) {
+    let thai = crate::host::thai_ui();
+    let mut at = POINT::default();
+    // SAFETY: plain query with a valid out pointer.
+    let _ = unsafe { GetCursorPos(&mut at) };
+    app.toast
+        .show_notice(error.title(thai), error.message(thai), at);
+}
+
 pub fn capture_app_window(app: &mut App, hwnd: isize) {
     crate::host::stop_watchdog(app.owner);
     app.overlay.hide();
@@ -109,7 +120,7 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
         _ => match Gpu::new() {
             Ok(g) => g,
             Err(e) => {
-                crate::host::warn(&format!("Capture failed: {e}"));
+                notice(app, WindowCaptureError::Os(e.message()));
                 return;
             }
         },
@@ -123,17 +134,10 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
                 .and_then(|mapped| app.put_on_clipboard(mapped));
             match copied {
                 Ok(copied) => app.after_copy(copied, None),
-                Err(e) => crate::host::warn(&format!("Could not copy the window: {e}")),
+                Err(e) => notice(app, WindowCaptureError::Os(e.message())),
             }
         }
-        Err(err) => {
-            let thai = crate::host::thai_ui();
-            let mut at = POINT::default();
-            // SAFETY: plain query with a valid out pointer.
-            let _ = unsafe { GetCursorPos(&mut at) };
-            app.toast
-                .show_notice(err.title(thai), err.message(thai), at);
-        }
+        Err(err) => notice(app, err),
     }
     app.gpu = Some(gpu);
     trim_memory();

@@ -34,8 +34,9 @@ pub fn settings_text(folder: Option<&Path>) -> String {
     s
 }
 
-struct Files {
-    trace: PathBuf,
+/// A run's temporary files, deleted when dropped.
+pub struct Files {
+    pub trace: PathBuf,
     settings: PathBuf,
     folder: PathBuf,
 }
@@ -48,7 +49,8 @@ impl Drop for Files {
     }
 }
 
-pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measured, String> {
+/// Starts a snapr of its own with the settings `text` and waits until it is ready.
+pub fn start(args: &Args, name: &str, text: &str) -> Result<(Snapr, Files), String> {
     if process::already_running() {
         return Err("snapr is already running; quit it from the tray first".into());
     }
@@ -57,11 +59,7 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
         .clone()
         .or_else(process::default_app)
         .ok_or("snapr.exe not found; build it or pass --app")?;
-    let tag = format!(
-        "snapr-bench-{}{}",
-        std::process::id(),
-        if autosave { "-autosave" } else { "" }
-    );
+    let tag = format!("snapr-bench-{}-{name}", std::process::id());
     let tmp = std::env::temp_dir();
     let files = Files {
         trace: tmp.join(format!("{tag}.jsonl")),
@@ -69,16 +67,8 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
         folder: tmp.join(&tag),
     };
     let _ = std::fs::remove_file(&files.trace);
-    let folder = autosave.then_some(files.folder.as_path());
-    std::fs::write(&files.settings, settings_text(folder))
+    std::fs::write(&files.settings, text)
         .map_err(|e| format!("cannot write {}: {e}", files.settings.display()))?;
-    if autosave {
-        std::fs::create_dir_all(&files.folder)
-            .map_err(|e| format!("cannot create {}: {e}", files.folder.display()))?;
-    }
-    if args.no_settings && autosave {
-        return Err("--no-settings cannot run the autosave scenario".into());
-    }
     let settings = (!args.no_settings).then_some(files.settings.as_path());
     let mut snapr = Snapr::launch(&app, &files.trace, settings)
         .map_err(|e| format!("cannot start {}: {e}", app.display()))?;
@@ -86,6 +76,22 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
     if !snapr.is_alive() {
         return Err("snapr exited at startup".into());
     }
+    Ok((snapr, files))
+}
+
+pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measured, String> {
+    if args.no_settings && autosave {
+        return Err("--no-settings cannot run the autosave scenario".into());
+    }
+    // The folder shares the settings file's tag so that one `Files` drop removes both.
+    let name = if autosave { "autosave" } else { "plain" };
+    let folder = std::env::temp_dir().join(format!("snapr-bench-{}-{name}", std::process::id()));
+    if autosave {
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| format!("cannot create {}: {e}", folder.display()))?;
+    }
+    let text = settings_text(autosave.then_some(folder.as_path()));
+    let (snapr, files) = start(args, name, &text)?;
     let mut r = Measured {
         name: if autosave { "snapr-autosave" } else { "snapr" },
         runs: args.runs,
@@ -109,7 +115,7 @@ pub fn bench(args: &Args, clip: &ClipboardWatch, autosave: bool) -> Result<Measu
             Err(step) => {
                 r.failures += 1;
                 eprintln!("run {}: {}: {step}", i + 1, r.name);
-                input::escape();
+                watch::dismiss_snapr();
             }
         }
         sleep(SETTLE);

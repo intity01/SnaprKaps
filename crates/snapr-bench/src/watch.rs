@@ -3,12 +3,15 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS,
+    ClientToScreen, EnumDisplaySettingsW, BITMAPINFOHEADER, DEVMODEW, ENUM_CURRENT_SETTINGS,
 };
-use windows::Win32::System::DataExchange::AddClipboardFormatListener;
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, CloseClipboard, GetClipboardData, OpenClipboard,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -175,6 +178,77 @@ pub fn close(class: PCWSTR) {
         if let Ok(h) = FindWindowW(class, None) {
             let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
+    }
+}
+
+/// Closes whatever a failed round left open in snapr (the overlay or the tray menu), with
+/// messages to snapr's own windows. A real Esc key would go to whichever window is in front,
+/// which can be the user's own program.
+pub fn dismiss_snapr() {
+    const VK_ESCAPE: usize = 0x1B;
+    if let Some(overlay) = find_visible(OVERLAY) {
+        // SAFETY: posting a key message to snapr's own overlay window.
+        let _ = unsafe { PostMessageW(Some(overlay), WM_KEYDOWN, WPARAM(VK_ESCAPE), LPARAM(0)) };
+    }
+    // SAFETY: asks snapr's own main window to end its menu.
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("snapr.main"), None) {
+            let _ = PostMessageW(Some(h), WM_CANCELMODE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// Asks snapr (process `pid`) to open its tray menu, as a right click on the icon would.
+pub fn open_tray_menu(pid: u32) -> Option<()> {
+    // snapr's tray callback message (`WM_APP + 1`).
+    const WM_TRAY: u32 = WM_APP + 1;
+    // SAFETY: posting to snapr's own main window.
+    unsafe {
+        let h = FindWindowW(w!("snapr.main"), None).ok()?;
+        // A click on the icon would let snapr come to the front; pass that right on.
+        let _ = AllowSetForegroundWindow(pid);
+        let click = LPARAM(WM_RBUTTONUP as isize);
+        PostMessageW(Some(h), WM_TRAY, WPARAM(0), click).ok()
+    }
+}
+
+/// Screen rectangle of the popup menu that process `pid` has open. Every menu window is
+/// looked at: Windows keeps hidden ones around, so the first one found may not be ours.
+pub fn menu_of(pid: u32) -> Option<RECT> {
+    let mut last = None;
+    // SAFETY: read-only window queries with valid out pointers.
+    unsafe {
+        while let Ok(h) = FindWindowExW(None, last, w!("#32768"), None) {
+            let mut owner = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut owner));
+            if owner == pid && IsWindowVisible(h).as_bool() {
+                let mut r = RECT::default();
+                return GetWindowRect(h, &mut r).ok().map(|_| r);
+            }
+            last = Some(h);
+        }
+    }
+    None
+}
+
+/// Width and height of the picture on the clipboard.
+pub fn clipboard_image_size() -> Option<(i32, i32)> {
+    const CF_DIB: u32 = 8;
+    // Another program may hold the clipboard for a moment after it changes.
+    // SAFETY: opens, reads and closes the clipboard on this thread; the locked memory is a
+    // DIB, which starts with a BITMAPINFOHEADER, and is only read while locked.
+    unsafe {
+        wait_until(Duration::from_millis(500), || OpenClipboard(None).is_ok())?;
+        let size = GetClipboardData(CF_DIB).ok().and_then(|h| {
+            let memory = HGLOBAL(h.0);
+            let header = GlobalLock(memory) as *const BITMAPINFOHEADER;
+            let size = (!header.is_null() && GlobalSize(memory) >= size_of::<BITMAPINFOHEADER>())
+                .then(|| ((*header).biWidth, (*header).biHeight.abs()));
+            let _ = GlobalUnlock(memory);
+            size
+        });
+        let _ = CloseClipboard();
+        size
     }
 }
 

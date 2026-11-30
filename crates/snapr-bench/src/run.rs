@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::report::Result as Measured;
 use crate::watch::{self, ClipboardWatch};
-use crate::{input, snapr, Args, Target};
+use crate::{extras, input, snapr, Args, Target};
 
 pub const SETTLE: Duration = Duration::from_millis(400);
 pub const WAIT: Duration = Duration::from_secs(4);
@@ -47,6 +47,11 @@ pub fn main(args: Args) -> i32 {
             Err(e) => return fail(&e),
         }
     }
+    if args.targets.contains(&Target::Snapr) {
+        if let Err(e) = extra_scenarios(&args, &clip, &mut results) {
+            return fail(&e);
+        }
+    }
     let json: Vec<String> = results.iter().map(|r| r.to_json(is_snapr(r))).collect();
     let out = format!("{{\"results\":[{}]}}", json.join(","));
     println!("{out}");
@@ -78,6 +83,29 @@ pub fn main(args: Args) -> i32 {
     } else {
         0
     }
+}
+
+fn extra_scenarios(
+    args: &Args,
+    clip: &ClipboardWatch,
+    results: &mut Vec<Measured>,
+) -> std::result::Result<(), String> {
+    for blur in [false, true].into_iter().filter(|_| args.scenario.frame) {
+        sleep(Duration::from_secs(1));
+        results.push(extras::framed(args, clip, blur)?);
+    }
+    for frame in [false, true]
+        .into_iter()
+        .filter(|_| args.scenario.app_button)
+    {
+        sleep(Duration::from_secs(1));
+        results.push(extras::app_button(args, clip, frame)?);
+    }
+    if args.scenario.settings {
+        sleep(Duration::from_secs(1));
+        results.push(extras::settings_window(args)?);
+    }
+    Ok(())
 }
 
 fn fail(msg: &str) -> i32 {
@@ -164,7 +192,10 @@ fn bench_snipping_tool(args: &Args, clip: &ClipboardWatch) -> Measured {
             Err(step) => {
                 r.failures += 1;
                 eprintln!("run {}: Snipping Tool: {step}", i + 1);
-                input::escape();
+                // Only into the Snipping Tool's own full-screen overlay.
+                if watch::fullscreen_foreground_other_than(before) {
+                    input::escape();
+                }
             }
         }
         sleep(Duration::from_millis(1500));

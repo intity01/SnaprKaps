@@ -6,13 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added (SNAPR-003)
+
+- First-run setup and a settings window (opened from the tray, loaded only then) with a
+  shortcut manager: record keys, warnings for reserved, taken and duplicate keys, Try, reset.
+- Shortcuts for the whole screen, the same region again and the last capture in the editor.
+- The capture bar: icon buttons with names on hover for modes, screens and open apps, a hint
+  line, Tab to hide it, and options for position, fading, size and animation.
+- Capturing an app's window from the bar even when it is covered.
+- Frames (gradient, colour, picture or blur background; padding, corners, shadow, aspect,
+  window bar) for captures and in the editor.
+- Start with Windows, for both the installer and the Store version.
+- `snapr-bench --scenario frame|app|settings`, and a check of idle private memory.
+
+### Changed (SNAPR-003)
+
+- snapr now writes `settings.toml` (from setup and the settings window), keeping comments, and
+  applies changes without a restart.
+- App icons are read from each executable instead of through the Windows shell, and the last
+  capture is held in memory once. Idle private memory is about 133 MB (limit 135 MB).
+
+### Fixed (SNAPR-003)
+
+- The tray menu could be dismissed as soon as it opened, every other time.
+- A failed app capture shows a warning thumbnail instead of a dialog, and a settings file that
+  cannot be written when setup is closed is reported.
+
 ### Known issues
 
-- In the benchmark, some pen strokes still miss one refresh (13–15 ms between two frames on this
-  144 Hz display, 6.9 ms per refresh: 2 of 20 strokes in the 2026-11-29 run, 11 of 17 in an
-  earlier 2026-11-24 run); each frame's work is under 1 ms. The benchmark's pen-gap check
-  therefore still fails. It does not show in `pen_stall --real`; the difference is not found
-  (`tasks/SNAPR-004.log.md`).
+- In the benchmark, some pen strokes miss one refresh (up to 13.9 ms between two frames on a
+  144 Hz display, 11 of 20 strokes in the 2026-11-30 run) although each frame's work is about
+  1 ms; SNAPR-004's build does the same on this machine. The pen-gap check therefore fails.
 - In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
   the next 30 rounds and in the 2026-11-29 run, and the earlier cause is not found.
 - In the 2026-11-29 five-pair overlay A/B run (`tasks/SNAPR-004.evidence/overlay-ab-docs.json`),

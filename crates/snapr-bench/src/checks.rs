@@ -25,7 +25,7 @@ pub struct Check {
     pub pass: bool,
 }
 
-fn check(name: &str, value: Option<f64>, limit: f64) -> Check {
+pub fn check(name: &str, value: Option<f64>, limit: f64) -> Check {
     Check {
         name: name.into(),
         pass: value.is_some_and(|v| v <= limit),
@@ -37,6 +37,9 @@ fn check(name: &str, value: Option<f64>, limit: f64) -> Check {
 impl Result {
     /// The checks for this run. Only meaningful for snapr.
     pub fn checks(&self) -> Vec<Check> {
+        if let Some(x) = &self.extra {
+            return x.checks(self);
+        }
         let mut c = vec![
             check("failed runs", Some(self.failures as f64), 0.0),
             check(

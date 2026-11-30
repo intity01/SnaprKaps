@@ -23,6 +23,9 @@ pub struct Timings {
     /// Auto-save was on for this capture.
     pub autosave: bool,
     pub bar_in_first_frame: bool,
+    /// Centre of the bar's first app button on screen; (0, 0) when there is none.
+    pub app_x: i32,
+    pub app_y: i32,
     pub frames: u32,
     pub max_frame_ms: f64,
     pub width: i32,
@@ -37,7 +40,7 @@ impl Timings {
                 "{{\"hotkey_to_overlay_ms\":{:.3},\"prepare_ms\":{:.3},\"overlay_to_frozen_ms\":{:.3},",
                 "\"up_to_clipboard_ms\":{:.3},\"up_to_toast_ms\":{:.3},\"autosave\":{},",
                 "\"bar_in_first_frame\":{},\"frames\":{},\"max_frame_ms\":{:.3},",
-                "\"width\":{},\"height\":{},\"copied\":{}}}"
+                "\"width\":{},\"height\":{},\"copied\":{},\"app_x\":{},\"app_y\":{}}}"
             ),
             self.hotkey_to_overlay_ms,
             self.prepare_ms,
@@ -50,7 +53,9 @@ impl Timings {
             self.max_frame_ms,
             self.width,
             self.height,
-            self.copied
+            self.copied,
+            self.app_x,
+            self.app_y
         )
     }
 }

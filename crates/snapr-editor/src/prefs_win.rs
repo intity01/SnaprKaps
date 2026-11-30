@@ -35,6 +35,8 @@ pub struct PrefsView {
     opened: Option<(Instant, bool)>,
     report: Option<Reporter>,
     thai: bool,
+    /// Something that went wrong while closing, for the runner to show.
+    pub close_problem: Option<String>,
 }
 
 fn destroy_on_err<T>(hwnd: HWND, r: windows61::core::Result<T>) -> windows::core::Result<T> {
@@ -89,6 +91,7 @@ impl PrefsView {
             opened: Some(opened),
             report,
             thai,
+            close_problem: None,
         })
     }
 
@@ -262,11 +265,13 @@ impl PrefsView {
         };
     }
 
-    fn cleanup_on_close(&self) {
+    fn cleanup_on_close(&mut self) {
         (self.host.arm_try)(None);
         if self.page == PrefsPage::Setup && !self.setup.finished {
             if let Some(p) = &self.host.settings_path {
-                let _ = write_commented_defaults_if_missing(p);
+                if let Err(e) = write_commented_defaults_if_missing(p) {
+                    self.close_problem = Some(format!("Could not save the settings file: {e}"));
+                }
             }
         }
         // SAFETY: destroying our own window on its owning thread.

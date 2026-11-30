@@ -23,12 +23,11 @@ synthetic keypress and drag for both tools):
        alt="Hotkey to overlay: snapr 4.3 ms, Snipping Tool 412.8 ms. Release to clipboard: snapr 7.4 ms, Snipping Tool 54.6 ms.">
 </p>
 
-snapr's overlay reaches its first composited frame in 10.1 ms (a stricter inside view), and
-`snapr.exe` is about 3 MB (the editor's egui and tiny-skia are linked in;
-`tasks/SNAPR-002.evidence/exe-size.txt`).
+snapr's overlay reaches its first composited frame in about 11 ms (a stricter inside view),
+and `snapr.exe` is about 4.5 MB (the editor's egui and tiny-skia are linked in).
 
 Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
-but the private memory is about 130 MB. Almost all of that is the Direct3D device and
+but the private memory is about 133 MB. Almost all of that is the Direct3D device and
 overlay renderer, which snapr keeps ready so the overlay appears in milliseconds instead of
 over 100 ms.
 
@@ -38,84 +37,109 @@ Snipping Tool as the full-screen window that takes the foreground), which is why
 yourself (see below).
 
 The race above was measured before the editor was added. On the current build
-(`--scenario all`, 20 runs, 2026-11-29, `tasks/SNAPR-004.evidence/bench-docs.json`):
+(`--scenario all`, 20 runs, 2026-11-30, `tasks/SNAPR-003.evidence/bench-docs.json`):
 
-<!-- results: tasks/SNAPR-004.evidence/bench-docs.json -->
+<!-- results: tasks/SNAPR-003.evidence/bench-docs.json -->
 | | |
 | --- | --- |
-| Hotkey to overlay visible (median) | 4.8 ms <!-- snapr/key_to_visible_median_ms --> |
-| Hotkey to first overlay frame composited, snapr's own trace (median) | 10.9 ms <!-- snapr/internal_overlay_median_ms --> |
-| Release to clipboard (median) | 6.9 ms <!-- snapr/up_to_clipboard_median_ms --> |
-| Release to thumbnail toast (median) | 9.1 ms <!-- snapr/up_to_toast_median_ms --> |
-| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 81 ms / 45 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
-| Pen stroke on a 1920×1080 image: slowest frame's work | 0.9 ms <!-- snapr/editor/pen_max_frame_ms --> |
-| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 14.5 ms; 2 of 20 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
+| Hotkey to overlay visible (median) | 4.0 ms <!-- snapr/key_to_visible_median_ms --> |
+| Hotkey to first overlay frame composited, snapr's own trace (median) | 11.1 ms <!-- snapr/internal_overlay_median_ms --> |
+| Release to clipboard (median) | 5.5 ms <!-- snapr/up_to_clipboard_median_ms --> |
+| Release to thumbnail toast (median) | 7.4 ms <!-- snapr/up_to_toast_median_ms --> |
+| With the frame on, 1920×1080: release to clipboard, gradient / blurred background (median) | 27 ms / 37 ms <!-- snapr-frame/up_to_clipboard_median_ms snapr-frame-blur/up_to_clipboard_median_ms --> |
+| App button click to clipboard, covered 1280×800 window, frame off / on (median) | 88 ms / 94 ms <!-- snapr-app-button/up_to_clipboard_median_ms snapr-app-button-frame/up_to_clipboard_median_ms --> |
+| Tray menu to settings window: first window / later windows (median) | 49 ms / 20 ms <!-- snapr-settings/settings/cold_first_frame_ms snapr-settings/settings/warm_first_frame_median_ms --> |
+| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 82 ms / 44 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
+| Pen stroke on a 1920×1080 image: slowest frame's work | 1.1 ms <!-- snapr/editor/pen_max_frame_ms --> |
+| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 13.9 ms; 11 of 20 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
 | Editor rounds that failed | 0 of 20 <!-- snapr/editor/failures snapr/editor/rounds --> |
-| Working set idle / after closing every editor | 2.9 MB / 8.4 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb --> |
-| Private memory idle / after an editor was opened and closed | 128 MB / 237 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
-| With auto-save on: release to clipboard (median); files written | 7.2 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
+| Working set idle / after closing every editor / after closing the settings window | 2.9 MB / 0.7 MB / 0.8 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb snapr-settings/settings/after_close_working_set_mb --> |
+| Private memory idle / after an editor was opened and closed | 133 MB / 258 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
+| With auto-save on: release to clipboard (median); files written | 5.4 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
 <!-- /results -->
 
-`python tasks/check_docs.py` checks every number in this table against that file.
-
-Zooming and panning a 1920×1080 image (64% to 800%, Space + drag, Ctrl+wheel) costs at most
-0.75 ms of work per frame: it only moves the canvas tiles, nothing is drawn again
-(`snapr-editor/examples/pen_stall.rs`, `tasks/SNAPR-004.evidence/zoom-pan.txt`).
+`python tasks/check_docs.py --evidence tasks/SNAPR-003.evidence/bench-docs.json` checks every
+number in these tables against the evidence files.
 
 **Known issues.**
 
-- While drawing with the pen in the benchmark, some strokes still miss one refresh (14.1–14.5 ms
-  between two frames on this 144 Hz display, 6.9 ms per refresh: 2 of 20 strokes in this run;
-  an earlier 2026-11-24 run saw 11 of 17 at 13–15 ms), although each frame's work is under 1 ms
-  (0.9 ms). Before SNAPR-004 the worst gap was 35 ms: during a real mouse drag Windows kept
-  switching the editor window between composition and overlay planes, and each switch stalled
-  `Present`. The editor now uses a swap chain that is always composed, which removed those
-  stalls; why one refresh is still missed in the benchmark, but not in `pen_stall --real`, is
-  not found (`tasks/SNAPR-004.log.md`, `tasks/SNAPR-004.evidence/pen-stall.txt`).
-- In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
-  the next 30 rounds and in the 2026-11-29 run (`bench-docs.json`), and the earlier cause is not
-  found.
+- While drawing with the pen in the benchmark, some strokes miss one refresh (up to 13.9 ms
+  between two frames on this 144 Hz display, 6.9 ms per refresh; 11 of 20 strokes in this run),
+  although each frame's work is about 1 ms, so the benchmark's pen-gap check fails. SNAPR-004's
+  build does the same when run in turn with this one on the same machine (5–7 of 20 strokes
+  over the limit, against 6–8). The cause is not found.
+- A program whose executable has no icon of its own (for example one hosted by
+  `ApplicationFrameHost`) shows its initial on the capture bar.
 
-Against SNAPR-001, built from its commit and measured with the same benchmark, five pairs in
-turn (`tasks/overlay_ab.py`, `tasks/SNAPR-004.evidence/overlay-ab-docs.json`):
+Against SNAPR-004, built from its commit and measured with the same benchmark, five pairs in
+turn (`tasks/overlay_ab.py`, `tasks/SNAPR-003.evidence/overlay-ab-docs.json`):
 
-<!-- results: tasks/SNAPR-004.evidence/overlay-ab-docs.json -->
-| | SNAPR-001 | Now |
+<!-- results: tasks/SNAPR-003.evidence/overlay-ab-docs.json -->
+| | SNAPR-004 | With the capture bar |
 | --- | --- | --- |
-| Hotkey to overlay visible (median of the pairs' medians) | 4.79 ms | 5.13 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
-| First overlay frame composited (median of medians) | 9.26 ms | 9.74 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
+| Hotkey to overlay visible (median of the pairs' medians) | 3.86 ms | 3.88 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
+| First overlay frame composited (median of medians) | 11.08 ms | 11.25 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
 <!-- /results -->
-
-The overlay used to appear about 1 ms later than in SNAPR-001: the thumbnail of the previous
-capture was hidden before the overlay was shown, and hiding it took 0.7–1.4 ms. It is now
-hidden right after. In the 2026-11-29 five-pair A/B run (`overlay-ab-docs.json`), both medians
-exceeded the `+0.3 ms` assert margin (`+0.345 ms` visible, `+0.483 ms` composited) amid
-run-to-run variance (SNAPR-001 alone ranged 4.63–5.35 ms visible and 8.65–9.87 ms composited
-across the pairs).
-
-After an editor has been opened, snapr keeps more private memory (the editor's Direct3D
-device, driver caches and fonts; see the table). Opening and closing the editor 20 times in a
-row in a test program with no capture device or overlay (`snapr-editor/examples/cycles.rs`,
-`tasks/SNAPR-002.evidence/cycles.txt`; it starts at 72 MB) adds about 15 MB after the first
-window and then grows slowly (167 → 175 MB over the next 17 cycles).
 
 ## Use
 
+### First run
+
+The first start opens a short setup: the capture shortcut (with a **Try** button that checks
+the key reaches snapr), apps to pin on the capture bar, the frame, then auto-save and **Start
+snapr with Windows**. Closing it part way keeps the defaults and it does not open again;
+**Settings → About** can run it again.
+
 ### Capture
 
-- **Ctrl+Alt+S** (or the hotkey in your settings): start a capture.
+- **Ctrl+Alt+S** (or your own shortcut): start a capture.
 - **Drag** to select a region. The selection can span monitors.
 - **Click without dragging** to capture the window under the pointer. While you point, that
   window is highlighted. Over the desktop background, a click takes the whole monitor.
 - **Esc** or **right click**: cancel. The clipboard is left untouched.
-- **Tray icon**: left click captures, right click shows the menu.
+- **Tray icon**: left click captures, right click shows Capture, Settings and Exit.
+
+| Shortcut (works anywhere) | Action |
+| --- | --- |
+| Ctrl+Alt+S | Start a capture |
+| Ctrl+Alt+F | Capture the screen under the pointer at once |
+| Ctrl+Alt+R | Capture the same region again |
+| Ctrl+Alt+E | Open the last capture in the editor |
 
 The image goes to the clipboard first. Then a thumbnail appears in the bottom-right corner of
 that monitor for 4 seconds (it stays while the pointer is on it). It never takes focus and is
 left out of later captures. **Click** it to open the editor; **right click** dismisses it.
 
-A window capture is what is on screen inside the window's frame: anything covering the window
-is captured too. Rounded Windows 11 corners keep a few pixels of what is behind them.
+A window capture by click is what is on screen inside the window's frame: anything covering
+the window is captured too. Rounded Windows 11 corners keep a few pixels of what is behind
+them.
+
+### Capture bar
+
+While a capture is open, a small bar at the top of the screen offers, as icons with a name on
+hover:
+
+- **Region, Window, Full screen** (keys 1, 2, 3).
+- **Screen buttons**, one per monitor and one for all of them.
+- **App buttons** (keys 4–9): pinned apps first, then the others from the front window back. A click captures
+  that app's window even when other windows cover it. Right click an app with several windows
+  to pick one; apps that do not fit are in the **more** list.
+- **Close**.
+
+**Tab** hides or shows the bar for the current capture. **Settings → Capture Bar** sets the
+hint line under the bar, fading it until the pointer is on it, one screen button instead of
+one per monitor, 4 or 6 app buttons, top or bottom, and the short animations.
+
+A protected window (for example video with DRM) may come out black; Windows decides that.
+
+### Frame
+
+A frame puts the capture on a background with padding, rounded corners and a shadow:
+gradients made by snapr, a solid colour, your own picture, or a blur of the capture itself;
+free, 16:9, 1:1 or 4:3; and an optional window bar with three dots. It is **off** by default.
+When on, the clipboard, the thumbnail and auto-save all get the framed picture. The editor
+opens the capture without the frame, has a **Frame** panel with a live preview for that image,
+and adds the frame on Copy and Save.
 
 ### Editor
 
@@ -149,6 +173,8 @@ at the top right.
 | Ctrl+S | Save as PNG, JPG (quality 90), PDF (one page, lossless at 96 DPI), or WebP (lossless) |
 | Esc | Deselect |
 
+These are the defaults; **Settings → Shortcuts** changes any of them.
+
 Every shape stays editable (move, recolour, change width, retype text), also after you copy:
 click an existing shape with any tool to select and move or resize it, or drag on empty space to
 draw a new shape. Zooming never changes the exported image. Saving remembers the last chosen
@@ -162,36 +188,67 @@ sit slightly off.
 
 ### Settings
 
-snapr reads `%APPDATA%\snapr\settings.toml` when it starts. It never creates or changes the
-file; without one, the defaults below apply. Any setting that cannot be used falls back to its
-default on its own, and snapr shows one warning listing what it ignored.
+Right click the tray icon and choose **Settings**. Tabs: Shortcuts, Capture Bar, Frame,
+Auto-save & Editor, General, About. **Save** applies at once, without restarting.
+
+To change a shortcut, click its box and press the keys. snapr says when Windows keeps that
+key for itself, when another app has it, or when it duplicates another shortcut. A shortcut
+that works anywhere needs Ctrl, Alt or Win; PrintScreen, Pause and F13–F24 may be used alone.
+Win+Shift+S cannot be used: Windows keeps it for its own Snipping Tool. A new shortcut is
+registered before the old one is let go.
+
+The settings live in `%APPDATA%\snapr\settings.toml`. snapr writes it when you press Save or
+finish setup (and, if you close setup part way, writes a file of commented-out defaults).
+Saving keeps your comments. If the file changed on disk while the window was open, snapr asks
+whether to reload it or overwrite it. Editing the file by hand takes effect at the next start.
+Any setting that cannot be used falls back to its default on its own, and snapr shows one
+warning listing what it ignored.
 
 ```toml
-hotkey = "Ctrl+Alt+S"        # Ctrl / Alt / Shift / Win + a letter, digit, F1–F24 or PrintScreen
+hotkey = "Ctrl+Alt+S"
 palette = ["#FF3B30", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#BF5AF2", "#000000", "#FFFFFF"]
-width = 4                    # starting stroke width, 1–64
+width = 4                      # starting stroke width, 1–64
 autosave = false
-autosave_folder = 'D:\Shots' # optional; default is your Pictures folder + \snapr
+autosave_folder = 'D:\Shots'    # optional; default is your Pictures folder + \snapr
+pinned_apps = ["brave.exe"]
+
+[bar]
+hint = true
+position = "top"               # or "bottom"
+max_apps = 6                   # or 4
+
+[frame]
+enabled = false
+background = "slate_dusk"      # a gradient name, "#RRGGBB", "blur" or "image:C:\\path.png"
+padding = 64
+corner_radius = 12
+shadow = 0.55
+aspect = "auto"                # "16:9", "1:1" or "4:3"
+window_bar = false
 ```
 
-A key alone (without Ctrl, Alt or Win) is only accepted for PrintScreen and F1–F24.
-Win+Shift+S cannot be used: Windows keeps it for its own Snipping Tool. If the chosen hotkey
-is taken by another app, snapr falls back to Ctrl+Alt+S and tells you.
+### Start with Windows
 
-Changes take effect the next time snapr starts.
+Tick it in setup or **Settings → General**. The installer version uses your account's
+startup list (`HKCU\...\Run`, value `snapr`); the Microsoft Store version uses a Windows
+startup task. If you turned snapr off in Windows (Task Manager or Settings), snapr says so
+and links to the Windows page.
 
 ### Auto-save
 
-With `autosave = true`, every capture is also written to the folder as
+With auto-save on, every capture is also written to the folder as
 `snapr_YYYY-MM-DD_HH-MM-SS.png` (local time), and every Ctrl+C or Ctrl+S in the editor writes
 `..._edited.png`. Existing files are never overwritten: a name that is taken gets `_2`, `_3`
 and so on. Files are written on a background thread after the clipboard copy, so capturing is
 not slowed down. If a file cannot be written, snapr shows a warning and carries on.
 
-### What snapr writes
+### Updates, and what snapr writes
 
-Nothing leaves your computer: snapr never uses the network. It writes to disk only when
-auto-save is on or when you press Ctrl+S in the editor.
+`snapr.exe` has no network code (`tasks/check_offline.py` checks it) and sends nothing. When
+a separate `snapr-update.exe` sits next to it (installer version only), **Settings → About**
+shows **Check for updates**, which starts that program. snapr writes to disk only: the
+settings file, the start-with-Windows entry when you tick it, files you save, and auto-save
+files when it is on.
 
 ## Build
 
@@ -215,6 +272,9 @@ cargo build --release --workspace
 .\target\release\snapr-bench.exe --runs 5 --target snippingtool   # the Windows Snipping Tool
 ```
 
+`--scenario frame`, `app` and `settings` measure framed captures, the capture bar's app
+button (on test windows of the benchmark's own) and the settings window from the tray menu.
+
 `--scenario autosave` runs the captures a second time with auto-save on, into a temporary
 folder, and checks that every capture was written. `--scenario editor` then opens the editor
 from the toast in each run, draws one pen stroke and closes it. snapr runs with its own
@@ -237,7 +297,7 @@ crates/
   snapr-clipboard  CF_DIBV5 (+ PNG) in one copy
   snapr-annotate   editor model: shapes, tools, undo, render and export (no unsafe)
   snapr-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit
-  snapr-settings   settings file parser and auto-save writer (no unsafe)
+  snapr-settings   settings file, shortcut rules and auto-save writer (no unsafe)
   snapr-app        the snapr binary: hotkey, tray, toast, capture flow
   snapr-bench      latency benchmark for snapr and the Snipping Tool
 ```

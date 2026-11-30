@@ -109,6 +109,9 @@ pub(crate) fn run(
             match p.next_paint() {
                 Some(t) if t <= now => {
                     if matches!(p.paint(&gpu), Status::Closed) {
+                        if let (Some(m), Some(show)) = (p.close_problem.take(), &config.problem) {
+                            show(m);
+                        }
                         prefs = None;
                     }
                 }

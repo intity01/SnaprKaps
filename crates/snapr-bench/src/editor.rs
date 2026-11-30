@@ -22,7 +22,7 @@ pub fn rounds(runs: usize, clip: &ClipboardWatch, snapr: &Snapr) -> Editor {
         if let Err(step) = one_round(clip, &mut e) {
             e.failures += 1;
             eprintln!("editor round {}: {step}", i + 1);
-            input::escape();
+            watch::dismiss_snapr();
             watch::close(watch::EDITOR);
         }
         sleep(SETTLE);

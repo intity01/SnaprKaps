@@ -7,6 +7,9 @@
 mod checks;
 #[cfg(windows)]
 mod editor;
+mod extra;
+#[cfg(windows)]
+mod extras;
 #[cfg(windows)]
 mod input;
 #[cfg(windows)]
@@ -16,6 +19,8 @@ mod report;
 mod run;
 #[cfg(windows)]
 mod snapr;
+#[cfg(windows)]
+mod target;
 #[cfg(windows)]
 mod watch;
 
@@ -34,6 +39,22 @@ pub struct Scenario {
     pub autosave: bool,
     /// Editor rounds after the captures: click the toast, draw with the pen, close.
     pub editor: bool,
+    /// Full-screen captures with the frame on (default and blurred background).
+    pub frame: bool,
+    /// Clicks on a covered window's app button, with the frame off and on.
+    pub app_button: bool,
+    /// The settings window opened from the tray menu.
+    pub settings: bool,
+}
+
+impl Scenario {
+    const ALL: Scenario = Scenario {
+        autosave: true,
+        editor: true,
+        frame: true,
+        app_button: true,
+        settings: true,
+    };
 }
 
 #[derive(Debug)]
@@ -89,12 +110,10 @@ impl Args {
                         "capture" => {}
                         "autosave" => s.autosave = true,
                         "editor" => s.editor = true,
-                        "all" => {
-                            *s = Scenario {
-                                autosave: true,
-                                editor: true,
-                            }
-                        }
+                        "frame" => s.frame = true,
+                        "app" => s.app_button = true,
+                        "settings" => s.settings = true,
+                        "all" => *s = Scenario::ALL,
                         t => return Err(format!("unknown scenario: {t}")),
                     }
                 }
@@ -109,7 +128,7 @@ impl Args {
 }
 
 const USAGE: &str = "usage: snapr-bench [--runs N] [--target snapr|snippingtool|both] \
-[--scenario capture|autosave|editor|all]... [--json out.json] [--assert] [--app path\\to\\snapr.exe] [--no-settings] [--no-toast]";
+[--scenario capture|autosave|editor|frame|app|settings|all]... [--json out.json] [--assert] [--app path\\to\\snapr.exe] [--no-settings] [--no-toast]";
 
 #[cfg(windows)]
 fn main() {
@@ -161,13 +180,15 @@ mod tests {
 
     #[test]
     fn scenarios_add_up() {
-        let all = Scenario {
-            autosave: true,
-            editor: true,
-        };
-        assert_eq!(parse(&["--scenario", "all"]).unwrap().scenario, all);
-        let s = parse(&["--scenario", "editor", "--scenario", "autosave"]).unwrap();
-        assert_eq!(s.scenario, all);
+        assert_eq!(
+            parse(&["--scenario", "all"]).unwrap().scenario,
+            Scenario::ALL
+        );
+        let mut every = Vec::new();
+        for name in ["editor", "autosave", "frame", "app", "settings"] {
+            every.extend(["--scenario", name]);
+        }
+        assert_eq!(parse(&every).unwrap().scenario, Scenario::ALL);
         let s = parse(&["--scenario", "capture"]).unwrap();
         assert_eq!(s.scenario, Scenario::default());
         assert!(parse(&["--scenario", "video"]).is_err());

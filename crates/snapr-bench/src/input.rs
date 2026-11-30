@@ -136,6 +136,19 @@ pub fn drag_paced(from: (i32, i32), to: (i32, i32), steps: i32, step: Duration) 
     longest.as_secs_f64() * 1000.0
 }
 
+/// Moves the pointer to `at` without pressing anything.
+pub fn move_to(at: (i32, i32)) {
+    send(&[mouse(at.0, at.1, MOUSE_EVENT_FLAGS(0))]);
+    sleep(Duration::from_millis(30));
+}
+
+/// Moves to `at` and presses the left button, leaving [`release`] to the caller to time.
+pub fn press(at: (i32, i32)) {
+    move_to(at);
+    send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTDOWN)]);
+    sleep(Duration::from_millis(30));
+}
+
 pub fn release(at: (i32, i32)) {
     send(&[mouse(at.0, at.1, MOUSEEVENTF_LEFTUP)]);
 }

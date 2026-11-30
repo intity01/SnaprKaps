@@ -2,7 +2,7 @@
 
 use snapr_capture::{apps, toplevel, CaptureJob};
 use snapr_core::apps_list;
-use snapr_core::bar::{self, BarAction, PopupKind};
+use snapr_core::bar::{self, BarAction, BarLayout, PopupKind};
 use snapr_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
 use snapr_overlay::{BarView, OverlayEvent};
 
@@ -51,6 +51,7 @@ pub fn finish_bar_setup(
         }),
     );
     spawn_icons(app.owner, &open_apps, &groups, &app.overlay);
+    let (app_x, app_y) = first_app_button(&bar_layout);
 
     Session {
         selection,
@@ -62,6 +63,8 @@ pub fn finish_bar_setup(
             hotkey_to_overlay_ms: crate::trace::ms(t_overlay - t0),
             prepare_ms: crate::trace::ms(t_ready - t0),
             bar_in_first_frame: app.overlay.stats().bar_in_first_frame,
+            app_x,
+            app_y,
             ..Default::default()
         },
         bar_monitor,
@@ -73,6 +76,17 @@ pub fn finish_bar_setup(
         bar_hidden: false,
         bar_animate,
     }
+}
+
+/// Where snapr-bench clicks to capture an app; (0, 0) when the bar has no app button.
+fn first_app_button(layout: &BarLayout) -> (i32, i32) {
+    layout
+        .items
+        .iter()
+        .find(|(it, _)| it.exe_name.is_some())
+        .map_or((0, 0), |(_, r)| {
+            ((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+        })
 }
 
 pub fn rebuild_and_draw(app: &mut App) {

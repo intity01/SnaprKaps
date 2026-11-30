@@ -1,5 +1,7 @@
 //! Statistics and the JSON report. Platform-free so it is unit tested.
 
+use crate::extra::Extra;
+
 pub fn median(values: &[f64]) -> Option<f64> {
     if values.is_empty() {
         return None;
@@ -53,6 +55,8 @@ pub struct Result {
     /// With auto-save on: (captures copied, files found in the folder).
     pub files: Option<(usize, usize)>,
     pub editor: Option<Editor>,
+    /// Set for the frame, app-button and settings runs, which have their own checks.
+    pub extra: Option<Extra>,
 }
 
 /// Editor rounds: capture, click the toast, draw with the pen, close.
@@ -140,6 +144,9 @@ impl Result {
         }
         if let Some(e) = &self.editor {
             s += &format!(",\"editor\":{}", e.to_json());
+        }
+        if let Some(x) = &self.extra {
+            s += &x.to_json();
         }
         if with_checks {
             let checks: Vec<String> = self

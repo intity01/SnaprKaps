@@ -43,7 +43,7 @@ capture's startup cost if it ran in front of the overlay, which is why the overl
 
 Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
 context stay alive between captures. The working set is trimmed to ~3 MB, but the private
-commit is ~130 MB, mostly GPU driver allocations. Creating them on demand instead would
+commit is ~133 MB, mostly GPU driver allocations. Creating them on demand instead would
 add the device creation to a capture: about 191 ms for the first device in a process
 (`tasks/SNAPR-002.evidence/device-time.txt`).
 
@@ -148,13 +148,44 @@ Win32 message loop) and `glow`/OpenGL (a new GL context per window, no reuse of 
 `egui-directx11` 0.8 is the last release for egui 0.31 and builds on `windows` 0.61, so
 `snapr-editor` uses 0.61 for its Direct3D types only.
 
+## The capture bar
+
+`snapr-core` lays the bar out as plain rectangles (modes, screens, apps, popups, hint) and
+answers hit tests, so all of it is unit tested without a window. `snapr-overlay` draws it
+with Direct2D: vector icons, a tooltip, and the bar rendered once into an offscreen bitmap
+that later frames copy; fades run from a window timer only while one is in progress. The bar
+is in the overlay's first frame, so it does not delay the overlay. Open windows are listed
+after that frame; their icons are read from each executable on a worker thread
+(`ExtractIconExW`: the shell's lookup keeps several libraries loaded) and appear when ready.
+
+An app button captures one window with its own Windows.Graphics.Capture session
+(`snapr-capture::window_capture`), which gives the window's pixels even when it is covered. A
+closed, minimised or silent window ends in a warning thumbnail within a second.
+
+## Frames
+
+`snapr-annotate::frame` computes the layout and renders the background, shadow, corners and
+window bar on the CPU with no `unsafe`; backgrounds are cached between captures. With the
+frame on, the framed picture goes to the clipboard, the thumbnail and auto-save, while the
+editor receives the capture without it and applies the frame on export.
+
+## Settings window and setup
+
+Both are egui pages on the editor thread, so nothing of them is loaded until opened. The app
+passes in a set of functions (probe a hotkey, apply settings, startup state), which keeps the
+window free of capture state. When the last editor or settings window closes, the thread
+clears and flushes its Direct3D context and trims the working set.
+
 ## Settings and auto-save
 
-`snapr-settings` parses `%APPDATA%\snapr\settings.toml` (read once at start, never written)
-field by field: a bad field keeps its default and adds one line to a single warning. The
-warning is a message box on its own thread, not a tray balloon, because Windows can hide
-balloons from every app (Focus assist and notification settings), and the box must not block
-capturing.
+`snapr-settings` parses `%APPDATA%\snapr\settings.toml` field by field. It is written only
+by setup and the settings window: `toml_edit` changes the keys in place so comments survive,
+the new text goes to a temporary file that is renamed over the old one, and a file changed on
+disk since it was read is not overwritten without asking. New hotkeys are registered before
+the old ones are released. When reading, a bad field keeps its default and adds one line to a
+single warning. The warning is a message box on its own thread, not a tray balloon, because
+Windows can hide balloons from every app (Focus assist and notification settings), and the box
+must not block capturing.
 
 Auto-save hands the image to a writer thread after the clipboard copy is done. That thread
 encodes the PNG and creates the file with `create_new`, adding `_2`, `_3`… when a name is
@@ -170,7 +201,7 @@ taken, so nothing is overwritten. Failures come back to the UI thread as a warni
 | `snapr-clipboard` | Writing `CF_DIBV5` with a single copy, plus PNG and text for the editor. | Win32 calls |
 | `snapr-annotate` | The editor model: shapes, tools, undo/redo, CPU render and export, PNG encoding, font fallback. | forbidden |
 | `snapr-editor` | Editor windows on their own thread: Win32, Direct3D 11 swap chains, egui + phantom-kit, copy and save. | Win32/COM calls |
-| `snapr-settings` | Settings file parser, hotkey text, auto-save writer thread. | forbidden |
+| `snapr-settings` | Settings file reader and writer, shortcut rules, start-with-Windows logic, auto-save writer thread. | forbidden |
 | `snapr-app` | The `snapr` binary: single instance, global hotkey, tray icon, toast, message loop, capture flow. | Win32 calls |
 | `snapr-bench` | Measures snapr and the Snipping Tool from outside with the same synthetic input. | Win32 calls |
 
@@ -213,5 +244,5 @@ never read or touched.
 
 ## Not done yet
 
-HDR tone mapping, scrolling capture, OCR, pinning, screen recording, a full-screen capture key,
-a settings window and Thai text shaping in the editor are planned for later work.
+HDR tone mapping, scrolling capture, OCR, pinning, screen recording and Thai text shaping in
+the editor are planned for later work.
