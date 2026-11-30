@@ -20,6 +20,7 @@ mod reveal;
 mod startup_win;
 #[cfg(windows)]
 mod toast;
+mod toast_close;
 #[cfg(windows)]
 mod toast_draw;
 #[cfg(windows)]

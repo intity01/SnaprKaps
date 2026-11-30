@@ -34,10 +34,12 @@ pub fn thumb_size(w: u32, h: u32, dpi: u32) -> (i32, i32) {
 /// the caption needs).
 pub fn toast_size(w: u32, h: u32, dpi: u32, caption: bool) -> (i32, i32) {
     let (tw, th) = thumb_size(w, h, dpi);
-    if !caption {
-        return (tw, th);
-    }
     let s = |v: i32| v * dpi as i32 / 96;
+    // A tiny picture still gets a toast with room for the close button beside the click.
+    let least = s(crate::toast_close::MIN_TOAST);
+    if !caption {
+        return (tw.max(least), th.max(least));
+    }
     (tw.max(s(CAPTION_MIN_W)), th + s(CAPTION_H))
 }
 
@@ -111,6 +113,7 @@ pub fn paint(hwnd: HWND, hdc: HDC, img: &Image, saved: Option<&Path>) {
     let cap = if saved.is_some() { s(CAPTION_H) } else { 0 };
     let (tw, th) = thumb_size(img.width, img.height, dpi as u32);
     let left = (rc.right - tw) / 2;
+    let top = (rc.bottom - cap - th).max(0) / 2;
     let bmi = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -134,7 +137,7 @@ pub fn paint(hwnd: HWND, hdc: HDC, img: &Image, saved: Option<&Path>) {
         StretchDIBits(
             hdc,
             left,
-            0,
+            top,
             tw,
             th,
             0,
@@ -241,7 +244,8 @@ pub fn paint_notice(hwnd: HWND, hdc: HDC, title: &str, body: &str) {
         let mut r1 = RECT {
             left: s(14),
             top: s(12),
-            right: rc.right - s(10),
+            // Clear of the close button.
+            right: rc.right - s(32),
             bottom: s(34),
         };
         text(hdc, title, &mut r1, s(14), 600, 0x00DC_E3E6);
@@ -286,5 +290,9 @@ mod tests {
             (CAPTION_MIN_W, 50 + CAPTION_H)
         );
         assert_eq!(toast_size(50, 50, 192, true).0, CAPTION_MIN_W * 2);
+        // A tiny capture gets the smallest toast that fits the close button.
+        let least = crate::toast_close::MIN_TOAST;
+        assert_eq!(toast_size(8, 8, 96, false), (least, least));
+        assert_eq!(toast_size(400, 10, 96, false), (280, least));
     }
 }

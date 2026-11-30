@@ -2,6 +2,7 @@
 //! selection ended. It never takes focus, is left out of captures, hides after a few seconds
 //! (not while the pointer is on it), and a click opens the image in the editor. After the
 //! editor saves a file, the toast shows that file instead and a click shows it in Explorer.
+//! While the pointer is on any toast, a button in its corner closes it; so does a right click.
 //!
 //! Plain GDI on the UI thread, so nothing of the editor or egui loads until the first click.
 
@@ -10,10 +11,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use snapr_annotate::Image;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::w;
 
@@ -22,7 +22,6 @@ use crate::toast_draw::place;
 /// How long the toast stays up when the pointer is not on it.
 const SHOW_MS: u32 = 4000;
 const HIDE_TIMER: usize = 1;
-const WM_MOUSELEAVE: u32 = 0x02A3;
 
 struct State {
     owner: HWND,
@@ -35,7 +34,13 @@ struct State {
     saved: Option<PathBuf>,
     notice: Option<(String, String)>,
     hover: bool,
+    /// The pointer is on the close button.
+    over_close: bool,
 }
+
+#[path = "toast_proc.rs"]
+mod proc;
+use proc::wndproc;
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
@@ -87,6 +92,7 @@ impl Toast {
                 saved: None,
                 notice: None,
                 hover: false,
+                over_close: false,
             })
         });
         Ok(Self { hwnd })
@@ -119,6 +125,7 @@ impl Toast {
             s.saved = None;
             s.notice = Some((title.into(), body.into()));
             s.hover = false;
+            s.over_close = false;
         });
         // SAFETY: moving, showing and repainting our own window without activating it.
         unsafe {
@@ -144,6 +151,7 @@ impl Toast {
             s.saved = saved;
             s.notice = None;
             s.hover = false;
+            s.over_close = false;
         });
         // SAFETY: moving, showing and repainting our own window without activating it.
         unsafe {
@@ -198,81 +206,6 @@ fn hide(hwnd: HWND) {
         s.opens = None;
         s.saved = None;
         s.notice = None;
+        s.hover = false;
     });
-}
-
-fn paint(hwnd: HWND) {
-    let mut ps = PAINTSTRUCT::default();
-    // SAFETY: BeginPaint/EndPaint pair on our own window.
-    let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
-    STATE.with(|s| {
-        if let Some(s) = s.borrow().as_ref() {
-            if let Some(img) = &s.image {
-                crate::toast_draw::paint(hwnd, hdc, img, s.saved.as_deref());
-            } else if let Some((title, body)) = &s.notice {
-                crate::toast_draw::paint_notice(hwnd, hdc, title, body);
-            }
-        }
-    });
-    // SAFETY: ends the paint begun above.
-    let _ = unsafe { EndPaint(hwnd, &ps) };
-}
-
-extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match msg {
-        WM_PAINT => paint(hwnd),
-        // Never take focus, even when clicked.
-        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_MOUSEMOVE => {
-            let mut start = false;
-            with_state(|s| {
-                start = !s.hover;
-                s.hover = true;
-            });
-            if start {
-                let mut tme = TRACKMOUSEEVENT {
-                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: TME_LEAVE,
-                    hwndTrack: hwnd,
-                    dwHoverTime: 0,
-                };
-                // SAFETY: our own window and timer; `tme` is valid for the call.
-                unsafe {
-                    let _ = KillTimer(Some(hwnd), HIDE_TIMER);
-                    let _ = TrackMouseEvent(&mut tme);
-                }
-            }
-        }
-        WM_MOUSELEAVE => {
-            with_state(|s| s.hover = false);
-            // SAFETY: our own window's timer.
-            unsafe { SetTimer(Some(hwnd), HIDE_TIMER, SHOW_MS, None) };
-        }
-        WM_TIMER if wparam.0 == HIDE_TIMER => hide(hwnd),
-        WM_LBUTTONUP => {
-            let mut target = None;
-            let mut saved = None;
-            with_state(|s| {
-                saved = s.saved.take();
-                target = (s.image.is_some() && saved.is_none()).then_some((s.owner, s.clicked_msg));
-            });
-            if let Some(path) = saved {
-                crate::reveal::in_explorer(&path);
-                with_state(|s| s.image = None);
-            }
-            // SAFETY: our own window and timer.
-            unsafe {
-                let _ = KillTimer(Some(hwnd), HIDE_TIMER);
-                let _ = ShowWindow(hwnd, SW_HIDE);
-            }
-            if let Some((owner, m)) = target {
-                // SAFETY: posting to our own main window.
-                let _ = unsafe { PostMessageW(Some(owner), m, WPARAM(0), LPARAM(0)) };
-            }
-        }
-        WM_RBUTTONUP => hide(hwnd),
-        // SAFETY: default handling for everything else.
-        _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
-    }
-    LRESULT(0)
 }

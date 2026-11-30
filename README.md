@@ -42,20 +42,20 @@ The race above was measured before the editor was added. On the current build
 <!-- results: tasks/SNAPR-003.evidence/bench-docs.json -->
 | | |
 | --- | --- |
-| Hotkey to overlay visible (median) | 4.2 ms <!-- snapr/key_to_visible_median_ms --> |
-| Hotkey to first overlay frame composited, snapr's own trace (median) | 11.3 ms <!-- snapr/internal_overlay_median_ms --> |
-| Release to clipboard (median) | 6.3 ms <!-- snapr/up_to_clipboard_median_ms --> |
-| Release to thumbnail toast (median) | 8.7 ms <!-- snapr/up_to_toast_median_ms --> |
-| With the frame on, 1920×1080: release to clipboard, gradient / blurred background (median) | 27 ms / 37 ms <!-- snapr-frame/up_to_clipboard_median_ms snapr-frame-blur/up_to_clipboard_median_ms --> |
-| App button click to clipboard, covered 1280×800 window, frame off / on (median) | 61 ms / 67 ms <!-- snapr-app-button/up_to_clipboard_median_ms snapr-app-button-frame/up_to_clipboard_median_ms --> |
-| Click on Settings in the tray menu to the window on screen: first / later (median) | 112 ms / 96 ms <!-- snapr-settings/settings/cold_first_frame_ms snapr-settings/settings/warm_first_frame_median_ms --> |
-| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 72 ms / 44 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
-| Pen stroke on a 1920×1080 image: slowest frame's work | 1.1 ms <!-- snapr/editor/pen_max_frame_ms --> |
-| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 15.8 ms; 12 of 20 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
+| Hotkey to overlay visible (median) | 4.4 ms <!-- snapr/key_to_visible_median_ms --> |
+| Hotkey to first overlay frame composited, snapr's own trace (median) | 11.4 ms <!-- snapr/internal_overlay_median_ms --> |
+| Release to clipboard (median) | 6.7 ms <!-- snapr/up_to_clipboard_median_ms --> |
+| Release to thumbnail toast (median) | 9.2 ms <!-- snapr/up_to_toast_median_ms --> |
+| With the frame on, 1920×1080: release to clipboard, gradient / blurred background (median) | 30 ms / 42 ms <!-- snapr-frame/up_to_clipboard_median_ms snapr-frame-blur/up_to_clipboard_median_ms --> |
+| App button click to clipboard, covered 1280×800 window, frame off / on (median) | 66 ms / 74 ms <!-- snapr-app-button/up_to_clipboard_median_ms snapr-app-button-frame/up_to_clipboard_median_ms --> |
+| Click on Settings in the tray menu to the window on screen: first / later (median) | 128 ms / 93 ms <!-- snapr-settings/settings/cold_first_frame_ms snapr-settings/settings/warm_first_frame_median_ms --> |
+| Toast click to editor: first window of the process (one sample per run) / later windows (median) | 98 ms / 59 ms <!-- snapr/editor/cold_first_frame_ms snapr/editor/warm_first_frame_median_ms --> |
+| Pen stroke on a 1920×1080 image: slowest frame's work | 1.0 ms <!-- snapr/editor/pen_max_frame_ms --> |
+| Pen stroke: longest gap between frames (worst stroke); strokes over 1.5 refreshes | 15.0 ms; 18 of 20 <!-- snapr/editor/pen_max_gap_ms snapr/editor/pen_gaps_ms#over=10.417 snapr/editor/pen_gaps_ms#count --> |
 | Editor rounds that failed | 0 of 20 <!-- snapr/editor/failures snapr/editor/rounds --> |
-| Working set idle / after closing every editor / after closing the settings window | 3.0 MB / 1.3 MB / 0.8 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb snapr-settings/settings/after_close_working_set_mb --> |
-| Private memory idle / after an editor was opened and closed | 133 MB / 263 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
-| With auto-save on: release to clipboard (median); files written | 6.3 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
+| Working set idle / after closing every editor / after closing the settings window | 2.9 MB / 1.2 MB / 0.8 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb snapr-settings/settings/after_close_working_set_mb --> |
+| Private memory idle / after an editor was opened and closed | 132 MB / 262 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
+| With auto-save on: release to clipboard (median); files written | 6.8 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
 <!-- /results -->
 
 `python tasks/check_docs.py --evidence tasks/SNAPR-003.evidence/bench-docs.json` checks every
@@ -63,8 +63,8 @@ number in these tables against the evidence files.
 
 **Known issues.**
 
-- While drawing with the pen in the benchmark, some strokes miss one refresh (up to 15.8 ms
-  between two frames on this 144 Hz display, 6.9 ms per refresh; 12 of 20 strokes in this run),
+- While drawing with the pen in the benchmark, some strokes miss one refresh (up to 15.0 ms
+  between two frames on this 144 Hz display, 6.9 ms per refresh; 18 of 20 strokes in this run),
   although each frame's work is about 1 ms, so the benchmark's pen-gap check fails. In an
   earlier run on the same day, SNAPR-004's build did the same when run in turn with that day's
   build (5–7 of 20 strokes over the limit, against 6–8). The cause is not found.
@@ -81,8 +81,8 @@ slightly older build, measured 10.92 ms against 11.41 ms and failed that limit.
 <!-- results: tasks/SNAPR-003.evidence/overlay-ab-docs.json -->
 | | SNAPR-004 | With the capture bar |
 | --- | --- | --- |
-| Hotkey to overlay visible (median of the pairs' medians) | 4.35 ms | 4.31 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
-| First overlay frame composited (median of medians) | 11.56 ms | 9.79 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
+| Hotkey to overlay visible (median of the pairs' medians) | 4.43 ms | 4.47 ms <!-- median/old/key_to_visible_median_ms median/new/key_to_visible_median_ms --> |
+| First overlay frame composited (median of medians) | 9.77 ms | 9.28 ms <!-- median/old/internal_overlay_median_ms median/new/internal_overlay_median_ms --> |
 <!-- /results -->
 
 ## Use
@@ -112,7 +112,8 @@ snapr with Windows**. Closing it part way keeps the defaults and it does not ope
 
 The image goes to the clipboard first. Then a thumbnail appears in the bottom-right corner of
 that monitor for 4 seconds (it stays while the pointer is on it). It never takes focus and is
-left out of later captures. **Click** it to open the editor; **right click** dismisses it.
+left out of later captures. **Click** it to open the editor. While the pointer is on it, a
+**✕** in its corner closes it; a **right click** does too.
 
 A window capture by click is what is on screen inside the window's frame: anything covering
 the window is captured too. Rounded Windows 11 corners keep a few pixels of what is behind
