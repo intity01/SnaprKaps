@@ -121,9 +121,12 @@ def build_old(work: Path, rev: str) -> Path:
     return target / "release" / "snapr.exe"
 
 
-def bench(bench_exe: Path, app: Path, runs: int, out: Path) -> dict:
-    run([bench_exe, "--runs", str(runs), "--target", "snapr", "--scenario", "capture",
-         "--no-settings", "--no-toast", "--app", app, "--json", out], ROOT)
+def bench(bench_exe: Path, app: Path, runs: int, out: Path, use_settings: bool) -> dict:
+    cmd = [bench_exe, "--runs", str(runs), "--target", "snapr", "--scenario", "capture"]
+    if not use_settings:
+        cmd.append("--no-settings")
+    cmd += ["--no-toast", "--app", app, "--json", out]
+    run(cmd, ROOT)
     data = json.loads(out.read_text(encoding="utf-8"))
     r = next(x for x in data["results"] if x["name"] == "snapr")
     if r["failures"]:
@@ -157,7 +160,9 @@ def main():
             order.reverse()
         pair = {}
         for name, app in order:
-            pair[name] = bench(bench_exe, app, a.runs, work / f"{name}-{i}.json")
+            pair[name] = bench(
+                bench_exe, app, a.runs, work / f"{name}-{i}.json", a.base != "f15969b"
+            )
         pairs.append(pair)
         print(f"pair {i + 1}: {pair}", flush=True)
     med = {

@@ -1,7 +1,20 @@
 //! Synthetic keyboard and mouse input.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::Duration;
+
+static BLOCKED: AtomicBool = AtomicBool::new(false);
+
+/// Clears the `SendInput` UIPI/access-denied flag before a hotkey trigger.
+pub fn clear_blocked() {
+    BLOCKED.store(false, Ordering::SeqCst);
+}
+
+/// Returns true if any `SendInput` call since [`clear_blocked`] was rejected.
+pub fn was_blocked() -> bool {
+    BLOCKED.load(Ordering::SeqCst)
+}
 
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -27,7 +40,10 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 
 fn send(inputs: &[INPUT]) {
     // SAFETY: a slice of fully initialised INPUT structs.
-    unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    if (sent as usize) < inputs.len() {
+        BLOCKED.store(true, Ordering::SeqCst);
+    }
 }
 
 /// Presses `keys` in order and releases them in reverse, as one atomic batch.

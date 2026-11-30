@@ -119,8 +119,12 @@ pub fn one_capture(
     (from, to): Drag,
 ) -> std::result::Result<Shot, &'static str> {
     clip.arm();
+    input::clear_blocked();
     let t_key = Instant::now();
     press();
+    if input::was_blocked() {
+        return Err("SendInput blocked (ERROR_ACCESS_DENIED / UIPI — close Roblox/Task Manager/AnyDesk or run from an elevated focused terminal)");
+    }
     let t_visible = watch::wait_until(WAIT, overlay_up).ok_or("overlay never appeared")?;
     sleep(BEFORE_DRAG);
     input::drag_to_release(from, to, 20, 8);
