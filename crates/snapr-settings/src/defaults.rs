@@ -25,6 +25,13 @@ pub fn commented_defaults_toml() -> String {
          # width = {}\n\
          # autosave = {}\n\
          # pinned_apps = []\n\
+         # [bar]\n\
+         # hint = {}\n\
+         # dim_idle = {}\n\
+         # merge_monitors = {}\n\
+         # max_apps = {}\n\
+         # position = \"{}\"\n\
+         # animation = {}\n\
          # [frame]\n\
          # enabled = {}\n\
          # background = \"{}\"\n\
@@ -39,6 +46,12 @@ pub fn commented_defaults_toml() -> String {
         d.hotkey_last_editor.map_or_else(String::new, |k| k.label()),
         d.width,
         d.autosave,
+        d.bar.hint,
+        d.bar.dim_idle,
+        d.bar.merge_monitors,
+        d.bar.max_apps,
+        d.bar.position(),
+        d.bar.animation,
         d.frame.enabled,
         format_frame_bg(&d.frame.background),
         d.frame.padding,

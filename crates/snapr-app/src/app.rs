@@ -4,10 +4,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use snapr_annotate::Image;
-use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
-use snapr_core::apps_list::AppGroup;
-use snapr_core::bar::{BarLayout, PopupKind};
-use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect, Selection};
+use snapr_capture::{monitors, CaptureJob, Gpu};
+use snapr_core::bar::BarLayout;
+use snapr_core::{CaptureMode, Monitor, Point, Rect, Selection};
 use snapr_overlay::Overlay;
 use snapr_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
@@ -16,32 +15,22 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use crate::pixels::to_image;
 use crate::toast::Toast;
-use crate::trace::{ms, Timings, Trace};
+use crate::trace::{ms, Trace};
 
 mod actions;
 mod app_capture;
 mod bar_flow;
+mod bar_keys;
+mod bar_view;
 mod editors;
+mod session;
+
+use session::Session;
 
 /// How long to wait for the screen capture before giving up.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Logical pixels the pointer must travel before a press becomes a drag.
 const DRAG_THRESHOLD: f32 = 4.0;
-
-pub(super) struct Session {
-    pub selection: Selection,
-    pub desktop: Desktop,
-    pub job: Option<CaptureJob>,
-    pub canvas: Option<Canvas>,
-    pub t_overlay: Instant,
-    pub timings: Timings,
-    pub bar_monitor: Monitor,
-    pub groups: Vec<AppGroup>,
-    pub bar_layout: BarLayout,
-    pub bar_hover: Option<Point>,
-    pub bar_popup: Option<(PopupKind, Rect)>,
-    pub bar_click: bool,
-}
 
 pub struct App {
     pub(super) owner: HWND,
@@ -79,12 +68,13 @@ impl App {
         let desktop = monitors::current().0;
         overlay.prepare(&gpu, &desktop)?;
         let mon = app_capture::bar_monitor(&desktop, None);
-        let init_layout = bar_flow::build_layout(
+        let init_layout = bar_view::build_layout(
             mon,
             desktop.monitors().len(),
             CaptureMode::Region,
             &[],
             None,
+            &settings,
         );
         let _ = overlay.warm_bar(&init_layout, mon.dpi);
         let toast = Toast::new(owner, toast_clicked)?;
@@ -148,6 +138,7 @@ impl App {
             bar_monitor,
             desktop.monitors().len(),
             self.mode,
+            &self.settings,
         );
 
         let t_ready = Instant::now();
@@ -206,15 +197,11 @@ impl App {
                 s.job = None;
                 s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
                 let rect = s.selection.highlight();
-                let bar_arg = (!s.selection.is_dragging()).then_some((
-                    &s.bar_layout,
-                    s.bar_monitor.dpi,
-                    s.bar_hover,
-                ));
+                let view = bar_view::bar_view(s, &self.settings);
                 let shown = self
                     .overlay
                     .set_canvas(&canvas)
-                    .and_then(|_| self.overlay.draw(rect, bar_arg));
+                    .and_then(|_| self.overlay.draw(rect, view));
                 s.canvas = Some(canvas);
                 self.overlay.activate();
                 if let Err(e) = shown {

@@ -90,6 +90,8 @@ impl App {
             ed.update_config(self.editor_config.clone());
         }
         self.settings = new_settings.clone();
+        // The cached first-frame bar shows the old keys and options.
+        self.initial_bar = None;
         tray::refresh(self.owner, host::WM_TRAY, &hotkey::hotkey_label());
         Ok(SaveOutcome::Saved {
             fingerprint: new_fp,

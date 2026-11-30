@@ -5,6 +5,7 @@ use snapr_settings::{can_toggle, is_checked, needs_system_settings_link, status_
 use windows::Win32::Foundation::HWND;
 
 use crate::dialogs;
+use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
 use crate::prefs_ui::SettingsState;
 use crate::prefs_widgets::{borderless_card, frame_card, pinned_apps_card};
@@ -18,6 +19,8 @@ pub fn show_capture_bar_tab(
     host: &PrefsHost,
     thai: bool,
 ) {
+    bar_card(ui, &mut settings.bar, thai);
+    ui.add_space(8.0);
     pinned_apps_card(
         ui,
         hwnd,

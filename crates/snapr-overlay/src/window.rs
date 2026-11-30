@@ -14,6 +14,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{w, Result};
 
 const CLASS: windows_core::PCWSTR = w!("snapr.overlay");
+const TICK_TIMER: usize = 1;
+const TICK_MS: u32 = 15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayEvent {
@@ -26,6 +28,8 @@ pub enum OverlayEvent {
         shift: bool,
         win: bool,
     },
+    /// A fade is running: draw another frame.
+    Tick,
     /// A monitor was added, removed, moved or rescaled while the overlay was up.
     DisplayChanged,
 }
@@ -97,6 +101,18 @@ pub fn cover(hwnd: HWND, b: Rect) {
     };
 }
 
+/// Starts or stops the frame timer used while a fade is running.
+pub fn set_ticking(hwnd: HWND, on: bool) {
+    // SAFETY: a plain window timer on our own overlay window, without a callback.
+    unsafe {
+        if on {
+            SetTimer(Some(hwnd), TICK_TIMER, TICK_MS, None);
+        } else {
+            let _ = KillTimer(Some(hwnd), TICK_TIMER);
+        }
+    }
+}
+
 pub fn show_inactive(hwnd: HWND) {
     // SAFETY: `hwnd` is our live overlay window.
     let _ = unsafe { ShowWindow(hwnd, SW_SHOWNA) };
@@ -112,6 +128,7 @@ pub fn activate(hwnd: HWND) {
 }
 
 pub fn hide(hwnd: HWND) {
+    set_ticking(hwnd, false);
     // SAFETY: `hwnd` is our live overlay window.
     unsafe {
         let _ = ReleaseCapture();
@@ -163,6 +180,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE && is_visible(hwnd) => {
             push(Sel(SelectionEvent::Cancel))
         }
+        WM_TIMER if wparam.0 == TICK_TIMER => push(OverlayEvent::Tick),
         WM_DISPLAYCHANGE => push(OverlayEvent::DisplayChanged),
         // We place the window in physical pixels ourselves; ignore the DPI resize suggestion.
         WM_DPICHANGED => return LRESULT(0),

@@ -1,10 +1,11 @@
 use super::*;
-use snapr_core::bar::{BarAction, BarItem, PopupItem};
+use snapr_core::bar::{BarAction, BarIcon, BarItem, PopupItem};
 
 fn sample_item(label: &str, exe: Option<&str>, left: i32) -> (BarItem, Rect) {
     (
         BarItem {
             id: 1,
+            icon: BarIcon::Region,
             label: label.into(),
             monogram: exe.map(|_| 'A'),
             exe_name: exe.map(str::to_string),
@@ -54,6 +55,7 @@ fn layout_matches_ignores_monitor_translation() {
         popup_rect: Some(Rect::from_size(120, 58, 100, 40)),
         popup_items: vec![PopupItem {
             rect: Rect::from_size(126, 64, 88, 28),
+            icon: BarIcon::App,
             label: "Win".into(),
             sublabel: None,
             monogram: None,
@@ -70,4 +72,16 @@ fn layout_matches_ignores_monitor_translation() {
     assert!(layout_matches(&a, &b));
     b.items[0].0.active = true;
     assert!(!layout_matches(&a, &b));
+}
+
+#[test]
+fn surface_keeps_room_for_the_hint_above_or_below() {
+    let mut l = BarLayout {
+        bar_rect: Rect::from_size(100, 500, 200, 40),
+        hint_rect: Some(Rect::from_size(40, 546, 320, 22)),
+        ..Default::default()
+    };
+    assert_eq!(surface_rect(&l, 96), Rect::new(38, 498, 362, 570));
+    l.hint_rect = Some(Rect::from_size(40, 472, 320, 22));
+    assert_eq!(surface_rect(&l, 96), Rect::new(38, 470, 362, 542));
 }

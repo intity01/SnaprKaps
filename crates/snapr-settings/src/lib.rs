@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod autosave;
+mod bar_options;
 mod defaults;
 pub mod files;
 pub mod hotkey;
@@ -19,6 +20,7 @@ pub mod writer;
 mod writer_tests;
 
 pub use autosave::{unique_name, Saver};
+pub use bar_options::{BarOptions, BAR_APP_CHOICES};
 pub use defaults::{commented_defaults_toml, write_commented_defaults_if_missing};
 pub use files::write_atomic;
 pub use hotkey::{Hotkey, KeyScope, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_REPEAT};
@@ -69,6 +71,7 @@ pub struct Settings {
     pub autosave_folder: Option<PathBuf>,
     pub pinned_apps: Vec<String>,
     pub bar_keys: BarShortcuts,
+    pub bar: BarOptions,
     pub editor_keys: EditorShortcuts,
     pub frame: FrameSettings,
 }
@@ -86,6 +89,7 @@ impl Default for Settings {
             autosave_folder: None,
             pinned_apps: Vec::new(),
             bar_keys: BarShortcuts::default(),
+            bar: BarOptions::default(),
             editor_keys: EditorShortcuts::default(),
             frame: FrameSettings::default(),
         }

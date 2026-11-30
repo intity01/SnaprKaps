@@ -18,7 +18,7 @@ const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
 };
 
 const WARMUP_CHARS: &str =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ·…✕⋯พื้นที่หน้าต่างเต็มจอทุก";
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ·…(),พื้นที่หน้าต่างเต็มจอทุกลากเพื่อคลิกยกเลิกซ่อนแถบ";
 
 struct CachedBar {
     dpi: u32,
@@ -65,7 +65,7 @@ impl BarCache {
         dpi: u32,
     ) -> Result<()> {
         let tmp = create_target_bitmap(dc, 256, 64)?;
-        let (center_fmt, left_fmt) = res.formats_for(dpi);
+        let formats = res.formats_for(dpi);
         let utf16: Vec<u16> = WARMUP_CHARS.encode_utf16().collect();
         let rect = D2D_RECT_F {
             left: 4.0,
@@ -86,7 +86,7 @@ impl BarCache {
                 dc.DrawRoundedRectangle(&rr, &res.bar_border, 1.0, None);
                 dc.DrawText(
                     &utf16,
-                    &center_fmt,
+                    &formats.label,
                     &rect,
                     &res.text,
                     D2D1_DRAW_TEXT_OPTIONS_CLIP,
@@ -94,7 +94,7 @@ impl BarCache {
                 );
                 dc.DrawText(
                     &utf16,
-                    &left_fmt,
+                    &formats.left,
                     &rect,
                     &res.text_muted,
                     D2D1_DRAW_TEXT_OPTIONS_CLIP,
@@ -183,7 +183,8 @@ fn draw_to_offscreen(
 
 pub fn surface_rect(layout: &BarLayout, dpi: u32) -> Rect {
     let mut u = layout.bar_rect;
-    if let Some(p) = layout.popup_rect {
+    // The hint's room is included even while the hint is hidden, so the size stays the same.
+    for p in [layout.popup_rect, layout.hint_rect].into_iter().flatten() {
         u = Rect::new(
             u.left.min(p.left),
             u.top.min(p.top),
@@ -224,6 +225,8 @@ pub fn layout_matches(a: &BarLayout, b: &BarLayout) -> bool {
     }
     let items_eq = a.items.iter().zip(&b.items).all(|((ia, ra), (ib, rb))| {
         ia.label == ib.label
+            && ia.icon == ib.icon
+            && ia.window_count == ib.window_count
             && ia.monogram == ib.monogram
             && ia.exe_name == ib.exe_name
             && ia.active == ib.active
@@ -231,8 +234,11 @@ pub fn layout_matches(a: &BarLayout, b: &BarLayout) -> bool {
             && ra.relative_to(ao) == rb.relative_to(bo)
     });
     items_eq
+        && a.hint == b.hint
+        && a.hint_rect.map(|r| r.relative_to(ao)) == b.hint_rect.map(|r| r.relative_to(bo))
         && a.popup_items.iter().zip(&b.popup_items).all(|(pa, pb)| {
             pa.label == pb.label
+                && pa.icon == pb.icon
                 && pa.sublabel == pb.sublabel
                 && pa.monogram == pb.monogram
                 && pa.exe_name == pb.exe_name

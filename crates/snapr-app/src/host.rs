@@ -45,6 +45,21 @@ fn with_app(f: impl FnOnce(&mut App)) {
     });
 }
 
+/// Whether Windows' "Animation effects" setting is on.
+pub fn system_animations() -> bool {
+    let mut on = windows_core::BOOL(1);
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the live pointer.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&mut on as *mut windows_core::BOOL).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    asked.is_err() || on.as_bool()
+}
+
 pub fn thai_ui() -> bool {
     static THAI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *THAI.get_or_init(|| {

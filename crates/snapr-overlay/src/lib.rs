@@ -7,8 +7,11 @@
 
 #![cfg(windows)]
 
+mod bar_anim;
 mod bar_cache;
 mod bar_draw;
+mod bar_icons;
+mod bar_layer;
 mod bar_res;
 mod render;
 mod window;
@@ -16,11 +19,12 @@ mod window;
 use snapr_capture::icons::AppIcon;
 use snapr_capture::{Canvas, Gpu};
 use snapr_core::bar::BarLayout;
-use snapr_core::{Desktop, Point, Rect};
+use snapr_core::{Desktop, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows_core::Result;
 
+pub use bar_layer::BarView;
 pub use window::OverlayEvent;
 
 use render::Renderer;
@@ -97,7 +101,14 @@ impl Overlay {
         };
         window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
-        self.draw(None, bar.map(|(l, d)| (l, d, None)))?;
+        let view = bar.map(|(layout, dpi)| BarView {
+            layout,
+            dpi,
+            hover: None,
+            dim_idle: false,
+            animate: false,
+        });
+        self.draw(None, view)?;
         window::show_inactive(self.hwnd);
         // SAFETY: plain call; waits for the next composition pass.
         unsafe { DwmFlush()? };
@@ -139,15 +150,13 @@ impl Overlay {
     }
 
     /// Draws the frame for `selection` and optional Mode Bar (hidden while dragging).
-    pub fn draw(
-        &mut self,
-        selection: Option<Rect>,
-        bar: Option<(&BarLayout, u32, Option<Point>)>,
-    ) -> Result<()> {
+    /// While a fade is running, [`OverlayEvent::Tick`] asks for the next frame.
+    pub fn draw(&mut self, selection: Option<Rect>, bar: Option<BarView<'_>>) -> Result<()> {
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
         };
-        let ms = r.draw(&self.desktop, selection, bar)?;
+        let ms = r.draw(&self.desktop, selection, bar.as_ref())?;
+        window::set_ticking(self.hwnd, r.animating(bar.as_ref()));
         self.stats.frames += 1;
         self.stats.max_frame_ms = self.stats.max_frame_ms.max(ms);
         Ok(())
@@ -186,3 +195,6 @@ impl Overlay {
         window::take_events()
     }
 }
+
+#[cfg(test)]
+mod bar_preview_tests;

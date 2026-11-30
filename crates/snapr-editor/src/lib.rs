@@ -15,6 +15,7 @@ mod nav;
 mod output;
 mod paint;
 mod place;
+mod prefs_bar;
 pub mod prefs_bridge;
 mod prefs_key_state;
 mod prefs_keys;

@@ -20,6 +20,7 @@ snapr-annotate = { path = "crates/snapr-annotate" }
 snapr-editor = { path = "crates/snapr-editor" }
 snapr-settings = { path = "crates/snapr-settings" }
 windows-core = "0.62"
+windows-numerics = "0.3"
 windows = { version = "0.62", features = [
   "ApplicationModel",
   "Foundation",

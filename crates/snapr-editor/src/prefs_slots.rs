@@ -20,6 +20,7 @@ pub enum KeySlot {
     BarApp5,
     BarApp6,
     BarCancel,
+    BarHide,
     EdSelect,
     EdArrow,
     EdRect,
@@ -57,6 +58,7 @@ impl KeySlot {
             Self::BarApp5 => "bar_keys.app_5",
             Self::BarApp6 => "bar_keys.app_6",
             Self::BarCancel => "bar_keys.cancel",
+            Self::BarHide => "bar_keys.hide",
             Self::EdSelect => "editor_keys.select",
             Self::EdArrow => "editor_keys.arrow",
             Self::EdRect => "editor_keys.rect",
@@ -92,7 +94,8 @@ impl KeySlot {
             | Self::BarApp4
             | Self::BarApp5
             | Self::BarApp6
-            | Self::BarCancel => KeyScope::CaptureBar,
+            | Self::BarCancel
+            | Self::BarHide => KeyScope::CaptureBar,
             _ => KeyScope::Editor,
         }
     }
@@ -121,6 +124,7 @@ pub fn get_slot(s: &Settings, slot: KeySlot) -> Option<Hotkey> {
         KeySlot::BarApp5 => Some(s.bar_keys.apps[4]),
         KeySlot::BarApp6 => Some(s.bar_keys.apps[5]),
         KeySlot::BarCancel => Some(s.bar_keys.cancel),
+        KeySlot::BarHide => Some(s.bar_keys.hide),
         KeySlot::EdSelect => Some(s.editor_keys.select),
         KeySlot::EdArrow => Some(s.editor_keys.arrow),
         KeySlot::EdRect => Some(s.editor_keys.rect),
@@ -158,6 +162,7 @@ pub fn set_slot(s: &mut Settings, slot: KeySlot, hk: Hotkey) {
         KeySlot::BarApp5 => s.bar_keys.apps[4] = hk,
         KeySlot::BarApp6 => s.bar_keys.apps[5] = hk,
         KeySlot::BarCancel => s.bar_keys.cancel = hk,
+        KeySlot::BarHide => s.bar_keys.hide = hk,
         KeySlot::EdSelect => s.editor_keys.select = hk,
         KeySlot::EdArrow => s.editor_keys.arrow = hk,
         KeySlot::EdRect => s.editor_keys.rect = hk,
@@ -224,6 +229,7 @@ pub const BAR_ROWS: &[(KeySlot, &str, &str)] = &[
     (KeySlot::BarApp5, "Pinned App 5", "แอปปักหมุด 5"),
     (KeySlot::BarApp6, "Pinned App 6", "แอปปักหมุด 6"),
     (KeySlot::BarCancel, "Cancel overlay", "ยกเลิกการจับภาพ"),
+    (KeySlot::BarHide, "Hide / show the bar", "ซ่อน / แสดงแถบ"),
 ];
 
 pub const EDITOR_ROWS: &[(KeySlot, &str, &str)] = &[

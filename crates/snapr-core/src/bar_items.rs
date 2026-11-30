@@ -1,220 +1,194 @@
 //! Item builders and popup placement for `bar.rs`.
 
+use super::label::with_key;
 use crate::apps_list::AppGroup;
-use crate::bar::{BarAction, BarInput, BarItem, PopupItem, PopupKind};
+use crate::bar::{BarAction, BarIcon, BarInput, BarItem, PopupKind};
 use crate::geometry::Rect;
 use crate::selection::CaptureMode;
 
-pub(crate) fn static_items(input: &BarInput<'_>) -> Vec<BarItem> {
+fn button(id: u32, icon: BarIcon, label: String, action: BarAction) -> BarItem {
+    BarItem {
+        id,
+        icon,
+        label,
+        monogram: None,
+        exe_name: None,
+        window_count: 0,
+        active: false,
+        separator_before: false,
+        action,
+    }
+}
+
+pub(crate) fn screen_name(thai: bool, idx: usize) -> String {
+    if thai {
+        format!("จับจอ {}", idx + 1)
+    } else {
+        format!("Capture screen {}", idx + 1)
+    }
+}
+
+pub(crate) fn all_screens_name(thai: bool) -> &'static str {
+    if thai {
+        "จับทุกจอ"
+    } else {
+        "Capture all screens"
+    }
+}
+
+pub(crate) fn screen_number(idx: usize) -> u8 {
+    u8::try_from(idx + 1).unwrap_or(u8::MAX)
+}
+
+pub(crate) fn static_items(
+    input: &BarInput<'_>,
+    open_popup: Option<(&PopupKind, Rect)>,
+) -> Vec<BarItem> {
     let thai = input.thai;
-    let mut out = vec![
+    let keys = input.keys;
+    let mut out: Vec<BarItem> = [
+        (
+            1,
+            BarIcon::Region,
+            CaptureMode::Region,
+            ("พื้นที่", "Region"),
+            &keys.region,
+        ),
+        (
+            2,
+            BarIcon::Window,
+            CaptureMode::Window,
+            ("หน้าต่าง", "Window"),
+            &keys.window,
+        ),
+        (
+            3,
+            BarIcon::Fullscreen,
+            CaptureMode::Fullscreen,
+            ("เต็มจอ", "Full screen"),
+            &keys.fullscreen,
+        ),
+    ]
+    .into_iter()
+    .map(|(id, icon, mode, (th, en), key)| {
+        let name = with_key(if thai { th } else { en }, key);
         BarItem {
-            id: 1,
-            label: if thai {
-                "พื้นที่"
-            } else {
-                "Region"
-            }
-            .into(),
-            monogram: None,
-            exe_name: None,
-            window_count: 0,
-            active: input.mode == CaptureMode::Region,
-            separator_before: false,
-            action: BarAction::SetMode(CaptureMode::Region),
-        },
-        BarItem {
-            id: 2,
-            label: if thai {
-                "หน้าต่าง"
-            } else {
-                "Window"
-            }
-            .into(),
-            monogram: None,
-            exe_name: None,
-            window_count: 0,
-            active: input.mode == CaptureMode::Window,
-            separator_before: false,
-            action: BarAction::SetMode(CaptureMode::Window),
-        },
-        BarItem {
-            id: 3,
-            label: if thai {
-                "เต็มจอ"
-            } else {
-                "Full screen"
-            }
-            .into(),
-            monogram: None,
-            exe_name: None,
-            window_count: 0,
-            active: input.mode == CaptureMode::Fullscreen,
-            separator_before: false,
-            action: BarAction::SetMode(CaptureMode::Fullscreen),
-        },
-    ];
-    if input.monitor_count > 1 {
+            active: input.mode == mode,
+            ..button(id, icon, name, BarAction::SetMode(mode))
+        }
+    })
+    .collect();
+    if input.monitor_count > 1 && input.style.merge_monitors {
+        let name = if thai {
+            "จับจอ…"
+        } else {
+            "Capture a screen…"
+        };
+        out.push(BarItem {
+            separator_before: true,
+            active: matches!(open_popup, Some((PopupKind::Monitors, _))),
+            ..button(
+                98,
+                BarIcon::ScreenMenu,
+                name.into(),
+                BarAction::OpenMonitors,
+            )
+        });
+    } else if input.monitor_count > 1 {
         for idx in 0..input.monitor_count {
             out.push(BarItem {
-                id: 10 + idx as u32,
-                label: if thai {
-                    format!("จอ {}", idx + 1)
-                } else {
-                    format!("Screen {}", idx + 1)
-                },
-                monogram: None,
-                exe_name: None,
-                window_count: 0,
-                active: false,
                 separator_before: idx == 0,
-                action: BarAction::CaptureMonitor(idx),
+                ..button(
+                    10 + idx as u32,
+                    BarIcon::Screen(screen_number(idx)),
+                    screen_name(thai, idx),
+                    BarAction::CaptureMonitor(idx),
+                )
             });
         }
-        out.push(BarItem {
-            id: 99,
-            label: if thai { "ทุกจอ" } else { "All" }.into(),
-            monogram: None,
-            exe_name: None,
-            window_count: 0,
-            active: false,
-            separator_before: false,
-            action: BarAction::CaptureAllMonitors,
-        });
+        out.push(button(
+            99,
+            BarIcon::AllScreens,
+            all_screens_name(thai).into(),
+            BarAction::CaptureAllMonitors,
+        ));
     }
     out
 }
 
 pub(crate) fn trailing_items(input: &BarInput<'_>) -> Vec<BarItem> {
     let mut out: Vec<BarItem> = input.extra_items.to_vec();
+    let name = if input.thai {
+        "ยกเลิก"
+    } else {
+        "Cancel"
+    };
     out.push(BarItem {
-        id: 900,
-        label: "✕".into(),
-        monogram: None,
-        exe_name: None,
-        window_count: 0,
-        active: false,
         separator_before: true,
-        action: BarAction::Close,
+        ..button(
+            900,
+            BarIcon::Close,
+            with_key(name, &input.keys.cancel),
+            BarAction::Close,
+        )
     });
     out
 }
 
-pub(crate) fn app_item(id: u32, g: &AppGroup, sep: bool) -> Option<BarItem> {
+/// The button for the app at `slot`, counted from the left; `slot` decides its shortcut.
+pub(crate) fn app_item(input: &BarInput<'_>, slot: usize, g: &AppGroup) -> Option<BarItem> {
     let top = g.windows.first()?;
-    let short = truncate(&g.display_name, 13);
-    let label = if g.windows.len() > 1 {
-        format!("{short} ·{}", g.windows.len())
-    } else {
-        short
-    };
-    let monogram = g
-        .display_name
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase());
+    let mut name = truncate(&g.display_name, 28);
+    if g.windows.len() > 1 {
+        let n = g.windows.len();
+        if input.thai {
+            name.push_str(&format!(" · {n} หน้าต่าง"));
+        } else {
+            name.push_str(&format!(" · {n} windows"));
+        }
+    }
+    let key = input.keys.apps.get(slot).map_or("", String::as_str);
     Some(BarItem {
-        id,
-        label,
-        monogram,
+        monogram: monogram(&g.display_name),
         exe_name: Some(g.exe_name.clone()),
         window_count: g.windows.len(),
-        active: false,
-        separator_before: sep,
-        action: BarAction::CaptureApp {
-            exe_name: g.exe_name.clone(),
-            hwnd: top.hwnd,
-        },
+        separator_before: slot == 0,
+        ..button(
+            100 + slot as u32,
+            BarIcon::App,
+            with_key(&name, key),
+            BarAction::CaptureApp {
+                exe_name: g.exe_name.clone(),
+                hwnd: top.hwnd,
+            },
+        )
     })
 }
 
-pub(crate) fn place_popup(
+pub(crate) fn overflow_item(
     input: &BarInput<'_>,
-    kind: &PopupKind,
-    anchor: Rect,
-    overflow_apps: &[AppGroup],
-) -> (Option<Rect>, Vec<PopupItem>) {
-    let m = &input.monitor;
-    let entries: Vec<PopupItem> = match kind {
-        PopupKind::Overflow => overflow_apps
-            .iter()
-            .filter_map(|g| {
-                let top = g.windows.first()?;
-                Some(PopupItem {
-                    rect: Rect::default(),
-                    label: g.display_name.clone(),
-                    sublabel: Some(truncate(&top.title, 34)),
-                    monogram: g
-                        .display_name
-                        .chars()
-                        .next()
-                        .map(|c| c.to_ascii_uppercase()),
-                    exe_name: Some(g.exe_name.clone()),
-                    action: BarAction::CaptureApp {
-                        exe_name: g.exe_name.clone(),
-                        hwnd: top.hwnd,
-                    },
-                })
-            })
-            .collect(),
-        PopupKind::AppWindows { exe_name } => input
-            .apps
-            .iter()
-            .find(|g| g.exe_name == *exe_name)
-            .map(|g| {
-                g.windows
-                    .iter()
-                    .map(|w| PopupItem {
-                        rect: Rect::default(),
-                        label: truncate(&w.title, 36),
-                        sublabel: None,
-                        monogram: g
-                            .display_name
-                            .chars()
-                            .next()
-                            .map(|c| c.to_ascii_uppercase()),
-                        exe_name: Some(g.exe_name.clone()),
-                        action: BarAction::CaptureApp {
-                            exe_name: g.exe_name.clone(),
-                            hwnd: w.hwnd,
-                        },
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+    count: usize,
+    separator: bool,
+    open: bool,
+) -> BarItem {
+    let name = if input.thai {
+        format!("แอปอื่นอีก {count}")
+    } else {
+        format!("{count} more apps")
     };
-    if entries.is_empty() {
-        return (None, Vec::new());
+    BarItem {
+        window_count: count,
+        active: open,
+        separator_before: separator,
+        ..button(199, BarIcon::More, name, BarAction::OpenOverflow)
     }
-    let pop_w = m
-        .px(260.0)
-        .min((m.rect.width() - m.px(16.0)).max(m.px(160.0)));
-    let row_h = m.px(32.0);
-    let pad = m.px(6.0);
-    let pop_h = entries.len() as i32 * row_h + pad * 2;
-    let left = anchor.left.clamp(
-        m.rect.left + m.px(4.0),
-        (m.rect.right - pop_w - m.px(4.0)).max(m.rect.left),
-    );
-    let top = (anchor.bottom + m.px(6.0)).min((m.rect.bottom - pop_h - m.px(4.0)).max(m.rect.top));
-    let pop_rect = Rect::from_size(left, top, pop_w, pop_h);
-    let placed = entries
-        .into_iter()
-        .enumerate()
-        .map(|(i, mut p)| {
-            p.rect = Rect::from_size(
-                left + pad,
-                top + pad + i as i32 * row_h,
-                pop_w - pad * 2,
-                row_h,
-            );
-            p
-        })
-        .collect();
-    (Some(pop_rect), placed)
 }
 
-fn truncate(s: &str, max_chars: usize) -> String {
+pub(crate) fn monogram(name: &str) -> Option<char> {
+    name.chars().next().map(|c| c.to_ascii_uppercase())
+}
+
+pub(crate) fn truncate(s: &str, max_chars: usize) -> String {
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
         if i >= max_chars {

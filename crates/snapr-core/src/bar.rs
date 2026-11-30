@@ -2,8 +2,18 @@
 
 #[path = "bar_items.rs"]
 mod items;
+#[path = "bar_label.rs"]
+mod label;
+#[path = "bar_place.rs"]
+mod place;
+#[path = "bar_popup.rs"]
+mod popup;
 
-use items::{app_item, place_popup, static_items, trailing_items};
+pub use label::place_label;
+
+use items::{app_item, overflow_item, static_items, trailing_items};
+use place::{place_bar, total_width};
+use popup::place_popup;
 
 use crate::apps_list::AppGroup;
 use crate::geometry::{Point, Rect};
@@ -18,14 +28,33 @@ pub enum BarAction {
     CaptureMonitor(usize),
     CaptureAllMonitors,
     CaptureApp { exe_name: String, hwnd: isize },
+    OpenMonitors,
     OpenOverflow,
     Close,
     Custom(u32),
 }
 
+/// The symbol drawn on a button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarIcon {
+    Region,
+    Window,
+    Fullscreen,
+    /// One monitor, with its 1-based number inside.
+    Screen(u8),
+    AllScreens,
+    ScreenMenu,
+    More,
+    Close,
+    /// The app's own icon (its first letter until the icon has loaded).
+    App,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BarItem {
     pub id: u32,
+    pub icon: BarIcon,
+    /// Tooltip text: the name, plus the shortcut that does the same.
     pub label: String,
     pub monogram: Option<char>,
     pub exe_name: Option<String>,
@@ -35,18 +64,52 @@ pub struct BarItem {
     pub action: BarAction,
 }
 
+/// How the bar is laid out; mirrors the `[bar]` settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BarStyle {
+    pub max_apps: usize,
+    pub bottom: bool,
+    pub merge_monitors: bool,
+    pub hint: bool,
+}
+
+impl Default for BarStyle {
+    fn default() -> Self {
+        Self {
+            max_apps: MAX_BAR_APPS,
+            bottom: false,
+            merge_monitors: false,
+            hint: true,
+        }
+    }
+}
+
+/// Shortcut texts shown in tooltips and the hint; an empty text is not shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BarKeyText {
+    pub region: String,
+    pub window: String,
+    pub fullscreen: String,
+    pub apps: [String; MAX_BAR_APPS],
+    pub cancel: String,
+    pub hide: String,
+}
+
 pub struct BarInput<'a> {
     pub monitor: Monitor,
     pub monitor_count: usize,
     pub mode: CaptureMode,
     pub apps: &'a [AppGroup],
     pub thai: bool,
+    pub style: BarStyle,
+    pub keys: &'a BarKeyText,
     pub extra_items: &'a [BarItem],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PopupItem {
     pub rect: Rect,
+    pub icon: BarIcon,
     pub label: String,
     pub sublabel: Option<String>,
     pub monogram: Option<char>,
@@ -56,33 +119,53 @@ pub struct PopupItem {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PopupKind {
+    Monitors,
     Overflow,
     AppWindows { exe_name: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BarLayout {
+    /// The monitor the bar is on, and its scaling.
+    pub screen: Rect,
+    pub dpi: u32,
+    pub bottom: bool,
     pub bar_rect: Rect,
     pub items: Vec<(BarItem, Rect)>,
     pub overflow_apps: Vec<AppGroup>,
     pub popup_rect: Option<Rect>,
     pub popup_items: Vec<PopupItem>,
+    pub hint: Option<String>,
+    /// Room reserved for the hint; the drawn pill is centred in it and fits the text.
+    pub hint_rect: Option<Rect>,
+}
+
+impl BarLayout {
+    /// Logical pixels to physical pixels on the bar's monitor.
+    pub fn px(&self, logical: f32) -> i32 {
+        Monitor {
+            rect: self.screen,
+            dpi: self.dpi.max(96),
+            primary: false,
+        }
+        .px(logical)
+    }
 }
 
 pub fn build_bar(input: &BarInput<'_>, open_popup: Option<(&PopupKind, Rect)>) -> BarLayout {
     let m = &input.monitor;
-    let mut base_items = static_items(input);
+    let mut base_items = static_items(input, open_popup);
     let mut overflow_apps = Vec::new();
-    let app_limit = input.apps.len().min(MAX_BAR_APPS);
+    let app_limit = input.apps.len().min(input.style.max_apps.min(MAX_BAR_APPS));
     let mut app_items: Vec<BarItem> = input.apps[..app_limit]
         .iter()
         .enumerate()
-        .filter_map(|(i, g)| app_item(i as u32 + 100, g, i == 0))
+        .filter_map(|(i, g)| app_item(input, i, g))
         .collect();
     overflow_apps.extend(input.apps[app_limit..].iter().cloned());
 
     let trailing = trailing_items(input);
-    let max_bar_w = (m.rect.width() - m.px(24.0)).max(m.px(260.0));
+    let max_bar_w = (m.rect.width() - m.px(24.0)).max(m.px(120.0));
 
     while total_width(m, &base_items, &app_items, &overflow_apps, &trailing) > max_bar_w {
         if let Some(removed) = app_items.pop() {
@@ -98,32 +181,41 @@ pub fn build_bar(input: &BarInput<'_>, open_popup: Option<(&PopupKind, Rect)>) -
 
     base_items.extend(app_items);
     if !overflow_apps.is_empty() {
-        base_items.push(BarItem {
-            id: 199,
-            label: "⋯".into(),
-            monogram: None,
-            exe_name: None,
-            window_count: overflow_apps.len(),
-            active: matches!(open_popup, Some((PopupKind::Overflow, _))),
-            separator_before: input.apps.len() == overflow_apps.len(),
-            action: BarAction::OpenOverflow,
-        });
+        let only_overflow = input.apps.len() == overflow_apps.len();
+        let open = matches!(open_popup, Some((PopupKind::Overflow, _)));
+        base_items.push(overflow_item(
+            input,
+            overflow_apps.len(),
+            only_overflow,
+            open,
+        ));
     }
     base_items.extend(trailing);
 
-    let (bar_rect, placed) = place_bar(m, &base_items);
+    let (bar_rect, placed) = place_bar(m, input.style.bottom, &base_items);
     let (popup_rect, popup_items) = match open_popup {
         Some((kind, anchor)) => place_popup(input, kind, anchor, &overflow_apps),
         None => (None, Vec::new()),
     };
 
-    BarLayout {
+    let mut layout = BarLayout {
+        screen: m.rect,
+        dpi: m.dpi,
+        bottom: input.style.bottom,
         bar_rect,
         items: placed,
         overflow_apps,
         popup_rect,
         popup_items,
+        hint: None,
+        hint_rect: None,
+    };
+    if input.style.hint {
+        let room = bar_rect.width().max(m.px(520.0));
+        layout.hint = Some(label::hint_text(input));
+        layout.hint_rect = Some(place_label(&layout, bar_rect, room, m.px(22.0)));
     }
+    layout
 }
 
 pub fn hit_test(layout: &BarLayout, p: Point) -> Option<BarAction> {
@@ -145,80 +237,14 @@ pub fn hit_item(layout: &BarLayout, p: Point) -> Option<(&BarItem, Rect)> {
         .map(|(it, r)| (it, *r))
 }
 
+/// Whether `p` is on the bar or its popup. The hint is not clickable, so it does not count.
 pub fn contains(layout: &BarLayout, p: Point) -> bool {
     layout.bar_rect.contains(p) || layout.popup_rect.is_some_and(|r| r.contains(p))
 }
 
-fn item_width(m: &Monitor, it: &BarItem) -> i32 {
-    if it.label == "✕" || it.label == "⋯" {
-        return m.px(32.0);
-    }
-    let char_w = if !it.label.is_ascii() { 8.5 } else { 7.5 };
-    let text_w = it.label.chars().count() as f32 * m.px(char_w) as f32;
-    let icon_w = if it.monogram.is_some() { m.px(22.0) } else { 0 };
-    (text_w.ceil() as i32 + m.px(16.0) + icon_w).max(m.px(44.0))
-}
-
-fn total_width(
-    m: &Monitor,
-    base: &[BarItem],
-    apps: &[BarItem],
-    overflow: &[AppGroup],
-    trailing: &[BarItem],
-) -> i32 {
-    let gap = m.px(4.0);
-    let pad = m.px(12.0);
-    let mut w = pad * 2;
-    for (count, it) in base
-        .iter()
-        .chain(apps.iter())
-        .chain(trailing.iter())
-        .enumerate()
-    {
-        if count > 0 {
-            w += gap + if it.separator_before { m.px(7.0) } else { 0 };
-        }
-        w += item_width(m, it);
-    }
-    if !overflow.is_empty() {
-        w += gap + m.px(32.0);
-    }
-    w
-}
-
-fn place_bar(m: &Monitor, items: &[BarItem]) -> (Rect, Vec<(BarItem, Rect)>) {
-    let pad_x = m.px(6.0);
-    let pad_y = m.px(6.0);
-    let gap = m.px(4.0);
-    let sep_gap = m.px(7.0);
-    let item_h = m.px(28.0);
-    let widths: Vec<i32> = items.iter().map(|it| item_width(m, it)).collect();
-    let total_inner: i32 = widths.iter().sum::<i32>()
-        + items
-            .iter()
-            .skip(1)
-            .map(|it| gap + if it.separator_before { sep_gap } else { 0 })
-            .sum::<i32>();
-    let bar_w = total_inner + pad_x * 2;
-    let bar_h = item_h + pad_y * 2;
-    let left = (m.rect.left + (m.rect.width() - bar_w) / 2)
-        .clamp(m.rect.left, (m.rect.right - bar_w).max(m.rect.left));
-    let top = m.rect.top + m.px(12.0);
-    let bar_rect = Rect::from_size(left, top, bar_w, bar_h);
-
-    let mut x = left + pad_x;
-    let mut placed = Vec::with_capacity(items.len());
-    for (i, (it, w)) in items.iter().cloned().zip(widths).enumerate() {
-        if i > 0 {
-            x += gap + if it.separator_before { sep_gap } else { 0 };
-        }
-        let r = Rect::from_size(x, top + pad_y, w, item_h);
-        x += w;
-        placed.push((it, r));
-    }
-    (bar_rect, placed)
-}
-
+#[cfg(test)]
+#[path = "bar_style_tests.rs"]
+mod style_tests;
 #[cfg(test)]
 #[path = "bar_tests.rs"]
 mod tests;

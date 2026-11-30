@@ -11,6 +11,7 @@ use snapr_core::apps_list::AppGroup;
 use snapr_core::bar::BarLayout;
 use snapr_core::{CaptureMode, Desktop, Monitor, Point, Rect};
 use snapr_overlay::Overlay;
+use snapr_settings::Settings;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 
@@ -32,12 +33,13 @@ pub fn bar_monitor(desktop: &Desktop, cursor: Option<Point>) -> Monitor {
         })
 }
 
-pub fn ensure_initial_bar(
-    cache: &mut Option<(Monitor, usize, CaptureMode, BarLayout)>,
+pub fn ensure_initial_bar<'a>(
+    cache: &'a mut Option<(Monitor, usize, CaptureMode, BarLayout)>,
     mon: Monitor,
     monitor_count: usize,
     mode: CaptureMode,
-) -> &BarLayout {
+    settings: &Settings,
+) -> &'a BarLayout {
     let hit = cache
         .as_ref()
         .is_some_and(|(m, n, md, _)| *m == mon && *n == monitor_count && *md == mode);
@@ -46,7 +48,8 @@ pub fn ensure_initial_bar(
     }
     &cache
         .get_or_insert_with(|| {
-            let layout = super::bar_flow::build_layout(mon, monitor_count, mode, &[], None);
+            let layout =
+                super::bar_view::build_layout(mon, monitor_count, mode, &[], None, settings);
             (mon, monitor_count, mode, layout)
         })
         .3

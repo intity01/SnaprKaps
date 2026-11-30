@@ -4,6 +4,7 @@ use std::path::Path;
 
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
+use crate::bar_options::write_bar_changes;
 use crate::files::write_atomic;
 use crate::hotkey::Hotkey;
 use crate::parse_sections::format_frame_bg;
@@ -105,6 +106,7 @@ pub fn update_toml(
     };
     write_top_changes(&mut doc, old, new);
     write_section_changes(&mut doc, old, new);
+    write_bar_changes(&mut doc, &old.bar, &new.bar);
     let rendered = doc.to_string();
     if rendered.trim().is_empty() {
         return Ok("# snapr settings\n".into());

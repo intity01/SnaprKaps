@@ -22,12 +22,13 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
         "app_5",
         "app_6",
         "cancel",
+        "hide",
     ];
     for k in table.keys().filter(|k| !known.contains(&k.as_str())) {
         problems.push(format!("unknown setting \"bar_keys.{k}\" (ignored)"));
     }
     let [a0, a1, a2, a3, a4, a5] = &mut out.apps;
-    let pairs: [(&str, &mut Hotkey); 10] = [
+    let pairs: [(&str, &mut Hotkey); 11] = [
         ("region", &mut out.region),
         ("window", &mut out.window),
         ("fullscreen", &mut out.fullscreen),
@@ -38,6 +39,7 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
         ("app_5", a4),
         ("app_6", a5),
         ("cancel", &mut out.cancel),
+        ("hide", &mut out.hide),
     ];
     for (name, slot) in pairs {
         if let Some(v) = table.get(name) {

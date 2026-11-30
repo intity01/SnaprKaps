@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::hotkey::{Hotkey, VK_DELETE, VK_ESCAPE};
+use crate::hotkey::{Hotkey, VK_DELETE, VK_ESCAPE, VK_TAB};
 
 /// Every key in `settings.toml` (used to verify every setting has a UI control).
 pub const SCHEMA_KEYS: &[&str] = &[
@@ -25,6 +25,13 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "bar_keys.app_5",
     "bar_keys.app_6",
     "bar_keys.cancel",
+    "bar_keys.hide",
+    "bar.hint",
+    "bar.dim_idle",
+    "bar.merge_monitors",
+    "bar.max_apps",
+    "bar.position",
+    "bar.animation",
     "editor_keys.select",
     "editor_keys.arrow",
     "editor_keys.rect",
@@ -60,6 +67,8 @@ pub struct BarShortcuts {
     pub fullscreen: Hotkey,
     pub apps: [Hotkey; 6],
     pub cancel: Hotkey,
+    /// Hides or shows the bar during one capture.
+    pub hide: Hotkey,
 }
 
 impl Default for BarShortcuts {
@@ -77,12 +86,13 @@ impl Default for BarShortcuts {
                 Hotkey::plain(b'9' as u32),
             ],
             cancel: Hotkey::plain(VK_ESCAPE),
+            hide: Hotkey::plain(VK_TAB),
         }
     }
 }
 
 impl BarShortcuts {
-    pub fn entries(&self) -> [(&'static str, Hotkey); 10] {
+    pub fn entries(&self) -> [(&'static str, Hotkey); 11] {
         [
             ("bar_keys.region", self.region),
             ("bar_keys.window", self.window),
@@ -94,6 +104,7 @@ impl BarShortcuts {
             ("bar_keys.app_5", self.apps[4]),
             ("bar_keys.app_6", self.apps[5]),
             ("bar_keys.cancel", self.cancel),
+            ("bar_keys.hide", self.hide),
         ]
     }
 }

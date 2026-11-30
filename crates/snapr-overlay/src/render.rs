@@ -4,7 +4,7 @@
 use snapr_capture::icons::AppIcon;
 use snapr_capture::{Canvas, Gpu};
 use snapr_core::bar::BarLayout;
-use snapr_core::{Desktop, Point, Rect};
+use snapr_core::{Desktop, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows_core::{Interface, Result};
 
 use crate::bar_cache::BarCache;
+use crate::bar_layer::{BarLayer, BarView};
 use crate::bar_res::BarResources;
 
 const DIM: D2D1_COLOR_F = D2D1_COLOR_F {
@@ -50,6 +51,8 @@ pub struct Renderer {
     canvas: Option<ID2D1Bitmap1>,
     bar_res: BarResources,
     bar_cache: BarCache,
+    /// Fade state of the bar on screen; `None` while no bar is shown.
+    bar_layer: Option<BarLayer>,
 }
 
 fn props(alpha: D2D1_ALPHA_MODE, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -135,6 +138,7 @@ impl Renderer {
                 canvas: None,
                 bar_res,
                 bar_cache: BarCache::default(),
+                bar_layer: None,
             })
         }
     }
@@ -165,8 +169,18 @@ impl Renderer {
         self.bar_res.has_icon(exe_name)
     }
 
+    /// Whether another frame is needed to finish a fade.
+    pub fn animating(&self, bar: Option<&BarView<'_>>) -> bool {
+        let now = std::time::Instant::now();
+        match (&self.bar_layer, bar) {
+            (Some(layer), Some(view)) => layer.running(view, now),
+            _ => false,
+        }
+    }
+
     pub fn clear_canvas(&mut self) {
         self.canvas = None;
+        self.bar_layer = None;
         let _ = self.paint(|_| {});
     }
 
@@ -175,7 +189,7 @@ impl Renderer {
         &mut self,
         desktop: &Desktop,
         selection: Option<Rect>,
-        bar: Option<(&BarLayout, u32, Option<Point>)>,
+        bar: Option<&BarView<'_>>,
     ) -> Result<f64> {
         let origin = desktop.origin();
         let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
@@ -186,17 +200,20 @@ impl Renderer {
             .and_then(|s| desktop.nearest_monitor(s.top_left()))
             .map_or(1, |m| m.px(1.0));
         let start = std::time::Instant::now();
-        let bar_bmp = match bar {
-            Some((layout, dpi, hover)) => Some(self.bar_cache.ensure_cached(
-                &self.dc,
-                &self.target,
-                &mut self.bar_res,
-                dpi,
-                layout,
-                hover,
-            )?),
-            None => None,
-        };
+        match bar {
+            Some(view) => {
+                let (bitmap, surface) = self.bar_cache.ensure_cached(
+                    &self.dc,
+                    &self.target,
+                    &mut self.bar_res,
+                    view.dpi,
+                    view.layout,
+                    view.hover,
+                )?;
+                BarLayer::advance(&mut self.bar_layer, view, &bitmap, surface, start);
+            }
+            None => self.bar_layer = None,
+        }
         let canvas = self.canvas.clone();
         let (dim, edge, dc) = (self.dim.clone(), self.edge.clone(), self.dc.clone());
         // SAFETY: a single-threaded draw on our own context and swap chain.
@@ -237,16 +254,8 @@ impl Renderer {
                     dc.DrawRectangle(&outline, &edge, e, None);
                 }
             }
-            if let Some((bmp, surf)) = &bar_bmp {
-                let dst = rect_f(surf.relative_to(origin));
-                dc.DrawBitmap(
-                    bmp,
-                    Some(&dst),
-                    1.0,
-                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                    None,
-                    None,
-                );
+            if let (Some(layer), Some(view)) = (&self.bar_layer, bar) {
+                layer.draw(&dc, &mut self.bar_res, view, origin, start);
             }
             dc.EndDraw(None, None)?;
             let work = start.elapsed().as_secs_f64() * 1000.0;

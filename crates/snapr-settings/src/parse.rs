@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 
 use toml::{Table, Value};
 
+use crate::bar_options::parse_bar;
 use crate::parse_sections::{parse_bar_keys, parse_editor_keys, parse_frame};
 use crate::{Hotkey, Settings};
 
-const KNOWN: [&str; 12] = [
+const KNOWN: [&str; 13] = [
     "hotkey",
     "hotkey_fullscreen",
     "hotkey_repeat",
@@ -19,6 +20,7 @@ const KNOWN: [&str; 12] = [
     "autosave_folder",
     "pinned_apps",
     "bar_keys",
+    "bar",
     "editor_keys",
     "frame",
 ];
@@ -62,6 +64,12 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
             None => {
                 problems.push("bar_keys: expected a [bar_keys] table; using the default".into())
             }
+        }
+    }
+    if let Some(v) = table.get("bar") {
+        match v.as_table() {
+            Some(t) => parse_bar(t, &mut s.bar, &mut problems),
+            None => problems.push("bar: expected a [bar] table; using the default".into()),
         }
     }
     if let Some(v) = table.get("editor_keys") {

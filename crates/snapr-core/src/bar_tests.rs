@@ -3,7 +3,7 @@
 use super::*;
 use crate::apps_list::AppWindow;
 
-fn mon(w: i32, h: i32, dpi: u32) -> Monitor {
+pub(super) fn mon(w: i32, h: i32, dpi: u32) -> Monitor {
     Monitor {
         rect: Rect::from_size(0, 0, w, h),
         dpi,
@@ -11,7 +11,7 @@ fn mon(w: i32, h: i32, dpi: u32) -> Monitor {
     }
 }
 
-fn app_group(exe: &str, name: &str, count: usize, start_hwnd: isize) -> AppGroup {
+pub(super) fn app_group(exe: &str, name: &str, count: usize, start_hwnd: isize) -> AppGroup {
     let windows = (0..count)
         .map(|i| AppWindow {
             hwnd: start_hwnd + i as isize,
@@ -37,6 +37,8 @@ fn single_monitor_hides_screen_buttons_multi_monitor_shows_them() {
             mode: CaptureMode::Region,
             apps: &[],
             thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &[],
         },
         None,
@@ -53,6 +55,8 @@ fn single_monitor_hides_screen_buttons_multi_monitor_shows_them() {
             mode: CaptureMode::Window,
             apps: &[],
             thai: true,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &[],
         },
         None,
@@ -62,9 +66,9 @@ fn single_monitor_hides_screen_buttons_multi_monitor_shows_them() {
         .iter()
         .map(|(i, _)| i.label.as_str())
         .collect();
-    assert!(labels.contains(&"จอ 1"));
-    assert!(labels.contains(&"จอ 2"));
-    assert!(labels.contains(&"ทุกจอ"));
+    assert!(labels.contains(&"จับจอ 1"));
+    assert!(labels.contains(&"จับจอ 2"));
+    assert!(labels.contains(&"จับทุกจอ"));
 }
 
 #[test]
@@ -87,6 +91,8 @@ fn spills_beyond_six_apps_or_narrow_150pct_monitor_into_overflow_popup() {
             mode: CaptureMode::Region,
             apps: &apps,
             thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &[],
         },
         None,
@@ -115,6 +121,8 @@ fn spills_beyond_six_apps_or_narrow_150pct_monitor_into_overflow_popup() {
             mode: CaptureMode::Region,
             apps: &apps,
             thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &[],
         },
         Some((&PopupKind::Overflow, overflow_btn.1)),
@@ -129,6 +137,7 @@ fn app_windows_popup_picks_exact_hwnd_and_extra_item_hit_tests() {
     let apps = vec![app_group("brave.exe", "Brave", 3, 500)];
     let custom = [BarItem {
         id: 777,
+        icon: BarIcon::More,
         label: "Timer".into(),
         monogram: None,
         exe_name: None,
@@ -144,6 +153,8 @@ fn app_windows_popup_picks_exact_hwnd_and_extra_item_hit_tests() {
             mode: CaptureMode::Region,
             apps: &apps,
             thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &custom,
         },
         None,
@@ -176,6 +187,8 @@ fn app_windows_popup_picks_exact_hwnd_and_extra_item_hit_tests() {
             mode: CaptureMode::Region,
             apps: &apps,
             thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
             extra_items: &custom,
         },
         Some((
