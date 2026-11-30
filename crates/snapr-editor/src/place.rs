@@ -15,7 +15,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW};
 
-use crate::toolbar;
+use crate::{frame_panel, toolbar};
+
+/// Client height in points that shows the panel's options and its preview.
+const PANEL_HEIGHT: f32 = 660.0;
 
 fn cursor_monitor() -> (RECT, f32, i32, i32) {
     let mut pt = POINT::default();
@@ -68,11 +71,16 @@ pub fn centered(w_pt: f32, h_pt: f32) -> RECT {
 
 /// The window's outer rectangle on the monitor under the cursor, centred in its work area:
 /// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
-/// as large as the work area (the canvas then opens fitted).
-pub fn placement(img: &Image, colors: usize) -> RECT {
+/// as large as the work area (the canvas then opens fitted). With the Frame panel open, the
+/// window also makes room for it.
+pub fn placement(img: &Image, colors: usize, panel: bool) -> RECT {
     let (work, ppp, fw, fh) = cursor_monitor();
     let (max_w, max_h) = (work.right - work.left, work.bottom - work.top);
-    let size = client_size(img, ppp, (max_w - fw, max_h - fh), colors);
+    let max = (max_w - fw, max_h - fh);
+    let mut size = client_size(img, ppp, max, colors);
+    if panel {
+        size = with_panel(size, ppp, max);
+    }
     center_in(work, size.0 + fw, size.1 + fh)
 }
 
@@ -85,6 +93,13 @@ pub fn client_size(img: &Image, ppp: f32, max: (i32, i32), colors: usize) -> (i3
     let min_h = ((240.0 * ppp).ceil() as i32).min(max_h);
     let h = (img.height as i32 + bar).clamp(min_h, max_h);
     (w, h)
+}
+
+/// Room beside the picture for the Frame panel, and tall enough to see its preview.
+fn with_panel((w, h): (i32, i32), ppp: f32, max: (i32, i32)) -> (i32, i32) {
+    let wider = w + (frame_panel::WIDTH * ppp).ceil() as i32;
+    let tall = h.max((PANEL_HEIGHT * ppp).ceil() as i32);
+    (wider.min(max.0.max(1)), tall.min(max.1.max(1)))
 }
 
 fn colorref(c: egui::Color32) -> COLORREF {
@@ -153,6 +168,13 @@ mod tests {
             client_size(&img(3840, 2160), 1.25, (1900, 1000), 8),
             (1900, 1000)
         );
+    }
+
+    #[test]
+    fn the_frame_panel_gets_its_own_room_within_the_work_area() {
+        assert_eq!(with_panel((640, 440), 1.0, (1900, 1000)), (940, 660));
+        assert_eq!(with_panel((1800, 900), 1.0, (1900, 1000)), (1900, 900));
+        assert_eq!(with_panel((640, 440), 1.5, (800, 600)), (800, 600));
     }
 
     #[test]

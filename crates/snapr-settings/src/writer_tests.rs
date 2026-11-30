@@ -138,3 +138,13 @@ fn frame_aspect_and_bg_round_trip_through_writer() {
         FrameBg::Solid([0x12, 0x34, 0x56, 255])
     );
 }
+
+#[test]
+fn closing_setup_on_a_new_computer_creates_the_folder_and_file() {
+    let root = std::env::temp_dir().join(format!("snapr-writer-new-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let path = root.join("snapr").join("settings.toml");
+    write_commented_defaults_if_missing(&path).unwrap();
+    assert!(path.is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}

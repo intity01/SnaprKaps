@@ -66,8 +66,9 @@ pub fn show(
             for (rev_i, label) in titles.iter().enumerate() {
                 let idx = 3 - rev_i;
                 let active = st.step == idx;
+                // The selected step sits on an accent pill.
                 let color = if active {
-                    tokens::ACCENT
+                    tokens::ON_ACCENT
                 } else {
                     tokens::MUTED
                 };

@@ -152,7 +152,8 @@ fn drain_cmds(
     while let Ok(cmd) = rx.try_recv() {
         match cmd {
             Cmd::OpenEditor(img, clicked) => {
-                let outer = place::placement(&img, config.palette.len());
+                let panel = config.frame.enabled;
+                let outer = place::placement(&img, config.palette.len(), panel);
                 let opened = (clicked, std::mem::replace(cold, false));
                 match View::open(gpu, img, fonts.clone(), config, outer, opened) {
                     Ok(v) => views.push(v),

@@ -28,6 +28,8 @@ mod prefs_win;
 mod runner;
 mod setup_ui;
 mod shortcuts;
+#[cfg(test)]
+mod show_tests;
 mod stroke;
 mod tiles;
 mod tokens;

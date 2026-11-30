@@ -38,7 +38,7 @@ pub fn apply_a2(ctx: &egui::Context) {
     v.panel_fill = GROUND;
     v.faint_bg_color = WELL;
     v.extreme_bg_color = WELL;
-    v.override_text_color = Some(TEXT);
+    // No override colour: it would also paint selected labels light on the light accent.
     v.selection.bg_fill = ACCENT;
     v.selection.stroke = Stroke::new(1.0_f32, ON_ACCENT);
     v.window_stroke = Stroke::new(1.0_f32, LINE_STRONG);
@@ -64,10 +64,12 @@ pub fn apply_a2(ctx: &egui::Context) {
     v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.hovered.corner_radius = r;
 
-    v.widgets.active.bg_fill = ACCENT_PRESSED;
-    v.widgets.active.weak_bg_fill = ACCENT_PRESSED;
-    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT_HOVER);
-    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, ON_ACCENT);
+    // egui also takes the colour of "strong" text from the pressed state, so it has to stay
+    // readable on the dark background.
+    v.widgets.active.bg_fill = PLATE;
+    v.widgets.active.weak_bg_fill = PLATE;
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT_PRESSED);
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, TEXT);
     v.widgets.active.corner_radius = r;
 
     v.widgets.open.bg_fill = PLATE;
@@ -92,4 +94,21 @@ pub fn accent_button(text: impl Into<String>) -> egui::Button<'static> {
     egui::Button::new(egui::RichText::new(text.into()).color(ON_ACCENT).strong())
         .fill(ACCENT)
         .stroke(Stroke::new(1.0_f32, ACCENT_HOVER))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headings_and_selected_labels_can_be_read() {
+        let ctx = egui::Context::default();
+        apply_a2(&ctx);
+        let v = ctx.style().visuals.clone();
+        assert_eq!(v.strong_text_color(), TEXT);
+        assert_eq!(v.text_color(), TEXT);
+        assert_eq!(v.override_text_color, None);
+        assert_eq!(v.selection.stroke.color, ON_ACCENT);
+        assert_ne!(v.selection.stroke.color, v.selection.bg_fill);
+    }
 }

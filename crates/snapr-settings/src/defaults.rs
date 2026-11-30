@@ -67,6 +67,10 @@ pub fn write_commented_defaults_if_missing(path: &Path) -> Result<(), String> {
     if path.exists() {
         return Ok(());
     }
+    // On a new computer %APPDATA%\snapr does not exist yet.
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| format!("cannot create the folder: {e}"))?;
+    }
     let text = commented_defaults_toml();
     write_atomic(path, text.as_bytes(), false).map_err(|e| format!("write failed: {e}"))
 }
