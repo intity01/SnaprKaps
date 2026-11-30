@@ -17,7 +17,6 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 
 use super::bar_flow::redraw_active;
 use super::{trim_memory, App};
-use crate::pixels::to_image;
 
 static PENDING_ICONS: Mutex<Vec<AppIcon>> = Mutex::new(Vec::new());
 
@@ -120,24 +119,10 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
     match res {
         Ok(canvas) => {
             let whole = Rect::from_size(0, 0, canvas.width as i32, canvas.height as i32);
-            match readback::read_region(&gpu, &canvas, whole).and_then(|m| {
-                let view = m.view();
-                snapr_clipboard::copy_image(app.owner, view, whole)?;
-                Ok(m)
-            }) {
-                Ok(mapped) => {
-                    if let Some(img) = to_image(&mapped) {
-                        if let Some(saver) = &app.saver {
-                            saver.save(img.clone(), snapr_editor::default_name(""));
-                        }
-                        app.last_region = None;
-                        app.last_image = Some(img.clone());
-                        let mut at = POINT::default();
-                        // SAFETY: plain query with a valid out pointer.
-                        let _ = unsafe { GetCursorPos(&mut at) };
-                        app.toast.show(img, at);
-                    }
-                }
+            let copied = readback::read_region(&gpu, &canvas, whole)
+                .and_then(|mapped| app.put_on_clipboard(mapped));
+            match copied {
+                Ok(copied) => app.after_copy(&copied, None),
                 Err(e) => crate::host::warn(&format!("Could not copy the window: {e}")),
             }
         }

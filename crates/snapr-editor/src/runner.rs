@@ -187,6 +187,9 @@ fn drain_cmds(
             }
             Cmd::UpdateConfig(new_cfg) => {
                 *config = *new_cfg;
+                for v in views.iter_mut() {
+                    v.set_keys(&config.keys);
+                }
             }
         }
     }

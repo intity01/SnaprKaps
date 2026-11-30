@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use snapr_annotate::frame::Framer;
 use snapr_annotate::Image;
 use snapr_capture::{monitors, CaptureJob, Gpu};
 use snapr_core::bar::BarLayout;
@@ -13,7 +14,6 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use crate::pixels::to_image;
 use crate::toast::Toast;
 use crate::trace::{ms, Trace};
 
@@ -22,6 +22,7 @@ mod app_capture;
 mod bar_flow;
 mod bar_keys;
 mod bar_view;
+mod deliver;
 mod editors;
 mod session;
 
@@ -50,6 +51,7 @@ pub struct App {
     pub(super) mode: CaptureMode,
     pub(super) last_region: Option<Rect>,
     pub(super) last_image: Option<Image>,
+    pub(super) framer: Framer,
     pub(super) initial_bar: Option<(Monitor, usize, CaptureMode, BarLayout)>,
 }
 
@@ -101,6 +103,7 @@ impl App {
             mode: CaptureMode::Region,
             last_region: None,
             last_image: None,
+            framer: Framer::default(),
             initial_bar: Some((
                 mon,
                 desktop.monitors().len(),
@@ -247,16 +250,8 @@ impl App {
             }
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
-        if let Some(img) = copied.as_ref().and_then(to_image) {
-            if let Some(saver) = &self.saver {
-                saver.save(img.clone(), snapr_editor::default_name(""));
-            }
-            self.last_region = region;
-            self.last_image = Some(img.clone());
-            let mut at = POINT::default();
-            // SAFETY: plain query with a valid out pointer.
-            let _ = unsafe { GetCursorPos(&mut at) };
-            self.toast.show(img, at);
+        if let Some(copied) = &copied {
+            self.after_copy(copied, region);
             s.timings.up_to_toast_ms = ms(t_up.elapsed());
         }
         s.timings.autosave = self.saver.is_some();

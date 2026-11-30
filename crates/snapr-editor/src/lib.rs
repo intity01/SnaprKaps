@@ -8,6 +8,7 @@ mod bar;
 mod canvas;
 mod cursor;
 mod dialogs;
+mod frame_panel;
 mod frame_preview;
 mod gfx;
 mod keys;
@@ -26,10 +27,12 @@ mod prefs_widgets;
 mod prefs_win;
 mod runner;
 mod setup_ui;
+mod shortcuts;
 mod stroke;
 mod tiles;
 mod tokens;
 mod toolbar;
+mod toolbar_action;
 mod ui;
 mod view;
 mod win;
@@ -41,7 +44,7 @@ use std::time::{Duration, Instant};
 
 use runner::Cmd;
 use snapr_annotate::{Image, Rgba};
-use snapr_settings::Saver;
+use snapr_settings::{EditorShortcuts, FrameSettings, Saver};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
@@ -93,6 +96,10 @@ pub struct Config {
     pub palette: Vec<Rgba>,
     /// Starting stroke width.
     pub width: f32,
+    /// The default frame a new window starts with.
+    pub frame: FrameSettings,
+    /// The editor shortcuts; open windows take changes at once.
+    pub keys: EditorShortcuts,
     /// When auto-save is on: also writes `..._edited.png` on every Ctrl+C / Ctrl+S.
     pub saver: Option<Saver>,
     /// Gets timings, when snapr runs with `--trace`.
@@ -108,6 +115,8 @@ impl Default for Config {
         Self {
             palette: ui::PALETTE.to_vec(),
             width: 4.0,
+            frame: FrameSettings::default(),
+            keys: EditorShortcuts::default(),
             saver: None,
             report: None,
             saved: None,

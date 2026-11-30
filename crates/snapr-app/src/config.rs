@@ -120,6 +120,8 @@ pub fn editor_config(
             .map(|c| Rgba(c[0], c[1], c[2], c[3]))
             .collect(),
         width: settings.width,
+        frame: settings.frame.clone(),
+        keys: settings.editor_keys.clone(),
         saver,
         report,
         saved,

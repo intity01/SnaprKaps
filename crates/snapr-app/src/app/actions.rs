@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use snapr_capture::readback::{self, Mapped};
+use snapr_capture::readback;
 use snapr_capture::{monitors, Canvas, CaptureJob, Gpu};
 use snapr_core::{Desktop, Point, Rect};
 use snapr_editor::{PrefsPage, SaveOutcome};
@@ -10,8 +10,8 @@ use snapr_settings::{FileFingerprint, Settings, WriteOutcome};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use super::deliver::Copied;
 use super::{trim_memory, App, CAPTURE_TIMEOUT};
-use crate::pixels::to_image;
 use crate::{config, host, hotkey, prefs_rpc, tray};
 
 impl App {
@@ -100,20 +100,17 @@ impl App {
     }
 
     pub(super) fn copy(
-        &self,
+        &mut self,
         gpu: &Gpu,
         canvas: &Canvas,
         desktop: &Desktop,
         r: Rect,
-    ) -> windows_core::Result<Option<Mapped>> {
+    ) -> windows_core::Result<Option<Copied>> {
         let Some(on_canvas) = desktop.to_canvas(r) else {
             return Ok(None);
         };
         let mapped = readback::read_region(gpu, canvas, on_canvas)?;
-        let view = mapped.view();
-        let whole = Rect::from_size(0, 0, view.width as i32, view.height as i32);
-        snapr_clipboard::copy_image(self.owner, view, whole)?;
-        Ok(Some(mapped))
+        self.put_on_clipboard(mapped).map(Some)
     }
 
     pub fn begin_fullscreen(&mut self) {
@@ -182,19 +179,7 @@ impl App {
             .and_then(|c| self.copy(&gpu, &c, desktop, r));
         self.gpu = Some(gpu);
         match res {
-            Ok(Some(mapped)) => {
-                if let Some(img) = to_image(&mapped) {
-                    if let Some(saver) = &self.saver {
-                        saver.save(img.clone(), snapr_editor::default_name(""));
-                    }
-                    self.last_region = Some(r);
-                    self.last_image = Some(img.clone());
-                    let mut at = POINT::default();
-                    // SAFETY: plain query with a valid out pointer.
-                    let _ = unsafe { GetCursorPos(&mut at) };
-                    self.toast.show(img, at);
-                }
-            }
+            Ok(Some(copied)) => self.after_copy(&copied, Some(r)),
             Ok(None) => {}
             Err(e) => host::warn(&format!("Capture failed: {e}")),
         }

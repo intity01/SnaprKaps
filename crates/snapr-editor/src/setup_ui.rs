@@ -88,7 +88,7 @@ pub fn show(
         .show(ui, |ui| match st.step {
             0 => step_shortcut(ui, settings, km, host, thai),
             1 => step_apps(ui, hwnd, settings, st, host, thai),
-            2 => frame_card(ui, None, settings, false, thai),
+            2 => frame_card(ui, None, &mut settings.frame, false, thai),
             _ => step_autosave(ui, hwnd, settings, st, host, thai),
         });
 

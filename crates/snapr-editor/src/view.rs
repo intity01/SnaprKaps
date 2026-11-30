@@ -3,19 +3,23 @@
 use std::time::{Duration, Instant};
 
 use egui::ViewportId;
-use snapr_annotate::canvas::{Canvas, Dirty};
+use snapr_annotate::canvas::Canvas;
 use snapr_annotate::shape::RectF;
-use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Shape, Zoom};
+use snapr_annotate::{export, Editor, Fonts, Image, Rgba, Zoom};
 use snapr_settings::Saver;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
 
+use crate::frame_panel::Framing;
 use crate::gfx::{Gpu, Surface};
 use crate::stroke::{primary, Stroke};
 use crate::tiles::Tiles;
 use crate::ui::{self, TextBox};
 use crate::{ms, Config, Report, Reporter};
 use crate::{place, win};
+
+#[path = "view_canvas.rs"]
+mod canvas_paint;
 
 pub struct View {
     pub hwnd: HWND,
@@ -26,8 +30,11 @@ pub struct View {
     /// A short status message ("Copied") and when it disappears.
     pub note: Option<(String, Instant)>,
     pub palette: Vec<Rgba>,
+    pub keys: snapr_settings::EditorShortcuts,
+    pub framing: Framing,
     pub saver: Option<Saver>,
     pub saved: Option<crate::SavedHook>,
+    problem: Option<crate::ProblemHook>,
     /// Zoom and pan of the canvas, and the canvas area in screen pixels (last frame's).
     pub zoom: Zoom,
     pub viewport: RectF,
@@ -109,8 +116,11 @@ impl View {
             text: None,
             note: None,
             palette: config.palette.clone(),
+            keys: config.keys.clone(),
+            framing: Framing::new(&config.frame),
             saver: config.saver.clone(),
             saved: config.saved.clone(),
+            problem: config.problem.clone(),
             zoom,
             viewport: RectF::default(),
             pan: None,
@@ -130,6 +140,19 @@ impl View {
         })
     }
 
+    /// Takes new shortcuts and repaints, so tooltips show them.
+    pub fn set_keys(&mut self, keys: &snapr_settings::EditorShortcuts) {
+        self.keys = keys.clone();
+        self.next_paint = Some(Instant::now());
+    }
+
+    /// Tells the user something went wrong without closing the window.
+    pub fn warn(&self, message: String) {
+        if let Some(problem) = &self.problem {
+            problem(message);
+        }
+    }
+
     /// When this window next wants to paint, if it does.
     pub fn next_paint(&self) -> Option<Instant> {
         let dirty = win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close);
@@ -140,42 +163,14 @@ impl View {
         }
     }
 
-    /// Draws the canvas into `rect` at `scale`, rendering it again first if the document
-    /// changed. A text shape being edited is hidden: the text box shows it instead.
-    pub fn paint_canvas(&mut self, painter: &egui::Painter, rect: egui::Rect, scale: f32) {
-        let editing = self.text.as_ref().and_then(|t| t.index);
-        let key = (self.ed.revision, editing);
-        if self.rendered != Some(key) || self.canvas.is_none() {
-            let mut shapes = self.ed.doc.shapes.clone();
-            if let Some(i) = editing {
-                if let Some(Shape::Text { text, .. }) = shapes.get_mut(i) {
-                    text.clear();
-                }
-            }
-            let fonts = self.fonts.as_deref();
-            // Only the shapes added on top are drawn, and only their area is uploaded.
-            let dirty = match &mut self.cpu {
-                Some(c) => c.update(&self.base, &shapes, fonts),
-                None => {
-                    self.cpu = Some(Canvas::new(&self.base, &shapes, fonts));
-                    Dirty::All
-                }
-            };
-            let cpu = self.cpu.as_ref().expect("set just above");
-            match &mut self.canvas {
-                Some(t) => t.update(cpu, dirty),
-                None => self.canvas = Some(Tiles::new(&self.ctx, cpu)),
-            }
-            self.rendered = Some(key);
+    /// The image as it would be exported now, framed if this window's frame is on.
+    pub fn exported(&mut self) -> Image {
+        let picture = export::export(&self.base, &self.ed.doc, self.fonts.as_deref());
+        let (framed, warning) = self.framing.apply(picture);
+        if let Some(message) = warning {
+            self.warn(message);
         }
-        if let Some(t) = &self.canvas {
-            t.paint(painter, rect, scale);
-        }
-    }
-
-    /// The image as it would be exported now.
-    pub fn exported(&self) -> Image {
-        export::export(&self.base, &self.ed.doc, self.fonts.as_deref())
+        framed
     }
 
     pub fn paint(&mut self, gpu: &Gpu) -> Status {

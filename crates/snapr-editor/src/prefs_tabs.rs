@@ -40,7 +40,7 @@ pub fn show_capture_bar_tab(
 }
 
 pub fn show_frame_tab(ui: &mut egui::Ui, hwnd: HWND, settings: &mut Settings, thai: bool) {
-    frame_card(ui, Some(hwnd), settings, true, thai);
+    frame_card(ui, Some(hwnd), &mut settings.frame, true, thai);
 }
 
 pub fn show_autosave_editor_tab(

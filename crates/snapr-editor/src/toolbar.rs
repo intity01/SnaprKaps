@@ -4,15 +4,14 @@
 use std::sync::OnceLock;
 
 use egui::{Align, Color32, FontId, Layout, Rect, Sense, Stroke, Ui};
-use phantom_kit::theme::{
-    ACCENT, ACCENT_TOP, BG_CARD, BG_CARD_HOVER, BG_WINDOW, BORDER_LIGHT, TEXT_PRIMARY,
-    TEXT_SECONDARY, TEXT_TERTIARY,
-};
+use phantom_kit::theme::{ACCENT, BG_CARD, BG_WINDOW, BORDER_LIGHT, TEXT_PRIMARY, TEXT_TERTIARY};
 use snapr_annotate::Tool;
 
 use crate::bar::{self, Group, Names};
 pub use crate::bar::{height, MIN_WIDTH};
 use crate::canvas::commit_text;
+use crate::shortcuts::tool_key;
+use crate::toolbar_action::action;
 use crate::view::View;
 use crate::{paint, place, ui};
 
@@ -68,7 +67,8 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
     match g {
         Group::Tools => {
             for t in Tool::ALL {
-                let tip = format!("{} ({})", n.tool(t), t.key());
+                let key = tool_key(&v.keys, t).label();
+                let tip = format!("{} ({key})", n.tool(t));
                 let label = labels.then(|| n.tool(t));
                 let on = v.ed.tool == t;
                 let resp = button(ui, labels, on, true, label, |p, r, c| {
@@ -86,7 +86,8 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
             let r = button(ui, labels, false, can, labels.then_some(undo), |p, r, c| {
                 paint::history_icon(p, r, false, c)
             });
-            if r.on_hover_text(format!("{undo} (Ctrl+Z)")).clicked() {
+            let key = v.keys.undo.label();
+            if r.on_hover_text(format!("{undo} ({key})")).clicked() {
                 v.ed.undo();
             }
             let redo = n.pick("Redo", "ทำซ้ำ");
@@ -94,7 +95,8 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
             let r = button(ui, labels, false, can, labels.then_some(redo), |p, r, c| {
                 paint::history_icon(p, r, true, c)
             });
-            if r.on_hover_text(format!("{redo} (Ctrl+Y)")).clicked() {
+            let key = v.keys.redo.label();
+            if r.on_hover_text(format!("{redo} ({key})")).clicked() {
                 v.ed.redo();
             }
             let uncrop = n.pick("Uncrop", "เลิกครอป");
@@ -229,10 +231,10 @@ fn zoom(v: &mut View, ui: &mut Ui) {
         v.zoom.step(vp, false);
     }
     let pct = format!("{}%", v.zoom.percent());
-    let tip = n.pick(
-        "Click: fit (Ctrl+0) or 100% (Ctrl+1)",
-        "คลิก: พอดีหน้าต่าง (Ctrl+0) หรือ 100% (Ctrl+1)",
-    );
+    let (fit, full) = (v.keys.zoom_fit.label(), v.keys.zoom_actual.label());
+    let click = n.pick("Click: fit", "คลิก: พอดีหน้าต่าง");
+    let or = n.pick("or", "หรือ");
+    let tip = format!("{click} ({fit}) {or} 100% ({full})");
     if text_button(ui, bar::PERCENT, &pct)
         .on_hover_text(tip)
         .clicked()
@@ -254,47 +256,11 @@ fn zoom(v: &mut View, ui: &mut Ui) {
 /// Copy (prominent, rightmost) and Save, each with its shortcut.
 fn output(v: &mut View, ui: &mut Ui) {
     let n = names();
-    if action(ui, bar::COPY, n.pick("Copy", "คัดลอก"), "Ctrl+C", true).clicked() {
+    let (c, s) = (v.keys.copy.label(), v.keys.save.label());
+    if action(ui, bar::COPY, n.pick("Copy", "คัดลอก"), &c, true).clicked() {
         ui::copy(v);
     }
-    if action(ui, bar::SAVE, n.pick("Save", "บันทึก"), "Ctrl+S", false).clicked() {
+    if action(ui, bar::SAVE, n.pick("Save", "บันทึก"), &s, false).clicked() {
         ui::save(v);
     }
-}
-
-fn action(ui: &mut Ui, w: f32, name: &str, keys: &str, primary: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, bar::ICON), Sense::click());
-    let bg = match (primary, resp.hovered()) {
-        (true, false) => ACCENT,
-        (true, true) => ACCENT_TOP,
-        (false, false) => BG_CARD,
-        (false, true) => BG_CARD_HOVER,
-    };
-    ui.painter().rect_filled(r, 8.0, bg);
-    let p = ui.painter();
-    let name_c = if primary {
-        Color32::WHITE
-    } else {
-        TEXT_PRIMARY
-    };
-    let keys_c = if primary {
-        Color32::from_white_alpha(190)
-    } else {
-        TEXT_SECONDARY
-    };
-    let a = p.layout_no_wrap(name.into(), FontId::proportional(14.0), name_c);
-    let b = p.layout_no_wrap(keys.into(), FontId::proportional(11.0), keys_c);
-    let total = a.size().x + 8.0 + b.size().x;
-    let x = r.center().x - total / 2.0;
-    p.galley(
-        egui::pos2(x, r.center().y - a.size().y / 2.0),
-        a.clone(),
-        name_c,
-    );
-    p.galley(
-        egui::pos2(x + a.size().x + 8.0, r.center().y - b.size().y / 2.0),
-        b,
-        keys_c,
-    );
-    resp
 }

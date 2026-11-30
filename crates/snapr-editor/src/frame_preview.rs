@@ -1,86 +1,115 @@
-//! Synthetic Recordly frame preview drawn in Setup Step 3 and Settings Frame tab.
+//! Frame previews, made by the same renderer as the real output. Setup and Settings use a
+//! sample picture drawn here; the screen is never captured for it.
 
-use egui::{Color32, CornerRadius, Stroke};
-use snapr_settings::{FrameAspect, FrameBg, Settings, GRADIENT_PRESETS};
+use std::sync::{Arc, Mutex};
 
-use crate::tokens;
+use egui::{ColorImage, TextureHandle, TextureOptions};
+use snapr_annotate::frame::{FrameSettings, Framer};
+use snapr_annotate::Image;
 
-pub fn draw_frame_preview(ui: &mut egui::Ui, settings: &Settings) {
-    let (bg_a, bg_b) = preview_colors(&settings.frame.background);
-    let (w, h) = match settings.frame.aspect {
-        FrameAspect::Ratio16x9 => (256.0_f32, 144.0_f32),
-        FrameAspect::Ratio4x3 => (220.0, 165.0),
-        FrameAspect::Ratio1x1 => (165.0, 165.0),
-        FrameAspect::Auto => (240.0, 150.0),
-    };
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(8), bg_a);
-    let inset = if settings.frame.enabled {
-        (settings.frame.padding as f32 * 0.4).clamp(10.0, 32.0)
-    } else {
-        4.0
-    };
-    let card = rect.shrink(inset);
-    let rad = if settings.frame.enabled {
-        settings.frame.corner_radius.min(18) as u8
-    } else {
-        2
-    };
-    if settings.frame.enabled && settings.frame.shadow > 0.01 {
-        let alpha = (settings.frame.shadow.clamp(0.0, 1.0) * 180.0) as u8;
-        p.rect_filled(
-            card.translate(egui::vec2(0.0, 4.0)),
-            CornerRadius::same(rad),
-            Color32::from_black_alpha(alpha),
-        );
-    }
-    p.rect_filled(card, CornerRadius::same(rad), bg_b);
-    if settings.frame.enabled && settings.frame.window_bar {
-        let top = card.min + egui::vec2(10.0, 10.0);
-        for (i, c) in [
-            Color32::from_rgb(255, 95, 86),
-            Color32::from_rgb(255, 189, 46),
-            Color32::from_rgb(39, 201, 63),
-        ]
-        .iter()
-        .enumerate()
-        {
-            p.circle_filled(top + egui::vec2(i as f32 * 10.0, 0.0), 3.0, *c);
-        }
-    }
-    p.rect_stroke(
-        card,
-        CornerRadius::same(rad),
-        Stroke::new(1.0_f32, tokens::ACCENT),
-        egui::StrokeKind::Inside,
-    );
-}
+const SAMPLE: (u32, u32) = (360, 220);
+const SHOWN_WIDTH: f32 = 260.0;
 
-fn preview_colors(bg: &FrameBg) -> (Color32, Color32) {
-    match bg {
-        FrameBg::Gradient(id) => {
-            if let Some(&(_, a, b)) = GRADIENT_PRESETS.iter().find(|p| p.0 == id) {
-                (
-                    parse_hex(a).unwrap_or(tokens::PLATE),
-                    parse_hex(b).unwrap_or(tokens::WELL),
-                )
-            } else {
-                (Color32::from_rgb(30, 36, 48), Color32::from_rgb(16, 20, 27))
+/// A stand-in screenshot: a window with a side bar and a few lines of "text".
+fn sample() -> Image {
+    let (width, height) = SAMPLE;
+    let data = (0..width * height)
+        .flat_map(|i| {
+            let (x, y) = (i % width, i / width);
+            let side = x < 64 && y > 24;
+            let line = (84..310).contains(&x) && (48..190).contains(&y) && (y / 12) % 2 == 0;
+            // B G R A
+            match (side, line, y <= 24) {
+                (true, _, _) => [0x42, 0x3A, 0x3A, 0xFF],
+                (_, true, _) => [0x91, 0x99, 0x9C, 0xFF],
+                (_, _, true) => [0x33, 0x2E, 0x2E, 0xFF],
+                _ => [0xDC, 0xE3, 0xE6, 0xFF],
             }
-        }
-        FrameBg::Solid([r, g, b, _]) => (Color32::from_rgb(*r, *g, *b), tokens::RAISED),
-        FrameBg::Image(_) | FrameBg::Blur => (tokens::PLATE, tokens::GROUND),
+        })
+        .collect();
+    Image {
+        width,
+        height,
+        data,
     }
 }
 
-fn parse_hex(s: &str) -> Option<Color32> {
-    let s = s.strip_prefix('#')?;
-    if s.len() != 6 {
-        return None;
+/// `picture` averaged down until its width is at most about `pixels`, as an egui image.
+pub fn shrunk(picture: &Image, pixels: u32) -> ColorImage {
+    let factor = picture.width.div_ceil(pixels.max(1)).max(1);
+    let factor = factor.min(picture.width).min(picture.height).max(1);
+    let (width, height) = (picture.width / factor, picture.height / factor);
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = [0u32; 3];
+            for dy in 0..factor {
+                for dx in 0..factor {
+                    let p = picture.pixel(x * factor + dx, y * factor + dy);
+                    for c in 0..3 {
+                        sum[c] += u32::from(p[c]);
+                    }
+                }
+            }
+            let [b, g, r] = sum.map(|s| (s / (factor * factor)) as u8);
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
     }
-    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
-    Some(Color32::from_rgb(r, g, b))
+    ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba)
+}
+
+/// Shows a preview texture no wider than the space there is.
+pub fn show_fitted(ui: &mut egui::Ui, texture: &TextureHandle) {
+    let size = texture.size_vec2();
+    let width = ui.available_width().clamp(1.0, SHOWN_WIDTH);
+    let height = width * size.y / size.x.max(1.0);
+    ui.add(egui::Image::new((texture.id(), egui::vec2(width, height))));
+}
+
+#[derive(Default)]
+struct Cache {
+    framer: Framer,
+    shown: Option<(FrameSettings, TextureHandle)>,
+}
+
+/// The sample picture in `style` (plain while the frame is off), rendered only when the style
+/// changes.
+pub fn draw_frame_preview(ui: &mut egui::Ui, style: &FrameSettings) {
+    let id = egui::Id::new("snapr-frame-sample");
+    let cache: Arc<Mutex<Cache>> = ui
+        .ctx()
+        .data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Cache>>>(id).clone());
+    let Ok(mut cache) = cache.lock() else {
+        return;
+    };
+    if cache.shown.as_ref().is_none_or(|(was, _)| was != style) {
+        let picture = if style.enabled {
+            cache.framer.apply(&sample(), style).0
+        } else {
+            sample()
+        };
+        let image = shrunk(&picture, SHOWN_WIDTH as u32 * 2);
+        let texture = ui
+            .ctx()
+            .load_texture("frame-sample", image, TextureOptions::LINEAR);
+        cache.shown = Some((style.clone(), texture));
+    }
+    if let Some((_, texture)) = &cache.shown {
+        show_fitted(ui, texture);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shrinking_averages_blocks_and_swaps_to_rgb() {
+        let picture = Image::filled(100, 40, [10, 20, 30, 0]);
+        let small = shrunk(&picture, 30);
+        assert_eq!(small.size, [25, 10]);
+        assert_eq!(small.pixels[0], egui::Color32::from_rgb(30, 20, 10));
+        assert_eq!(shrunk(&picture, 1000).size, [100, 40]);
+        assert_eq!(shrunk(&Image::filled(900, 2, [0; 4]), 100).size, [450, 1]);
+    }
 }

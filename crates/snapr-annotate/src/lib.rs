@@ -12,6 +12,7 @@ pub mod edit;
 pub mod effects;
 pub mod export;
 pub mod formats;
+pub mod frame;
 pub mod handles;
 pub mod image;
 pub mod kind;

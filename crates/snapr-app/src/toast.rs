@@ -27,6 +27,8 @@ struct State {
     owner: HWND,
     clicked_msg: u32,
     image: Option<Image>,
+    /// What a click opens, when that is not the picture shown (a framed capture).
+    opens: Option<Image>,
     /// The file the editor saved, when this toast is for one.
     saved: Option<PathBuf>,
     notice: Option<(String, String)>,
@@ -79,6 +81,7 @@ impl Toast {
                 owner,
                 clicked_msg,
                 image: None,
+                opens: None,
                 saved: None,
                 notice: None,
                 hover: false,
@@ -93,6 +96,13 @@ impl Toast {
         self.present(image, None, at);
     }
 
+    /// Like [`Toast::show`] with the framed picture, but a click opens `capture`, the same
+    /// shot without its frame.
+    pub fn show_framed(&self, framed: Image, capture: Image, at: POINT) {
+        self.present(framed, None, at);
+        with_state(|s| s.opens = Some(capture));
+    }
+
     /// Shows a file the editor saved: its thumbnail, name and folder. A click shows it in
     /// Explorer.
     pub fn show_saved(&self, image: Image, path: PathBuf, at: POINT) {
@@ -103,6 +113,7 @@ impl Toast {
         let rect = crate::toast_draw::place_notice(at);
         with_state(|s| {
             s.image = None;
+            s.opens = None;
             s.saved = None;
             s.notice = Some((title.into(), body.into()));
             s.hover = false;
@@ -127,6 +138,7 @@ impl Toast {
         let rect = place(&image, at, saved.is_some());
         with_state(|s| {
             s.image = Some(image);
+            s.opens = None;
             s.saved = saved;
             s.notice = None;
             s.hover = false;
@@ -154,7 +166,12 @@ impl Toast {
 
     /// The image of a toast that was clicked (the toast is hidden by then).
     pub fn take_clicked(&self) -> Option<Image> {
-        STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.image.take()))
+        STATE.with(|s| {
+            s.borrow_mut().as_mut().and_then(|s| {
+                let shown = s.image.take();
+                s.opens.take().or(shown)
+            })
+        })
     }
 }
 
@@ -176,6 +193,7 @@ fn hide(hwnd: HWND) {
     }
     with_state(|s| {
         s.image = None;
+        s.opens = None;
         s.saved = None;
         s.notice = None;
     });

@@ -2,13 +2,15 @@
 
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Key, Modifiers};
-use snapr_annotate::{Rgba, Tool};
+use egui::Color32;
+use snapr_annotate::Rgba;
 
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
+use crate::frame_panel;
 use crate::output;
+use crate::shortcuts::{self, Command};
 use crate::toolbar;
 use crate::view::View;
 
@@ -43,53 +45,46 @@ pub fn install_fonts(ctx: &egui::Context) {
 pub fn frame(v: &mut View, ctx: &egui::Context) {
     shortcuts(v, ctx);
     toolbar::show(v, ctx);
+    frame_panel::show(v, ctx);
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(Color32::from_rgb(18, 18, 21)))
-        .show(ctx, |ui| canvas(v, ui));
+        .show(ctx, |ui| {
+            canvas(v, ui);
+            frame_panel::open_button(v, ui);
+        });
 }
 
 fn shortcuts(v: &mut View, ctx: &egui::Context) {
     if ctx.wants_keyboard_input() {
         return;
     }
-    let take = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
-    if take(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || take(Modifiers::COMMAND, Key::Y) {
-        v.ed.redo();
-    } else if take(Modifiers::COMMAND, Key::Z) {
-        v.ed.undo();
-    }
-    if take(Modifiers::COMMAND, Key::C) {
-        copy(v);
-    }
-    if take(Modifiers::COMMAND, Key::S) {
-        save(v);
-    }
-    if take(Modifiers::NONE, Key::Delete) || take(Modifiers::NONE, Key::Backspace) {
-        v.ed.delete_selected();
-    }
-    if take(Modifiers::NONE, Key::Escape) {
-        v.ed.selected = None;
-    }
-    let vp = v.viewport;
-    if take(Modifiers::COMMAND, Key::Num0) {
-        v.zoom.fit(vp);
-    }
-    if take(Modifiers::COMMAND, Key::Num1) {
-        v.zoom.actual(vp);
-    }
-    if take(Modifiers::COMMAND, Key::Plus) || take(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus)
-    {
-        v.zoom.step(vp, true);
-    }
-    if take(Modifiers::COMMAND, Key::Minus) {
-        v.zoom.step(vp, false);
-    }
-    for t in Tool::ALL {
-        if let Some(k) = Key::from_name(&t.key().to_string()) {
-            if take(Modifiers::NONE, k) {
-                v.ed.tool = t;
-            }
+    for (modifiers, key, command) in shortcuts::bindings(&v.keys) {
+        if ctx.input_mut(|i| i.consume_key(modifiers, key)) {
+            run(v, command);
         }
+    }
+}
+
+fn run(v: &mut View, command: Command) {
+    let vp = v.viewport;
+    match command {
+        Command::Tool(t) => v.ed.tool = t,
+        Command::Undo => {
+            v.ed.undo();
+        }
+        Command::Redo => {
+            v.ed.redo();
+        }
+        Command::Copy => copy(v),
+        Command::Save => save(v),
+        Command::ZoomFit => v.zoom.fit(vp),
+        Command::ZoomActual => v.zoom.actual(vp),
+        Command::ZoomIn => v.zoom.step(vp, true),
+        Command::ZoomOut => v.zoom.step(vp, false),
+        Command::Delete => {
+            v.ed.delete_selected();
+        }
+        Command::Deselect => v.ed.selected = None,
     }
 }
 
