@@ -71,6 +71,10 @@ pub fn create(title: &str, outer: RECT) -> Result<HWND> {
             hInstance: hinst.into(),
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // Icon resource 1 of the executable (snapr-app's build.rs); the examples have
+            // none and keep the default.
+            hIcon: LoadIconW(Some(hinst.into()), PCWSTR(std::ptr::without_provenance(1)))
+                .unwrap_or_default(),
             hbrBackground: HBRUSH::default(),
             ..Default::default()
         };

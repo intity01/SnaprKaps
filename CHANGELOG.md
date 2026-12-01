@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- The snapr icon on `snapr.exe`, in the tray, and on the editor and settings windows.
+
 ### Added (SNAPR-003)
 
 - A close button on every thumbnail and warning, shown while the pointer is on it.
