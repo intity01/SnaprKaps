@@ -1,0 +1,225 @@
+# Task Contract SNAPR-006 (template v1.0)
+# Revision A (2026-11-24): the files that do not touch SNAPR-004's files. Revision B (app code,
+# after SNAPR-004 is merged into main) adds requirements when the owner says to start it; the
+# plan for it is in tasks/SNAPR-006.interview.md, "ช่วง B".
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-006"
+  title: "snapr: เตรียมขึ้น Microsoft Store และ Thaiware แบบ PhitPup — manifest, ตัวติดตั้ง, release workflow, เอกสารส่ง, ตรวจประวัติ git ก่อนเปิด public"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-24"
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "เจ้าของงานมีทุกอย่างพร้อมสำหรับรุ่น 0.1.0: แม่แบบ MSIX ที่ makeappx รับ, สคริปต์สร้าง snapr.msix, ตัวติดตั้ง snapr-setup.exe ที่ compile ได้, release workflow ที่สร้าง draft พร้อม SHA-256 และ MSIX artifact, ข้อความที่ก๊อปไปวางใน Partner Center / ฟอร์ม Thaiware / SignPath ได้เลย และรายงานว่าประวัติ git มีอะไรที่ไม่ควรเปิดเผยก่อนกดเปลี่ยน repo เป็น public"
+  why_now: "เจ้าของงานตัดสิน 2026-11-24 ให้เริ่มเตรียมคู่ขนานกับ SNAPR-004 ส่วนที่ไม่แตะไฟล์ของ 004 ทำได้ตอนนี้ เพื่อให้ออกรุ่นได้ทันทีที่ 004 เสร็จ"
+  non_goals:
+    - "โค้ดแอป (crates/**): ตรวจว่ารันจาก package, StartupTask, ไฟล์ตั้งค่าใน LocalState, เมนู tray, ตัวอัปเดต snapr-update, version resource, หน้าขออนุญาตกรอบเหลือง — ช่วง B หลัง 004 รวมเข้า main"
+    - "README.md, CHANGELOG.md, docs/** (ของ SNAPR-004) และ site/** หน้าตาเว็บ (ของ SNAPR-005)"
+    - "ไอคอนและภาพ MSIX จริง (SNAPR-005); ตอนนี้ทดสอบด้วยภาพแทนที่สคริปต์สร้างเอง"
+    - "build snapr จริง, รัน snapr.exe/snapr-bench, ติดตั้ง MSIX หรือ Setup.exe บนเครื่อง"
+    - "push, tag, release, เปลี่ยน repo เป็น public, Partner Center, SignPath, ส่งฟอร์ม Thaiware (ขั้นของเจ้าของงาน)"
+    - "แก้ประวัติ git (รายงานอย่างเดียว)"
+    - "ARM64, Windows 10, ทาง MSI/EXE ของ Store"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "msix/**"
+    - "installer/**"
+    - ".github/workflows/release.yml"
+    - "tasks/SNAPR-006.*"
+    - "tasks/SNAPR-006.*/**"
+  forbidden_paths:
+    - "crates/**"
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "docs/**"
+    - "site/**"
+    - ".github/workflows/ci.yml"
+    - "tasks/*.py"
+    - "tasks/SNAPR-00[1-57].*"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "msix/AppxManifest.xml (แม่แบบ): Windows.FullTrustApplication ที่ snapr.exe, rescap runFullTrust, desktop:StartupTask (TaskId snaprStartup, Enabled=true ตาม Q14), uap11:Capability graphicsCaptureWithoutBorder (ใช้เมื่อพิสูจน์ในช่วง B ว่าจำเป็น), Windows.Desktop MinVersion 10.0.22000.0 MaxVersionTested 10.0.26100.0, x64, ภาษา th-TH + en-US, DisplayName snapr; ค่า {{NAME}} {{PUBLISHER}} {{PUBLISHER_NAME}} {{VERSION}} เท่านั้นที่เติมทีหลัง; msix/build-msix.ps1 สร้าง layout + ภาพทุกขนาดจากภาพต้นฉบับเดียว + resources.pri แล้ว makeappx pack (เปิด validation) ได้ snapr.msix เวอร์ชัน X.Y.Z.0 จาก Cargo.toml; ไม่มี snapr-update.exe ในแพ็กเกจ"
+  - id: R2
+    text: "installer/snapr.iss (Inno Setup 6.5+): ติดตั้งต่อผู้ใช้ PrivilegesRequired=lowest ที่ {localappdata}\\Programs\\snapr, Start menu, ถอนได้จาก Settings, AppPublisher sakudone.studio (Q11), MinVersion 10.0.22000, x64 เท่านั้น, ภาษาอังกฤษ + ไทย; ช่อง 'เปิด snapr เมื่อเข้าสู่ระบบ' ติ๊กไว้ (HKCU Run ค่า snapr), ทางลัดบนเดสก์ท็อปไม่ติ๊ก; ปิด snapr ที่รันอยู่ด้วย WM_CLOSE ที่หน้าต่าง snapr.main และถ้ามีหน้าต่าง snapr-editor เปิดอยู่ ให้ผู้ใช้บันทึกและปิดก่อน; /UPDATE เก็บค่าเปิดพร้อม Windows เดิมและเปิด snapr กลับ; ถอนการติดตั้งลบค่า Run ที่ชี้มาที่สำเนานี้ เก็บ %APPDATA%\\snapr; รวม snapr-update.exe เมื่อมีไฟล์ (ช่วง B); version มาจาก /DAppVersion; compile ด้วย ISCC ได้"
+  - id: R3
+    text: ".github/workflows/release.yml: บน tag v* เท่านั้น; job build สิทธิ์อ่านอย่างเดียว: toolchain จาก rust-toolchain.toml, tag ตรงกับเวอร์ชัน snapr-app, notes จาก CHANGELOG, cargo test --workspace --locked, build release (snapr-app และ snapr-update ถ้ามี), ตัวติดตั้งด้วย ISCC ของ runner, SHA-256 ของ snapr-setup.exe และ snapr.exe, MSIX ด้วย msix/build-msix.ps1 เมื่อตั้ง Variables SNAPR_STORE_* แล้ว (ข้ามพร้อมข้อความเมื่อยังไม่ตั้ง หรือยังไม่มีภาพไอคอน) เป็น artifact snapr-msix ไม่ใช่ไฟล์ใน release; job release เป็นตัวเดียวที่เขียนได้ ไม่ checkout ไม่รันโค้ดโปรเจกต์ สร้าง draft (--draft --verify-tag) แนบ 4 ไฟล์ พร้อมวิธีติดตั้ง ค่า SHA-256 และคำอธิบาย SmartScreen; ไม่ใช้ secrets.*; actions/checkout@v7"
+  - id: R4
+    text: "เอกสารที่ก๊อปไปวางได้: tasks/SNAPR-006.store.md (จองชื่อ, Product identity → Variables, สร้าง MSIX, ตาราง submission, ข้อความ runFullTrust สำหรับ Notes for certification, เรื่องกรอบเหลือง, ทดสอบในเครื่อง), tasks/SNAPR-006.listing.md (ไทย + อังกฤษ ทุกช่องอยู่ในขีดจำกัดของ Microsoft, product declarations, คำตอบ IARC, ภาพหน้าจอ 4 ภาพตาม Q10 พร้อมวิธีถ่ายและคำบรรยาย), tasks/SNAPR-006.thaiware.md (ภาษาไทย สำหรับฟอร์มติดต่อ), tasks/SNAPR-006.signpath.md (คำตอบ + รายการที่เจ้าของงานต้องทำก่อนสมัคร), tasks/SNAPR-006.privacy.md และ tasks/SNAPR-006.signing.md (เนื้อหาหน้าเว็บสองภาษาให้ SNAPR-005 ทำเป็นหน้า); ทุกข้ออ้างเรื่อง Store/MSIX/SignPath/Thaiware มีลิงก์แหล่งที่มา หรือเขียนว่ายังไม่ได้ตรวจ"
+  - id: R5
+    text: "ตรวจประวัติ git ก่อนเปิด public (รายงานอย่างเดียว): tasks/SNAPR-006.tools/audit_history.py อ่านทุก blob ที่เข้าถึงได้จากทุก branch, tag และ remote-tracking ref (รวม refs/pull/* ถ้าเจ้าของงานให้ fetch) หา (1) secret/token/key (2) อีเมลที่ไม่ใช่ noreply และคำส่วนตัวจากไฟล์นอก repo (3) path ส่วนตัวและชื่อเครื่อง (4) ไฟล์ภาพ/วิดีโอและไฟล์ > 1 MB; ข้อความ commit และชื่อผู้เขียนด้วย; เขียน tasks/SNAPR-006.history-audit.md ที่ไม่มีค่าส่วนตัวหรือ token เต็มอยู่ในนั้น; ทุกภาพในประวัติถูกเปิดดูและบรรยายว่าเห็นอะไร; มี --self-test ที่สร้าง repo ชั่วคราวฝังของปลอมทั้งสี่แบบแล้วต้องจับได้ครบ"
+
+constraints:
+  - "ห้ามแก้ไฟล์ของ SNAPR-004 (crates/**, README.md, CHANGELOG.md, docs/**, tasks/SNAPR-004.*, tasks/*.py) และ site/** ของ SNAPR-005"
+  - "ห้าม build snapr, รัน snapr.exe หรือ snapr-bench, หรือกด Ctrl+Alt+S (SNAPR-004 อาจกำลังวัด benchmark)"
+  - "ห้ามติดตั้ง MSIX หรือ Setup.exe บนเครื่องนี้ (ต้องเปิด Developer Mode และเปลี่ยนเครื่องของเจ้าของงาน — เจ้าของงานตัดสิน)"
+  - "ไม่มีการเขียนออกเครือข่าย: ไม่ push, ไม่ tag, ไม่ release, ไม่ส่งฟอร์ม; อ่านหน้าเว็บสาธารณะได้"
+  - "ไฟล์ที่ commit ต้องไม่มีอีเมลส่วนตัว ชื่อเครื่อง หรือ token"
+  - "ใช้ makeappx/makepri จาก Windows Kits และ ISCC ที่ติดตั้งอยู่แล้วในเครื่อง ไม่โหลดเครื่องมือใหม่"
+
+assumptions:
+  - "Partner Center รับเลข 0.1.0.0 เหมือนที่รับ PhitPup 0.4.x.0 (เอกสาร Microsoft บอกว่าหลักแรกห้ามเป็น 0; ถ้าถูกปฏิเสธ เปลี่ยนเป็น 1.0.0 ในช่วง C)"
+  - "makeappx ที่ผ่าน validation ในเครื่อง = manifest ถูก schema; ส่วนที่ต้องลองติดตั้งจริง (กรอบเหลือง, hotkey, StartupTask) ทำในช่วง B"
+  - "runner windows-latest มี ISCC 6.7.1 และ Windows SDK ที่มี makeappx/makepri ใต้ Windows Kits (ยืนยันได้ตอน run แรกบน GitHub เท่านั้น)"
+  - "ภาพต้นฉบับสำหรับ MSIX มาจาก SNAPR-005 เป็น PNG สี่เหลี่ยมจัตุรัสอย่างน้อย 256 px"
+
+# 5. Definition of Done
+definition_of_done:
+  - check: "แม่แบบ MSIX ครบตาม R1 และ build-msix.ps1 + makeappx (validation เปิด) สร้าง snapr.msix จาก exe แทนได้"
+    command: "python tasks/SNAPR-006.tools/check_msix.py"
+    proves: [R1]
+    negative_control:
+      command: "python tasks/SNAPR-006.tools/check_msix.py --break"
+      reason: "makeappx rejected"
+  - check: "snapr.iss ครบตาม R2 และ ISCC compile ได้ (exe แทน, output ในโฟลเดอร์ชั่วคราว)"
+    command: "python tasks/SNAPR-006.tools/check_installer.py"
+    proves: [R2]
+    negative_control:
+      command: "python tasks/SNAPR-006.tools/check_installer.py --break"
+      reason: "ISCC failed"
+  - check: "release.yml ครบตาม R3 (draft, สิทธิ์, SHA-256 ทุกไฟล์, MSIX เป็น artifact, ไม่มี secrets)"
+    command: "python tasks/SNAPR-006.tools/check_release.py"
+    proves: [R3]
+    negative_control:
+      command: "python tasks/SNAPR-006.tools/check_release.py --break"
+      reason: "not a draft"
+  - check: "เอกสาร listing อยู่ในขีดจำกัดของ Microsoft, ทุกเอกสารมีแหล่งที่มา, ไม่มีอีเมลส่วนตัว"
+    command: "python tasks/SNAPR-006.tools/check_docs.py"
+    proves: [R4]
+    negative_control:
+      command: "python tasks/SNAPR-006.tools/check_docs.py --break"
+      reason: "feature too long"
+  - check: "ตัวตรวจประวัติจับของปลอมทั้งสี่แบบได้ใน repo ชั่วคราว"
+    command: "python tasks/SNAPR-006.tools/audit_history.py --self-test"
+    proves: [R5]
+  - check: "รายงานตรวจประวัติตรงกับประวัติ git ตอนนี้ และไม่มีค่าส่วนตัวในรายงาน"
+    command: "python tasks/SNAPR-006.tools/audit_history.py --check tasks/SNAPR-006.history-audit.md"
+    proves: [R5]
+  - check: "เจ้าของงานอ่านเอกสาร store/listing/thaiware/signpath/privacy/signing และรายงานประวัติ git แล้วรับ"
+    proves: [R4, R5]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+  optional:
+    - screenshot_or_video
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - runtime_tests
+  verifier:
+    independent: true
+    different_model: false
+    blind: true
+    tool: "claude subagent (read-only)"
+  context_for_verifier:
+    - "tasks/SNAPR-006.interview.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - 'github_pat_[A-Za-z0-9_]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "tasks/SNAPR-006.log.md"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "release workflow มีสิทธิ์เขียน release ของ repo (ทำเป็น draft และแยก job ที่ไม่รันโค้ดโปรเจกต์)"
+    - "รายงานตรวจประวัติตัดสินว่าอะไรจะถูกเปิดเผยเมื่อ repo เป็น public: ถ้าตรวจตก ข้อมูลส่วนตัวหลุดถาวร"
+    - "เอกสารที่เจ้าของงานจะวางในบริการภายนอก (Partner Center, SignPath, Thaiware): ข้อความผิดคือคำสัญญาผิดต่อผู้ใช้"
+  autonomy: "human_review"
+  rollback_plan: "ทุกไฟล์อยู่ใน git บน branch นี้ ไม่มีการ push หรือเปลี่ยนอะไรนอกเครื่อง ย้อน commit ได้"
+
+permissions:
+  credentials: "none"
+  network: "allowlist"
+  network_allowlist:
+    - "learn.microsoft.com"
+    - "support.microsoft.com"
+    - "signpath.org"
+    - "www.thaiware.co.th"
+    - "github.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 3000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "A check needs snapr built or run, or an MSIX/Setup.exe installed"
+    - "The history audit finds a live secret (stop and tell the owner at once)"
+    - "Same check fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "About to push, tag, release or send anything without the owner's yes in chat"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-006.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+  checkpoints:
+    - "A: manifest + build-msix.ps1, snapr.iss, release.yml, docs, history audit — R1–R5; owner reads, then local commit"
+    - "B (after SNAPR-004 is merged, owner starts it): app code; this contract gets new requirements first"
+    - "C (owner's own steps): name reservation, Variables, public repo, Pages, tag, Store submission, SignPath, Thaiware"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - test
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - human_approval_received
