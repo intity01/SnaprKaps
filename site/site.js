@@ -13,7 +13,7 @@ function setLanguage(lang) {
 }
 
 function savedLanguage() {
-  try { return localStorage.getItem("snapr-lang"); } catch { return null; }
+  try { return localStorage.getItem("snaprkaps-lang"); } catch { return null; }
 }
 
 const asked = new URLSearchParams(location.search).get("lang");
@@ -22,7 +22,7 @@ setLanguage([asked, savedLanguage(), preferred].find((l) => l === "en" || l === 
 
 buttons.forEach((b) => b.addEventListener("click", () => {
   setLanguage(b.dataset.setLang);
-  try { localStorage.setItem("snapr-lang", b.dataset.setLang); } catch { /* private window */ }
+  try { localStorage.setItem("snaprkaps-lang", b.dataset.setLang); } catch { /* private window */ }
 }));
 
 document.querySelectorAll("[data-download]").forEach((link) => {
