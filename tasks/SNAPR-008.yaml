@@ -1,0 +1,272 @@
+# Task Contract SNAPR-008 (template v1.0)
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-008"
+  title: "snapr: อัดจอเป็น MP4 — ทั้งจอ ≤ 30 วิ, 30/60 fps, hardware H.264, ไม่มีเสียง"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-24"
+  # Owner's decision (via the parent session, 2026-11-24): contract now, code only after the
+  # first Microsoft Store release (SNAPR-006).
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "กด Ctrl+Alt+R (หรือปุ่ม Record บนแถบโหมด) นับถอยหลัง 3 วิ แล้ว snapr อัดจอที่เมาส์อยู่เป็น MP4 ที่ขนาดจริงของจอ 30 fps (ตั้ง 60 ได้) มีตัวนับเวลาเล็ก ๆ พร้อมปุ่มหยุดชั่วคราวและหยุด หยุดเองเมื่อครบ 30 วิ ไฟล์บันทึกอัตโนมัติ อยู่ใน clipboard พร้อมแปะ และ toast บอกชื่อไฟล์ ความยาว และมีปุ่ม Save As"
+  why_now: "เจ้าของงานเลือก 'อัดจอ MP4' เป็นงานถัดไปจากโน้ตวิจัย docs/research/2026-11-24-recording.md (2026-11-24); เขียนสัญญาไว้ก่อน เริ่มเขียนโค้ดหลัง Microsoft Store release แรก (SNAPR-006)"
+  non_goals:
+    - "เสียง (เสียงระบบ / ไมค์) — รอบแรกไม่มีเสียง"
+    - "GIF — งานแยก (เจ้าของงานรับ crate MIT อย่างเดียวได้สำหรับงานนั้น)"
+    - "อัดเฉพาะกรอบหรือหน้าต่าง, อัดทุกจอรวมกัน, เลือกจอตอนเริ่ม"
+    - "อัดยาวเกิน 30 วิ"
+    - "หน้าตัดหัวท้าย (trim) และแก้ไขวิดีโอ"
+    - "วงตอนคลิก, แสดงปุ่มที่กด, webcam"
+    - "HDR ของภาพนิ่ง (ทำเฉพาะวิดีโอในงานนี้)"
+    - "ไฟล์ HEVC / AV1, อัปโหลดหรือแชร์ผ่านเน็ต"
+    - "แก้ manifest ของ MSIX หรือ installer เอง (เป็นของ SNAPR-006; ขอผ่านเจ้าของงาน)"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "crates/**"
+    - "docs/**"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "tasks/SNAPR-008*"
+    - "tasks/SNAPR-008.evidence/**"
+    - "tasks/check_*.py"
+    # R1: the spike is its own Cargo project with its own [workspace] table.
+    - "spikes/recording/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+    - "tasks/SNAPR-00[1-7]*"
+  # Only new features of the existing windows crate; any new crate needs the owner's yes.
+  allowed_dependencies_change: true
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+    - "spikes/recording/target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "spike ก่อนเขียนโค้ด (เจ้าของงานอนุมัติ 2026-11-24): โปรแกรมแยกใน spikes/recording/ (Cargo project ของตัวเอง ไม่อยู่ใน workspace) วัดด้วยภาพสังเคราะห์ก่อน แล้วจอจริง 10 วิ (เก็บแค่ตัวเลข ลบไฟล์วิดีโอทันที): การ์ดจอที่ต่อกับจอ, MFT ที่ Sink Writer เลือก, ภาพ BGRA เข้า encoder บน GPU ได้โดยไม่ผ่าน CPU, CPU % และเฟรมหล่นที่ 30/60 fps, MinUpdateInterval ทำอะไรจริง, WGC ส่งเฟรมไหมตอนจอนิ่ง, MB ต่อ 30 วิ, เวลาและหน่วยความจำของการโหลด Media Foundation, จอนี้เปิด HDR ได้ไหม (อ่านอย่างเดียว), หน้าต่างที่ตั้ง WDA_EXCLUDEFROMCAPTURE หายจากภาพ WGC ไหม, Ctrl+Alt+R ว่างไหม; ผลเขียนใน tasks/SNAPR-008.spike.md และเจ้าของงานยืนยันเป้า R8 อีกครั้งก่อนเขียนโค้ดของ R2–R7; ทำเฉพาะตอนไม่มี benchmark อื่นรัน"
+  - id: R2
+    text: "เริ่ม/หยุด: hotkey Ctrl+Alt+R (ตั้งเปลี่ยนได้ใน settings เหมือน hotkey จับภาพ; ถ้าลงทะเบียนไม่ได้ เตือนผู้ใช้ ไม่เงียบ) และปุ่ม Record บนแถบโหมดของ SNAPR-003 ถ้าแถบมีอยู่แล้วตอนเริ่มงาน (ถ้ายังไม่มี ย้ายปุ่มไปเป็นงานของ SNAPR-003 และบันทึกใน log); กดซ้ำ = หยุด; นับถอยหลัง 3 วิเปิดเป็นค่าเริ่มต้น ปิดได้ใน settings และกด hotkey ระหว่างนับ = ยกเลิก; อัดจอที่เมาส์อยู่ตอนกดเริ่ม ที่ขนาดจริงของจอ; แสดงเคอร์เซอร์ (IsCursorCaptureEnabled); ไม่มีกรอบเหลืองของ Windows"
+  - id: R3
+    text: "ระหว่างอัด: ตัวนับเวลาเล็กที่มุมจอพร้อมปุ่ม ⏸ (หยุดชั่วคราว/อัดต่อ) และ ⏹ (หยุด), ไอคอน tray เป็นสีแดง; หน้าต่างทุกบานของ snapr (ตัวนับ, ตัวเลขนับถอยหลัง, overlay, toast) ไม่ติดในวิดีโอ; ช่วงหยุดชั่วคราวไม่อยู่ในไฟล์และไม่นับใน 30 วิ; ครบ 30 วิของเวลาที่อัดจริง = หยุดและบันทึกเอง; Ctrl+Alt+S ระหว่างอัดยังจับภาพได้ตามปกติ"
+  - id: R4
+    text: "เข้ารหัส: Media Foundation Sink Writer → MP4 H.264 ใช้ hardware MFT ของการ์ดจอเดียวกับที่จับภาพ (MFTEnum2 + MFT_ENUM_ADAPTER_LUID) ถ้าใช้ไม่ได้ใช้ software H.264 ของ Microsoft; แปลง BGRA → NV12 บน GPU; เข้ารหัสทีละเฟรมระหว่างอัด (ไม่เก็บภาพดิบรอ); timestamp จาก SystemRelativeTime ลบช่วงหยุดชั่วคราว; 30 fps ค่าเริ่มต้น 60 ตั้งได้; quality-based VBR ที่ 1920×1080 30 fps ไม่เกิน 30 MB ต่อ 30 วิ; ขนาดภาพเป็นเลขคู่; โหลด Media Foundation ตอนเริ่มอัดและปล่อยหลังจบ; logic ของเวลา/pause/การลด fps อยู่ใน crate ที่ forbid(unsafe_code) พร้อม unit test"
+  - id: R5
+    text: "HDR (เฉพาะวิดีโอ): ถ้าจอที่อัดเปิด HDR (advanced color) ให้ tone-map เป็น SDR บน GPU ก่อน encode ให้สีไม่ซีด; unit test ของสูตร tone-map ด้วยค่าพิกเซล HDR สังเคราะห์; ถ้า spike พบว่าจอของเจ้าของงานเปิด HDR ไม่ได้ ให้หยุดถามว่าจะทดสอบมือบนเครื่องไหน"
+  - id: R6
+    text: "ผลลัพธ์: บันทึกทันทีเป็น snapr_YYYY-MM-DD_HH-MM-SS.mp4 (เวลาท้องถิ่น) ที่ autosave_folder ถ้าตั้งไว้ ไม่งั้นที่ Videos\\snapr (ไม่ขึ้นกับว่าเปิด auto-save ภาพหรือไม่); เขียนไฟล์ชั่วคราวแล้ว rename; ไฟล์อยู่ใน clipboard เป็น CF_HDROP; toast แสดงเฟรมแรก + ชื่อไฟล์ + ความยาว + ปุ่ม Save As; คลิก toast = เปิด Explorer เลือกไฟล์ไว้; Save As = ย้ายไฟล์ไปที่ที่เลือก แล้ว clipboard ชี้ไฟล์ใหม่"
+  - id: R7
+    text: "เมื่อพัง: ดิสก์เต็ม, encoder ล้ม, ถอดจอหรือเปลี่ยนความละเอียด/HDR ระหว่างอัด = หยุดอัด เก็บส่วนที่เล่นได้ หรือลบไฟล์ครึ่งเดียว แล้วบอกผู้ใช้ (ไม่เงียบ, ไม่ panic); กด hotkey ระหว่างกำลังปิดไฟล์ไม่ทำให้เริ่มซ้อน; unit test ทุกข้อที่ทดสอบได้โดยไม่มีหน้าต่าง"
+  - id: R8
+    text: "ความเร็ว (snapr-bench --scenario all บนเครื่องเจ้าของงาน; เป้า 'เข้ม' ที่เจ้าของงานเลือก): ตัวเลขทุกข้อของ SNAPR-004 R7 และ R10 ต้องไม่แย่ลง; เพิ่ม scenario อัดจอที่ bench คลุมจอด้วยหน้าต่างภาพทดสอบเคลื่อนไหวของตัวเอง (ไม่อัดเนื้อหาของผู้ใช้): hotkey (ปิดนับถอยหลัง) → เฟรมแรกถูกอัด ≤ 200 ms; เฟรมหล่น ≤ 1% ที่ 30 fps และ ≤ 2% ที่ 60 fps (เฟรมหล่น = ช่วงห่าง timestamp ในไฟล์ > 1.5 × frame interval ขณะภาพเปลี่ยน); CPU ของ snapr ขณะอัด ≤ 10% ของเครื่อง; หยุด → ไฟล์พร้อม + toast ≤ 500 ms; ไฟล์ 30 วิ 1080p30 ≤ 30 MB; working set ตอนว่าง ≤ 15 MB ทั้งก่อนและหลังอัด"
+  - id: R9
+    text: "Store และ Setup: อัดได้ทั้งใน MSIX ของ Microsoft Store และ Setup.exe (SNAPR-006); ตรวจว่าแอป MSIX แบบ full trust ต้องประกาศ graphicsCaptureProgrammatic / graphicsCaptureWithoutBorder หรือไม่ (เอกสารบอกว่าสองตัวนี้ต้องใช้กับ item จาก DisplayId และ IsBorderRequired; กรณี full trust + HMONITOR interop ยังไม่ได้ยืนยัน) ถ้าต้อง ส่งรายการให้ SNAPR-006 เพิ่มใน manifest ผ่านเจ้าของงาน"
+  - id: R10
+    text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด, ห้าม unwrap/panic นอก test, DoD ข้อแรกล้มถ้า snapr.exe กำลังรัน และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
+  - id: R11
+    text: "เอกสาร: README (อัดจอ, hotkey, นับถอยหลัง, pause, ขีดจำกัด: ไม่มีเสียง ≤ 30 วิ ทั้งจอ), CHANGELOG, docs/ARCHITECTURE.md (ทางเดิน WGC → GPU → Sink Writer → MP4); ตัวเลขมาจากไฟล์หลักฐาน"
+
+constraints:
+  - "Windows 11 เท่านั้น"
+  - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป"
+  - "เขียนดิสก์เฉพาะ: ไฟล์วิดีโอ (ไฟล์ชั่วคราวแล้ว rename) ในโฟลเดอร์ตาม R6 และที่ที่ผู้ใช้เลือกใน Save As"
+  - "ทางเดิน capture → clipboard ห้ามช้าลง และห้ามโหลด Media Foundation ก่อนเริ่มอัด"
+  - "ไม่มีโค้ด C/C++ ของเราเอง; encoder มาจาก Windows (Media Foundation) ผ่าน windows crate ที่มีอยู่"
+  - "crate ใหม่ต้องได้คำตอบ 'ได้' จากเจ้าของงานก่อน (ยกเว้นเปิด feature เพิ่มของ windows crate)"
+  - "spike และ bench ห้ามเก็บวิดีโอที่มีเนื้อหาจอของผู้ใช้; bench อัดเฉพาะหน้าต่างภาพทดสอบของตัวเอง"
+  - "ห้าม unwrap/panic นอก test (expect ได้)"
+
+assumptions:
+  - "Sink Writer + hardware MFT รับ texture D3D11 จาก device ที่จับภาพได้โดยไม่คัดลอกผ่าน CPU (ตรวจใน R1)"
+  - "MinUpdateInterval จำกัดอัตราเฟรมของ WGC ได้ หรือเราตัดเฟรมตาม timestamp เองได้โดยไม่เสีย CPU เกินเป้า (ตรวจใน R1)"
+  - "หน้าต่างที่ตั้ง WDA_EXCLUDEFROMCAPTURE ไม่ติดในภาพ WGC ของจอ (ตรวจใน R1)"
+  - "Ctrl+Alt+R ว่างบนเครื่องเจ้าของงาน (ตรวจใน R1)"
+  - "แอป MSIX แบบ full trust ใช้ WGC จับจอผ่าน HMONITOR interop ได้ (ยังไม่ได้ยืนยัน; ตรวจใน R9)"
+
+# 5. Definition of Done
+# tasks/check_spike_008.py, check_mp4.py and check_docs_008.py do not exist yet (2026-11-24):
+# write them first when work starts, and run check_mp4.py's negative control before trusting it.
+definition_of_done:
+  - check: "snapr ไม่ได้รันอยู่ (build และ bench ต้องใช้ไฟล์ snapr.exe และ hotkey)"
+    command: "python tasks/check_not_running.py"
+    proves: [R10]
+  - check: "ผล spike ครบทุกหัวข้อของ R1 และมีบรรทัดยืนยันเป้าของเจ้าของงาน"
+    command: "python tasks/check_spike_008.py tasks/SNAPR-008.spike.md"
+    proves: [R1]
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R10]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R10]
+  - check: "test ทั้ง workspace ผ่าน (line limit, เวลา/pause/ลด fps, tone-map, ชื่อไฟล์, ความล้มเหลวของ R7)"
+    command: "cargo test --workspace"
+    proves: [R4, R5, R6, R7, R10]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R10]
+  - check: "ไฟล์มาตรฐาน repo และโครง crate ครบ"
+    command: "python tasks/check_repo.py"
+    proves: [R11]
+  - check: "benchmark ถึงเป้าทุกข้อ รวม scenario อัดจอ (เขียน MP4 ภาพทดสอบลง evidence)"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-008.evidence/bench.json --assert"
+    proves: [R8]
+  - check: "MP4 จาก bench อ่านกลับได้จริง: H.264, ขนาดเลขคู่ตรงกับจอ, fps, ยาว ≤ 30 วิ, ≤ 30 MB (อ่าน box ของไฟล์เอง ไม่เชื่อ bench)"
+    command: "python tasks/check_mp4.py tasks/SNAPR-008.evidence/record-test-pattern.mp4 --max-seconds 30 --max-mb 30"
+    negative_control:
+      command: "python tasks/check_mp4.py tasks/SNAPR-008.evidence/record-test-pattern.mp4 --max-seconds 5 --max-mb 30"
+      reason: "duration"
+    proves: [R4, R8]
+  - check: "ตัวเลขใน README ตรงกับ bench.json"
+    command: "python tasks/check_docs_008.py"
+    proves: [R11]
+  - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
+    command: "python tasks/check_ci.py"
+    proves: [R10]
+  - check: "เจ้าของงานลองใช้จริง: Ctrl+Alt+R + นับถอยหลัง + ยกเลิก, ปุ่ม Record (ถ้ามีแถบ), ตัวนับ ⏸/⏹, หยุดเองที่ 30 วิ, หน้าต่าง snapr ไม่ติดในวิดีโอ, ไฟล์ใน auto-save, แปะไฟล์จาก clipboard ใน Explorer/Discord/LINE, toast + Save As, 60 fps — แนบวิดีโอที่อัดได้หนึ่งไฟล์"
+    proves: [R2, R3, R4, R6]
+  - check: "เจ้าของงานลอง HDR บนจอที่เลือกใน R5 (สีไม่ซีดเทียบกับภาพบนจอ)"
+    proves: [R5]
+  - check: "ถอดจอ/เปลี่ยนความละเอียดระหว่างอัด และดิสก์เต็ม (โฟลเดอร์บน drive ขนาดเล็ก) แล้วเห็นข้อความเตือน"
+    proves: [R7]
+  - check: "อัดได้ในแอปที่ติดตั้งจาก MSIX และจาก Setup.exe และบันทึกผลเรื่อง capability"
+    proves: [R9]
+  - check: "เอกสารตรงกับหลักฐาน (README/ARCHITECTURE/CHANGELOG)"
+    proves: [R11]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - benchmark
+  optional:
+    - screenshot_or_video
+    - runtime_trace
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/SNAPR-008.interview.md"
+    - "docs/research/2026-11-24-recording.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "Cargo.lock"
+    - "tasks/SNAPR-008.evidence/*.mp4"
+    # blind: the author's decision log is not sent
+    - "tasks/SNAPR-008.log.md"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "แอปอัดหน้าจอของผู้ใช้: ไฟล์มีข้อมูลส่วนตัว ต้องไม่เขียนที่อื่นนอกจากที่ตกลงและไม่ส่งออกเน็ต"
+    - "โค้ด COM/Media Foundation ใหม่ที่มี unsafe และต่างกันตาม driver ของการ์ดจอ (เครื่องนี้มีสองการ์ด)"
+    - "ไฟล์ใหญ่ (สูงสุด ~30 MB) และกรณีดิสก์เต็ม"
+    - "hotkey ใหม่ทั้งระบบ"
+    - "push ขึ้น GitHub (ภายนอก)"
+  autonomy: "human_review"
+  rollback_plan: "โค้ดอยู่ใน git ย้อน commit ได้; ไม่มีการย้ายข้อมูล; ไฟล์ตั้งค่าเดิมยังอ่านได้ (ค่าใหม่มีค่าเริ่มต้น)"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "crates.io"
+    - "static.crates.io"
+    - "index.crates.io"
+    - "github.com"
+    - "api.github.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 5000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "Code for R2-R7 is about to start before the first Microsoft Store release or before the owner confirms the R8 targets after the spike"
+    - "The spike shows an R8 target cannot be met"
+    - "A new crate (not just a windows crate feature) would be needed"
+    - "About to record the real screen outside the approved 10 s spike, or to keep a video with the user's screen in it"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Benchmark misses a target after 3 optimisation rounds"
+    - "About to push without owner approval in chat"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-008.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+  # Owner's choice 2026-11-24: three checkpoints, the owner tries each before work goes on.
+  checkpoints:
+    - "1: spike results and target confirmation, then Ctrl+Alt+R gives a playable MP4 — R1, R2, R4"
+    - "2: countdown, timer with pause/stop, 30 s stop, auto-save, clipboard, toast + Save As, HDR, failures — R2, R3, R5, R6, R7"
+    - "3: bench, MSIX and Setup.exe builds, docs, independent verifier — R8, R9, R10, R11"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - lint_rule
+    - test
+    - type_or_api_change
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - human_approval_received
+  - retrospective_written
