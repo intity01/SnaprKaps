@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>snapr — privacy policy</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;family=Instrument+Serif:ital@0;1&amp;family=Noto+Sans+Thai:wght@400;600&amp;family=Noto+Serif+Thai:wght@400&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="icon.svg" alt="">snapr</a>
+    <div class="lang" role="group" aria-label="Language / ภาษา">
+      <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-set-lang="th" aria-pressed="false">ไทย</button>
+    </div>
+  </div>
+</header>
+<main class="wrap doc">
+  <article lang="en">
+    <div class="draft">Draft, not yet reviewed by the project owner.</div>
+    <h1>Privacy policy</h1>
+    <p>snapr is a screenshot tool that runs on your computer. The program <code>snapr.exe</code> has no network code and sends nothing.</p>
+    <h2>What snapr handles</h2>
+    <ul>
+      <li><strong>Screen images.</strong> snapr reads the screen when you start a capture. The image goes to the Windows clipboard and, if you save it or turn on auto-save, to files on your computer.</li>
+      <li><strong>Settings.</strong> Your choices, including the names of apps you pin to the capture bar, are kept in <code>%APPDATA%\snapr\settings.toml</code>.</li>
+      <li><strong>Open windows.</strong> The capture bar lists open apps so you can capture them. snapr does not send this list anywhere.</li>
+      <li><strong>Keys.</strong> While a shortcut box in Settings is waiting for a key and that window is in front, snapr reads the keyboard so it can record the combination. Nothing typed there is stored apart from the shortcut you set.</li>
+      <li><strong>Start with Windows.</strong> If you tick it, snapr adds a startup entry for your account.</li>
+    </ul>
+    <h2>The Windows clipboard</h2>
+    <p>A capture placed on the clipboard is then handled by Windows. If clipboard history (Win+V) or syncing across devices is turned on, Windows may keep the image there or sync it to your other devices. You control this in Windows settings.</p>
+    <h2>Updates</h2>
+    <p>An installer version may include a separate update program, <code>snapr-update.exe</code>. It is started only when you choose “Check for updates”. The Microsoft Store version is updated by the Store.</p>
+    <h2>This website</h2>
+    <p>The site uses no cookies and no analytics. It remembers your language choice in your browser. It is hosted on GitHub Pages, and GitHub states that a visitor's IP address is logged and stored for security purposes (<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub documentation</a>). Fonts are loaded from Google Fonts, so your browser connects to Google's servers.</p>
+    <h2>Removing your data</h2>
+    <p>Delete <code>%APPDATA%\snapr</code> and the images you saved.</p>
+    <h2>Contact</h2>
+    <p>Open an issue on <a href="https://github.com/intity01/snapr/issues">GitHub</a>.</p>
+  </article>
+
+  <article lang="th">
+    <div class="draft">ฉบับร่าง เจ้าของโครงการยังไม่ได้ตรวจ</div>
+    <h1>นโยบายความเป็นส่วนตัว</h1>
+    <p>snapr เป็นเครื่องมือจับภาพหน้าจอที่ทำงานในเครื่องของคุณ โปรแกรม <code>snapr.exe</code> ไม่มีโค้ดที่ใช้เครือข่าย และไม่ส่งข้อมูลใดออกไป</p>
+    <h2>ข้อมูลที่ snapr ใช้</h2>
+    <ul>
+      <li><strong>ภาพหน้าจอ</strong> snapr อ่านหน้าจอเมื่อคุณสั่งจับภาพ ภาพจะไปที่ clipboard ของ Windows และถ้าคุณบันทึกหรือเปิด auto-save จะเป็นไฟล์ในเครื่องของคุณ</li>
+      <li><strong>การตั้งค่า</strong> ตัวเลือกของคุณ รวมถึงชื่อแอปที่ปักไว้บนแถบจับภาพ เก็บใน <code>%APPDATA%\snapr\settings.toml</code></li>
+      <li><strong>หน้าต่างที่เปิดอยู่</strong> แถบจับภาพแสดงรายชื่อแอปที่เปิดอยู่ให้คุณเลือกจับ snapr ไม่ส่งรายชื่อนี้ไปที่ใด</li>
+      <li><strong>ปุ่มกด</strong> ขณะช่องปุ่มลัดในหน้าตั้งค่ารอรับปุ่มและหน้าต่างนั้นอยู่ด้านหน้า snapr อ่านแป้นพิมพ์เพื่อบันทึกชุดปุ่ม ไม่เก็บสิ่งที่พิมพ์ นอกจากปุ่มลัดที่คุณตั้ง</li>
+      <li><strong>เปิดพร้อม Windows</strong> ถ้าคุณติ๊กเลือก snapr จะเพิ่มรายการเริ่มต้นให้บัญชีของคุณ</li>
+    </ul>
+    <h2>clipboard ของ Windows</h2>
+    <p>ภาพที่อยู่ใน clipboard เป็นความดูแลของ Windows ถ้าเปิดประวัติ clipboard (Win+V) หรือการซิงก์ข้ามเครื่องไว้ Windows อาจเก็บภาพไว้หรือซิงก์ไปเครื่องอื่นของคุณ คุณตั้งค่าส่วนนี้ได้ใน Windows</p>
+    <h2>การอัปเดต</h2>
+    <p>รุ่นตัวติดตั้งอาจมีโปรแกรมอัปเดตแยกชื่อ <code>snapr-update.exe</code> ซึ่งทำงานเมื่อคุณกด “เช็กอัปเดต” เท่านั้น ส่วนรุ่น Microsoft Store อัปเดตผ่าน Store</p>
+    <h2>เว็บไซต์นี้</h2>
+    <p>เว็บไม่ใช้คุกกี้และไม่มีระบบวิเคราะห์ผู้เข้าชม มีการจำภาษาที่คุณเลือกไว้ในเบราว์เซอร์ เว็บอยู่บน GitHub Pages ซึ่ง GitHub ระบุว่าบันทึกและเก็บ IP address ของผู้เข้าชมเพื่อความปลอดภัย (<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">เอกสารของ GitHub</a>) ฟอนต์โหลดจาก Google Fonts เบราว์เซอร์ของคุณจึงติดต่อเซิร์ฟเวอร์ของ Google</p>
+    <h2>การลบข้อมูล</h2>
+    <p>ลบโฟลเดอร์ <code>%APPDATA%\snapr</code> และภาพที่คุณบันทึกไว้</p>
+    <h2>ติดต่อ</h2>
+    <p>เปิด issue บน <a href="https://github.com/intity01/snapr/issues">GitHub</a></p>
+  </article>
+  <p style="margin-top:32px"><a href="./"><span lang="en">Back to snapr</span><span lang="th">กลับหน้าหลัก</span></a></p>
+</main>
+</body>
+</html>
