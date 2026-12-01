@@ -16,6 +16,7 @@ pub fn drawn(ui: &egui::Ui, key: &'static str) {
 #[cfg(test)]
 pub mod tests {
     use std::collections::BTreeSet;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
     use snapr_settings::{Settings, StartupState, SCHEMA_KEYS};
@@ -23,6 +24,7 @@ pub mod tests {
 
     use crate::prefs_bridge::PrefsHost;
     use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
+    use crate::prefs_slots::KeySlot;
     use crate::prefs_tabs::{show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab};
     use crate::prefs_ui::SettingsState;
 
@@ -53,6 +55,21 @@ pub mod tests {
     }
 
     #[test]
+    fn a_try_that_hears_its_key_is_released() {
+        let released = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&released);
+        let mut host = host();
+        host.take_try_heard = Arc::new(|| true);
+        host.arm_try = Arc::new(move |key| seen.store(key.is_none(), Ordering::SeqCst));
+        let mut keys = KeyManagerState {
+            try_slot: Some(KeySlot::Hotkey),
+            ..Default::default()
+        };
+        keys.poll(&host);
+        assert!(keys.try_slot.is_none() && released.load(Ordering::SeqCst));
+    }
+
+    #[test]
     fn every_schema_key_has_a_control_on_some_tab() {
         let host = host();
         let mut settings = Settings::default();
@@ -63,6 +80,8 @@ pub mod tests {
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 show_shortcuts_tab(ui, &mut settings, &mut keys, &host, false);
+                let replace = &mut settings.replace_windows_keys;
+                crate::prefs_windows_keys::card(ui, replace, false, false);
                 show_capture_bar_tab(ui, owner, &mut settings, &mut state, &host, false);
                 show_frame_tab(ui, owner, &mut settings, false);
                 show_autosave_editor_tab(ui, owner, &mut settings, false);

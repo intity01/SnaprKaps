@@ -188,6 +188,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             Some(HotkeyAction::TryHeard) => prefs_rpc::mark_try_heard(),
             None => {}
         },
+        crate::win_keys::WM_CAPTURE_KEY => {
+            if let Some(key) = crate::win_keys::decode(wparam.0) {
+                with_app(|app| app.on_capture_key(key, lparam.0));
+            }
+        }
         WM_FRAMES => with_app(|app| app.on_frames()),
         WM_APP_ICONS => with_app(|app| app.on_app_icons()),
         WM_TOAST_CLICKED => with_app(|app| app.on_toast_clicked()),

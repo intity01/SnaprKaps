@@ -164,6 +164,20 @@ An app button captures one window with its own Windows.Graphics.Capture session
 (`snapr-capture::window_capture`), which gives the window's pixels even when it is covered. A
 closed, minimised or silent window ends in a warning thumbnail within a second.
 
+## Replacing the Windows capture keys
+
+With `replace_windows_keys` on, `snapr-app::win_keys` installs a `WH_KEYBOARD_LL` hook on a
+thread of its own. The hook asks `snapr-core::capture_keys` (pure, unit tested) about each
+event with the modifiers held at that moment; a taken combination is not passed on, and its
+action is posted to the main window. A release is kept only if its press was, so no key stays
+down. When the Windows key or Alt is held, an unused virtual key is sent so that releasing it
+does not open the Start menu or the front window's menu. A capture key registered as one
+of snapr's own shortcuts is also taken, and delivered as that hotkey: passed on, Windows' own
+PrintScreen handling wins over the registration. The hook never receives input aimed at an
+elevated window, and the thread ends, removing the hook, when the setting is turned off or snapr
+quits. The settings window's shortcut recorder installs its own hook later, so it sees keys
+first.
+
 ## Frames
 
 `snapr-annotate::frame` computes the layout and renders the background, shadow, corners and

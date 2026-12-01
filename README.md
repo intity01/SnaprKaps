@@ -119,6 +119,24 @@ A window capture by click is what is on screen inside the window's frame: anythi
 the window is captured too. Rounded Windows 11 corners keep a few pixels of what is behind
 them.
 
+### Replace the Windows capture keys
+
+Tick **Replace the Windows capture keys** in setup or **Settings → Shortcuts** (off by
+default):
+
+| Key | With the box ticked |
+| --- | --- |
+| PrintScreen, Win+Shift+S | Opens snapr's capture bar |
+| Alt+PrintScreen | Captures the window in front |
+| Win+PrintScreen | Captures every screen to the clipboard and to a file in the auto-save folder (`Pictures\snapr` unless changed), even with auto-save off |
+
+snapr's own shortcuts keep working: one you set to one of these keys still does what you set it
+to do. It reads these keys with a low-level keyboard hook, on a
+thread that does nothing else; no other key is kept or recorded, and no Windows setting is
+changed, so quitting snapr or clearing the box gives the keys back at once. While a window
+running as administrator is in front, the keys stay Windows'. This has not been tested on the
+Microsoft Store version.
+
 ### Capture bar
 
 While a capture is open, a small bar at the top of the screen offers, as icons with a name on

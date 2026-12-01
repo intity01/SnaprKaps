@@ -77,6 +77,9 @@ pub struct Settings {
     /// Where auto-save writes; `None` = the caller's default (Pictures\snapr).
     pub autosave_folder: Option<PathBuf>,
     pub pinned_apps: Vec<String>,
+    /// Take PrintScreen and Win+Shift+S (and the Alt and Win forms of PrintScreen) from
+    /// Windows while snapr runs.
+    pub replace_windows_keys: bool,
     pub bar_keys: BarShortcuts,
     pub bar: BarOptions,
     pub editor_keys: EditorShortcuts,
@@ -95,6 +98,7 @@ impl Default for Settings {
             autosave: false,
             autosave_folder: None,
             pinned_apps: Vec::new(),
+            replace_windows_keys: false,
             bar_keys: BarShortcuts::default(),
             bar: BarOptions::default(),
             editor_keys: EditorShortcuts::default(),

@@ -13,6 +13,7 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "autosave",
     "autosave_folder",
     "pinned_apps",
+    "replace_windows_keys",
     "bar_keys.region",
     "bar_keys.window",
     "bar_keys.fullscreen",

@@ -23,6 +23,7 @@ mod app_capture;
 mod bar_flow;
 mod bar_keys;
 mod bar_view;
+mod capture_keys;
 mod deliver;
 mod editors;
 mod session;
@@ -53,6 +54,8 @@ pub struct App {
     pub(super) last_region: Option<Rect>,
     pub(super) last_image: Option<Rc<Image>>,
     pub(super) framer: Framer,
+    /// The keyboard hook, while snapr replaces the Windows capture keys.
+    pub(super) takeover: Option<crate::win_keys::Takeover>,
     /// The apps listed last, which the next first frame draws.
     pub(super) known_apps: Vec<AppGroup>,
     pub(super) initial_bar: Option<app_capture::FirstBar>,
@@ -89,7 +92,7 @@ impl App {
             Some(crate::config::saved_hook(owner)),
             Some(crate::config::problem_hook(owner)),
         );
-        Ok(Self {
+        let mut app = Self {
             owner,
             gpu: Some(gpu),
             overlay,
@@ -106,8 +109,11 @@ impl App {
             last_image: None,
             framer: Framer::in_language(crate::host::thai_ui()),
             known_apps,
+            takeover: None,
             initial_bar: Some(first_bar),
-        })
+        };
+        app.sync_takeover();
+        Ok(app)
     }
 
     /// Hotkey pressed: show the overlay + Mode Bar at once and capture behind it.
@@ -175,23 +181,6 @@ impl App {
         Ok(())
     }
 
-    /// Lists the apps again and pre-draws the bar, after the settings changed.
-    pub(super) fn prepare_first_bar(&mut self) {
-        let desktop = monitors::current().0;
-        self.known_apps = app_capture::listed_apps(&self.settings);
-        self.initial_bar = Some(app_capture::warm_first_bar(
-            &mut self.overlay,
-            &desktop,
-            self.mode,
-            &self.known_apps,
-            &self.settings,
-        ));
-    }
-
-    pub fn on_app_icons(&mut self) {
-        app_capture::on_app_icons(self);
-    }
-
     pub fn on_watchdog(&mut self) {
         crate::host::stop_watchdog(self.owner);
         if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
@@ -220,6 +209,9 @@ impl App {
                     .set_canvas(&canvas)
                     .and_then(|_| self.overlay.draw(rect, view));
                 s.canvas = Some(canvas);
+                if self.takeover.is_some() {
+                    crate::win_keys::claim_foreground();
+                }
                 self.overlay.activate();
                 if let Err(e) = shown {
                     self.abort();

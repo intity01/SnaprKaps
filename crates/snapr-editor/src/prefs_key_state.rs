@@ -45,6 +45,8 @@ impl KeyManagerState {
         if self.try_slot.is_some() && (host.take_try_heard)() {
             if let Some(s) = self.try_slot.take() {
                 self.try_heard_at = Some((s, Instant::now()));
+                // Releases the tried key and lets the capture-key replacement resume.
+                (host.arm_try)(None);
             }
         }
         if let Some((_, t)) = self.try_heard_at {

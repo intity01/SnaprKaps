@@ -1,7 +1,12 @@
 //! What the user reads for each setting, so messages never show a key from the file.
 
 /// `(field, English, Thai)`.
-const LABELS: [(&str, &str, &str); 45] = [
+const LABELS: [(&str, &str, &str); 46] = [
+    (
+        "replace_windows_keys",
+        "Replace the Windows capture keys",
+        "ใช้แทนตัวจับภาพของ Windows",
+    ),
     ("hotkey", "Capture (mode bar)", "จับภาพ (แถบเลือกโหมด)"),
     ("hotkey_fullscreen", "Capture fullscreen", "จับเต็มหน้าจอทันที"),
     ("hotkey_repeat", "Repeat last region", "จับซ้ำพื้นที่ล่าสุด"),

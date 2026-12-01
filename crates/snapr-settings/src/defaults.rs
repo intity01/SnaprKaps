@@ -37,6 +37,7 @@ pub fn commented_defaults_toml() -> String {
          # autosave = {}\n\
          # autosave_folder = \"C:/Users/you/Pictures/snapr\"  (default: Pictures\\snapr)\n\
          # pinned_apps = []\n\
+         # replace_windows_keys = {}\n\
          {keys}\
          # [bar]\n\
          # hint = {}\n\
@@ -59,6 +60,7 @@ pub fn commented_defaults_toml() -> String {
         d.hotkey_last_editor.map_or_else(String::new, |k| k.label()),
         d.width,
         d.autosave,
+        d.replace_windows_keys,
         d.bar.hint,
         d.bar.dim_idle,
         d.bar.merge_monitors,

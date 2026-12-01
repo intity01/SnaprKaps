@@ -12,7 +12,7 @@ use crate::prefs_tabs::{
     show_about_tab, show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab,
     show_general_tab,
 };
-use crate::tokens;
+use crate::{prefs_windows_keys, tokens};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SettingsTab {
@@ -98,7 +98,18 @@ pub fn show(
     egui::ScrollArea::vertical()
         .max_height(410.0)
         .show(ui, |ui| match st.tab {
-            SettingsTab::Shortcuts => show_shortcuts_tab(ui, settings, km, host, thai),
+            SettingsTab::Shortcuts => {
+                let replace = &mut settings.replace_windows_keys;
+                let on = is_checked(&st.startup_state);
+                if prefs_windows_keys::card(ui, replace, on, thai) {
+                    match (host.set_startup)(true) {
+                        Ok(state) => st.startup_state = state,
+                        Err(e) => st.status = Some(Err(e)),
+                    }
+                }
+                ui.add_space(8.0);
+                show_shortcuts_tab(ui, settings, km, host, thai);
+            }
             SettingsTab::CaptureBar => show_capture_bar_tab(ui, hwnd, settings, st, host, thai),
             SettingsTab::Frame => show_frame_tab(ui, hwnd, settings, thai),
             SettingsTab::AutosaveEditor => show_autosave_editor_tab(ui, hwnd, settings, thai),

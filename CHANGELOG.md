@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added (SNAPR-009)
+
+- An option, off by default, to replace the Windows capture keys: PrintScreen and Win+Shift+S
+  open the capture bar, Alt+PrintScreen captures the window in front, and Win+PrintScreen saves
+  every screen to a file. A key set as one of snapr's own shortcuts keeps that job. Done with
+  a keyboard hook; no Windows setting is changed. While a window running as administrator is
+  in front, the keys stay Windows'. Not tested on the Microsoft Store version.
+
 ### Added (SNAPR-003)
 
 - A close button on every thumbnail and warning, shown while the pointer is on it.

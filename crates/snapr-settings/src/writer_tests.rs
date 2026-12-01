@@ -220,3 +220,18 @@ fn screen_keys_are_empty_by_default_and_round_trip() {
     let cleared = update_toml(Some(&text), &new, &old).unwrap();
     assert_eq!(parse(&cleared), (old, vec![]), "{cleared}");
 }
+
+#[test]
+fn replacing_the_windows_keys_is_off_unless_the_file_says_so() {
+    let old = Settings::default();
+    assert!(!old.replace_windows_keys);
+    let new = Settings {
+        replace_windows_keys: true,
+        ..old.clone()
+    };
+    let text = update_toml(Some("# mine\n"), &old, &new).unwrap();
+    assert!(text.contains("# mine"), "{text}");
+    assert_eq!(parse(&text), (new.clone(), vec![]), "{text}");
+    let off = update_toml(Some(&text), &new, &old).unwrap();
+    assert_eq!(parse(&off), (old, vec![]), "{off}");
+}

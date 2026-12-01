@@ -9,6 +9,7 @@
 pub mod a2;
 pub mod apps_list;
 pub mod bar;
+pub mod capture_keys;
 pub mod dib;
 pub mod geometry;
 pub mod image;

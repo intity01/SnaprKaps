@@ -28,6 +28,7 @@ mod prefs_tabs;
 mod prefs_ui;
 mod prefs_widgets;
 mod prefs_win;
+mod prefs_windows_keys;
 mod record_hook;
 mod runner;
 mod setup_ui;

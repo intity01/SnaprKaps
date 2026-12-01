@@ -9,7 +9,7 @@ use crate::bar_options::parse_bar;
 use crate::parse_sections::{parse_bar_keys, parse_editor_keys, parse_frame};
 use crate::{Hotkey, Settings};
 
-const KNOWN: [&str; 13] = [
+const KNOWN: [&str; 14] = [
     "hotkey",
     "hotkey_fullscreen",
     "hotkey_repeat",
@@ -19,6 +19,7 @@ const KNOWN: [&str; 13] = [
     "autosave",
     "autosave_folder",
     "pinned_apps",
+    "replace_windows_keys",
     "bar_keys",
     "bar",
     "editor_keys",
@@ -125,6 +126,10 @@ fn parse_top_fields(table: &Table, s: &mut Settings, problems: &mut Vec<String>)
             return Err(format!("{w} is outside 1–64"));
         }
         s.width = w as f32;
+        Ok(())
+    });
+    field("replace_windows_keys", &mut |v| {
+        s.replace_windows_keys = v.as_bool().ok_or("expected true or false")?;
         Ok(())
     });
     field("autosave", &mut |v| {

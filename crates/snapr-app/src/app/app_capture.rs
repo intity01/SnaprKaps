@@ -174,3 +174,22 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
     app.gpu = Some(gpu);
     trim_memory();
 }
+
+impl App {
+    /// Lists the apps again and pre-draws the bar, after the settings changed.
+    pub(super) fn prepare_first_bar(&mut self) {
+        let desktop = snapr_capture::monitors::current().0;
+        self.known_apps = listed_apps(&self.settings);
+        self.initial_bar = Some(warm_first_bar(
+            &mut self.overlay,
+            &desktop,
+            self.mode,
+            &self.known_apps,
+            &self.settings,
+        ));
+    }
+
+    pub fn on_app_icons(&mut self) {
+        on_app_icons(self);
+    }
+}

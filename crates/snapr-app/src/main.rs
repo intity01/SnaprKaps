@@ -27,6 +27,7 @@ mod toast_draw;
 mod trace;
 #[cfg(windows)]
 mod tray;
+mod win_keys;
 
 #[cfg(windows)]
 fn main() {

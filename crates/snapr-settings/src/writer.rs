@@ -2,15 +2,18 @@
 
 use std::path::Path;
 
-use toml_edit::{Array, DocumentMut, Item, Table, Value};
+use toml_edit::{Array, DocumentMut, Item, Value};
 
 use crate::bar_options::write_bar_changes;
 use crate::files::write_atomic;
 use crate::hotkey::Hotkey;
 use crate::labels::qualified_label;
-use crate::parse_sections::format_frame_bg;
 use crate::shortcut_rules::{issue_message, validate_all};
 use crate::Settings;
+
+#[path = "writer_sections.rs"]
+mod sections;
+use sections::write_section_changes;
 
 /// Content fingerprint for detecting external edits to `settings.toml` while the UI is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +170,9 @@ fn write_top_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
             }
         }
     }
+    if new.replace_windows_keys != old.replace_windows_keys {
+        doc["replace_windows_keys"] = toml_edit::value(new.replace_windows_keys);
+    }
     if new.pinned_apps != old.pinned_apps {
         let mut arr = Array::new();
         for app in &new.pinned_apps {
@@ -174,74 +180,6 @@ fn write_top_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
         }
         doc["pinned_apps"] = Item::Value(Value::Array(arr));
     }
-}
-
-fn write_section_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
-    for ((k, nv), (_, ov)) in new
-        .bar_keys
-        .entries()
-        .iter()
-        .zip(old.bar_keys.entries().iter())
-    {
-        if nv != ov {
-            let key = k.strip_prefix("bar_keys.").unwrap_or(k);
-            ensure_table(doc, "bar_keys")[key] = toml_edit::value(nv.label());
-        }
-    }
-    for ((k, nv), (_, ov)) in new
-        .bar_keys
-        .optional_entries()
-        .into_iter()
-        .zip(old.bar_keys.optional_entries())
-    {
-        if nv != ov {
-            let key = k.strip_prefix("bar_keys.").unwrap_or(k);
-            let text = nv.map_or_else(String::new, |k| k.label());
-            ensure_table(doc, "bar_keys")[key] = toml_edit::value(text);
-        }
-    }
-    for ((k, nv), (_, ov)) in new
-        .editor_keys
-        .entries()
-        .iter()
-        .zip(old.editor_keys.entries().iter())
-    {
-        if nv != ov {
-            let key = k.strip_prefix("editor_keys.").unwrap_or(k);
-            ensure_table(doc, "editor_keys")[key] = toml_edit::value(nv.label());
-        }
-    }
-    let (nf, of) = (&new.frame, &old.frame);
-    if nf.enabled != of.enabled {
-        ensure_table(doc, "frame")["enabled"] = toml_edit::value(nf.enabled);
-    }
-    if nf.background != of.background {
-        ensure_table(doc, "frame")["background"] =
-            toml_edit::value(format_frame_bg(&nf.background));
-    }
-    if nf.padding != of.padding {
-        ensure_table(doc, "frame")["padding"] = toml_edit::value(nf.padding as i64);
-    }
-    if nf.corner_radius != of.corner_radius {
-        ensure_table(doc, "frame")["corner_radius"] = toml_edit::value(nf.corner_radius as i64);
-    }
-    if (nf.shadow - of.shadow).abs() > 1e-4 {
-        ensure_table(doc, "frame")["shadow"] =
-            toml_edit::value((nf.shadow as f64 * 100.0).round() / 100.0);
-    }
-    if nf.aspect != of.aspect {
-        ensure_table(doc, "frame")["aspect"] = toml_edit::value(nf.aspect.as_str());
-    }
-    if nf.window_bar != of.window_bar {
-        ensure_table(doc, "frame")["window_bar"] = toml_edit::value(nf.window_bar);
-    }
-}
-
-fn ensure_table<'a>(doc: &'a mut DocumentMut, name: &str) -> &'a mut Table {
-    if !doc.get(name).is_some_and(Item::is_table) {
-        doc[name] = Item::Table(Table::new());
-    }
-    doc[name].as_table_mut().expect("just inserted table above")
 }
 
 fn set_opt_hotkey(doc: &mut DocumentMut, key: &str, old: Option<Hotkey>, new: Option<Hotkey>) {

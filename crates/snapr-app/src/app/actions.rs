@@ -79,6 +79,7 @@ impl App {
             ed.update_config(self.editor_config.clone());
         }
         self.settings = new_settings.clone();
+        self.sync_takeover();
         // The pre-drawn first-frame bar shows the old keys and options.
         self.prepare_first_bar();
         tray::refresh(self.owner, host::WM_TRAY, &hotkey::hotkey_label());
@@ -143,7 +144,7 @@ impl App {
                     .map(|m| m.rect)
             });
         let Some(r) = rect else { return };
-        self.capture_direct(&desktop, &handles, r);
+        self.capture_direct(&desktop, &handles, r, true);
     }
 
     pub fn begin_repeat(&mut self) {
@@ -159,7 +160,7 @@ impl App {
             self.begin();
             return;
         }
-        self.capture_direct(&desktop, &handles, r);
+        self.capture_direct(&desktop, &handles, r, true);
     }
 
     pub fn open_last_in_editor(&mut self) {
@@ -168,11 +169,13 @@ impl App {
         }
     }
 
-    fn capture_direct(
+    /// Captures `r` without the overlay; `repeatable` makes it the region to repeat.
+    pub(super) fn capture_direct(
         &mut self,
         desktop: &snapr_core::Desktop,
         handles: &[snapr_capture::monitors::MonitorHandle],
         r: Rect,
+        repeatable: bool,
     ) {
         let gpu = match self.gpu.take() {
             Some(g) if !g.is_lost() => g,
@@ -190,7 +193,7 @@ impl App {
             .and_then(|c| self.copy(&gpu, &c, desktop, r));
         self.gpu = Some(gpu);
         match res {
-            Ok(Some(copied)) => self.after_copy(copied, Some(r)),
+            Ok(Some(copied)) => self.after_copy(copied, repeatable.then_some(r)),
             Ok(None) => {}
             Err(e) => host::capture_failed(&e),
         }

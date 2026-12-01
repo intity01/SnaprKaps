@@ -14,6 +14,7 @@ use crate::prefs_pins::pinned_apps_card;
 use crate::prefs_slots::KeySlot;
 use crate::prefs_tabs::default_folder;
 use crate::prefs_widgets::{borderless_card, frame_card};
+use crate::prefs_windows_keys;
 use crate::tokens;
 
 pub struct SetupState {
@@ -93,7 +94,15 @@ pub fn show(
     egui::ScrollArea::vertical()
         .max_height(405.0)
         .show(ui, |ui| match st.step {
-            0 => step_shortcut(ui, settings, km, host, thai),
+            0 => {
+                step_shortcut(ui, settings, km, host, thai);
+                ui.add_space(8.0);
+                // Setup applies the choice with everything else, at its last step.
+                let replace = &mut settings.replace_windows_keys;
+                if prefs_windows_keys::card(ui, replace, st.start_with_windows, thai) {
+                    st.start_with_windows = true;
+                }
+            }
             1 => step_apps(ui, hwnd, settings, st, host, thai),
             2 => frame_card(ui, None, &mut settings.frame, false, thai),
             _ => step_autosave(ui, hwnd, settings, st, host, thai),

@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 
 use crate::host::thai_ui;
+use snapr_core::capture_keys::{Chord, Modifiers};
 use snapr_settings::rebind::{self, Bindings, Bound, Staged};
 use snapr_settings::{Hotkey, Settings};
 use windows::Win32::Foundation::HWND;
@@ -144,6 +145,22 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
             }
         }
     }
+    set_active(active);
+}
+
+/// Records what is registered, and tells the capture-key hook to let those keys through.
+fn set_active(active: Bindings) {
+    crate::win_keys::set_own(active.map(|b| {
+        b.map(|b| {
+            let held = Modifiers {
+                ctrl: b.key.ctrl,
+                alt: b.key.alt,
+                shift: b.key.shift,
+                win: b.key.win,
+            };
+            (b.id, Chord { vk: b.key.vk, held })
+        })
+    }));
     STATE.with(|s| s.borrow_mut().active = active);
 }
 
@@ -173,13 +190,11 @@ pub fn stage_rebind(
 }
 
 pub fn commit(hwnd: HWND, staged: Staged) {
-    let active = staged.commit(|id| unreg(hwnd, id));
-    STATE.with(|s| s.borrow_mut().active = active);
+    set_active(staged.commit(|id| unreg(hwnd, id)));
 }
 
 pub fn abort(hwnd: HWND, staged: Staged) {
-    let active = staged.abort(|id| unreg(hwnd, id));
-    STATE.with(|s| s.borrow_mut().active = active);
+    set_active(staged.abort(|id| unreg(hwnd, id)));
 }
 
 /// Checks whether `k` is free (or already owned by snapr's own active bindings).
@@ -200,6 +215,7 @@ pub fn probe_hotkey(hwnd: HWND, k: Hotkey) -> bool {
 
 /// Arms or clears the temporary `[Try]` hotkey listener on the UI thread.
 pub fn arm_try(hwnd: HWND, target: Option<Hotkey>) {
+    crate::win_keys::pause(target.is_some());
     let lost = STATE.with(|s| {
         let mut st = s.borrow_mut();
         if st.try_key.take().is_some() {
@@ -225,6 +241,8 @@ pub fn arm_try(hwnd: HWND, target: Option<Hotkey>) {
         }
         lost
     });
+    // The hook's list follows: a key that could not be restored is replaced like any other.
+    set_active(STATE.with(|s| s.borrow().active));
     if let Some(k) = lost {
         let key = k.label();
         crate::host::warn_async(if thai_ui() {
