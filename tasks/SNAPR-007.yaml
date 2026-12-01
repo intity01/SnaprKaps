@@ -1,0 +1,306 @@
+# Task Contract SNAPR-007 (template v1.0)
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-007"
+  title: "snapr: สติกเกอร์ Fluent Emoji, วงรีและเส้นตรงพร้อมสีเติม, ยางลบ, เปิดในแอปอื่น, หน่วงเวลาจับภาพ 3/5/10 วิ"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-24"
+  # Owner's rule 2026-11-24: contract only now; code starts after SNAPR-006 ships the first Store release.
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "ใน editor วางสติกเกอร์ emoji ที่ย้าย ย่อขยาย หมุนได้ วาดวงรีและเส้นตรงที่มีสีเส้นกับสีเติมแยกกัน ลากยางลบผ่านเส้นปากกา/ไฮไลต์เพื่อลบทั้งเส้น และส่งภาพไป Paint หรือแอปที่เลือกเพื่อแก้ต่อได้ในคลิกเดียว; ตอนจับภาพ ตั้งเวลา 3/5/10 วินาทีจาก tray หรือปุ่มลัด เพื่อเปิดเมนูที่ปิดเมื่อคลิกค้างไว้ แล้วจับเมนูนั้นได้"
+  why_now: "เจ้าของงานดูภาพหน้าจอของ Windows Snipping Tool แล้วเลือกไอเดีย 5 ข้อนี้ (2026-11-24); ภาพเป็นแค่ไอเดีย ไม่ลอกหน้าตา"
+  non_goals:
+    - "อัดวิดีโอ MP4 / GIF (SNAPR-008)"
+    - "ค้นหาภาพจากเว็บ (เจ้าของงานไม่เอา และขัดกฎห้ามใช้เครือข่าย)"
+    - "OCR (เจ้าของงานข้ามไปก่อน; Windows OCR ในเครื่องนี้ไม่มีภาษาไทย)"
+    - "emoji ทั้งชุดพร้อมช่องค้นหา (เลือกชุดคัด ~60 ตัว)"
+    - "ภาพสติกเกอร์ของผู้ใช้เอง (โฟลเดอร์ stickers)"
+    - "ยางลบแบบลบบางส่วนของเส้น และยางลบที่ลบรูปทรงชนิดอื่นนอกจากปากกา/ไฮไลต์"
+    - "ความทึบของสีเติม, สีเติมของเส้นตรง, Shift ล็อกมุมของลูกศร"
+    - "ใช้ฟอนต์ Segoe UI Emoji ของ Windows เป็นภาพสติกเกอร์ (FAQ ฟอนต์ของ Microsoft ห้ามแปลงฟอนต์เป็นภาพทีละตัว)"
+    - "หมุนรูปทรงอื่นนอกจากสติกเกอร์"
+    - "ลอกหน้าตาของ Snipping Tool (หน้าตาตามทิศทาง A2 ของ SNAPR-005)"
+    - "แถบเลือกโหมด หน้าตั้งค่า และตัวจัดการปุ่มลัดของ SNAPR-003 (007 เพิ่มแค่ปุ่ม ⏱ และค่าใหม่ ถ้าของ 003 อยู่ใน main แล้วตอนเริ่ม)"
+    - "แก้โฟลเดอร์หรือ repo phantom-kit"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "rust-toolchain.toml"
+    - ".github/**"
+    - "crates/**"
+    - "docs/**"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "CONTRIBUTING.md"
+    - "THIRD-PARTY-NOTICES.md"
+    - "tasks/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+    # other contracts' records stay as their sessions left them
+    - "tasks/SNAPR-001*"
+    - "tasks/SNAPR-002*"
+    - "tasks/SNAPR-003*"
+    - "tasks/SNAPR-004*"
+    - "tasks/SNAPR-005*"
+    - "tasks/SNAPR-006*"
+    - "tasks/SNAPR-008*"
+  allowed_dependencies_change: true
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "เส้นตรง (L) และวงรี (O): วาดด้วยการลาก; Shift ค้าง = เส้นล็อกทุก 45° / วงกลม (และกรอบ R = จตุรัส); เลือก ย้าย ย่อขยายได้ตามแบบ SNAPR-004 R4 (เส้นตรง: จุดจับสองปลายแบบลูกศร, วงรี: 8 จุดจับแบบกรอบ); คลิกโดนวงรีที่ขอบ หรือข้างในเมื่อมีสีเติม; คลิกโดยไม่ลาก (< 3 px) ไม่เหลือรูปทรง; Delete ลบ; undo ได้ทุกขั้น; ภาพที่ export มีรูปทรงฝังเป็นพิกเซล; unit test ใน snapr-annotate (hit test, Shift, จุดจับ, พิกเซลที่ export)"
+  - id: R2
+    text: "สีเติม: วงรีและกรอบมีสีเส้นกับสีเติมแยกกัน; แถบมีช่อง «เส้น» และ «เติม» เลือกจาก palette เดียวกัน และช่อง «ไม่เติม»; สีเติมเริ่มต้น = ไม่เติม; เปลี่ยนสีของรูปทรงที่เลือกได้และ undo ได้; กรอบที่ไม่มีสีเติม export ได้พิกเซลเดิมทุกพิกเซลเทียบกับก่อนงานนี้ (test เทียบภาพ)"
+  - id: R3
+    text: "แถบเครื่องมือและปุ่มลัด: 12 ปุ่มเรียง เลือก, ลูกศร, รูปทรง ▾, ปากกา, ไฮไลต์, ยางลบ, ข้อความ, ลำดับ, สติกเกอร์, เบลอ, โมเสก, ครอป; ปุ่ม «รูปทรง ▾» แสดงรูปทรงที่ใช้ล่าสุด เมนูมี กรอบ (R), วงรี (O), เส้นตรง (L) พร้อมชื่อและปุ่มลัด และกด R/O/L สลับได้ตรง ๆ; ปุ่มลัดใหม่ L, O, E, S, Ctrl+E และปุ่มลัดเดิมใช้ได้ทั้งหมด; ชื่อใต้ไอคอนแสดงเมื่อหน้าต่างกว้างพอสำหรับ 12 ปุ่มที่มีชื่อ (unit test ของ bar::plan); ชื่อเป็นไทยหรืออังกฤษตามภาษา Windows; ปุ่ม แผง เมนู และป้ายใหม่ใช้ tokens ของ SNAPR-005 (A2) ที่อยู่ใน main ตอนเริ่ม"
+  - id: R4
+    text: "ยางลบ (E): ลากผ่านเส้นปากกาหรือไฮไลต์ = เส้นที่ยางลบแตะหายทั้งเส้นทันที; รูปทรงชนิดอื่นไม่ถูกลบ; รัศมีตามความหนาที่เลือก แต่ไม่เล็กกว่า 8 px บนจอ; เคอร์เซอร์เป็นวงกลมขนาดเท่ายางลบ; ตรวจการแตะตามเส้นระหว่างจุดทั้งของยางลบและของเส้น (ลากเร็วแล้วไม่หลุด); ลากหนึ่งครั้ง = undo หนึ่งขั้น; เมื่อเลือกยางลบ แถบมีปุ่ม «ลบหมึกทั้งหมด» ลบเส้นปากกาและไฮไลต์ทั้งหมด = undo หนึ่งขั้น; unit test (ทุกระดับซูม, ลากผ่านช่องระหว่างจุด, ไม่ลบรูปทรงอื่น, undo)"
+  - id: R5
+    text: "สติกเกอร์ (S): ปุ่มหรือ S เปิดแผงใต้ปุ่ม แสดงชุดคัดแบ่ง 4–5 หมวด; คลิกสติกเกอร์แล้วคลิกบนภาพ = วางขนาดเริ่มต้นประมาณ 64 pt บนจอที่ซูมขณะนั้น, ลากแทนคลิก = กำหนดขนาด; เลือก ย้าย ย่อขยายแบบคงสัดส่วนที่มุม และหมุนด้วยจุดจับเหนือกรอบ (Shift = ทุก 15°); Delete ลบ; undo ได้ทุกขั้น; สติกเกอร์รูปมือเลือกสีผิวได้ 6 แบบตาม Fluent (Default และ Light, Medium-Light, Medium, Medium-Dark, Dark) ที่แผง จำไว้ระหว่างแอปเปิด; ตอน export วาดใหม่จาก SVG ด้วย resvg ที่ขนาดและมุมจริง (คมทุกขนาด ไม่ใช่ขยายภาพเล็ก); unit test: SVG ทุกไฟล์วาดได้ไม่มี error, export ที่สองขนาดและที่มุมหมุน, hit test และจุดจับเมื่อหมุน"
+  - id: R6
+    text: "ภาพสติกเกอร์และลิขสิทธิ์: ไฟล์ Flat SVG ของ microsoft/fluentui-emoji (MIT) จาก commit ที่ล็อกไว้และบันทึก SHA ไม่แก้เนื้อหา; รายชื่อ ~60 ตัวและหมวดให้เจ้าของงานอนุมัติก่อนดาวน์โหลด และดาวน์โหลดหลังเจ้าของงานตอบ 'ได้' ในแชต; manifest ระบุชื่อ หมวด path ต้นทาง commit และใบอนุญาตทุกไฟล์; ภาพฝังใน exe (ไม่โหลดจากเครือข่ายหรือดิสก์ตอนใช้); THIRD-PARTY-NOTICES.md มีข้อความ MIT ของ Microsoft ครบตามไฟล์ LICENSE ของ repo นั้น และของ crate ใหม่; README ให้เครดิต Fluent Emoji; tasks/check_stickers.py ตรวจว่าทุก SVG อยู่ใน manifest, ทุกแถวมีไฟล์, ทุกแถวมาจาก commit เดียวกัน และรายงานขนาดรวม"
+  - id: R7
+    text: 'เปิดในแอปอื่น: ปุ่ม «เปิดใน ▾» ขวาบนข้าง Copy/Save และ Ctrl+E; คลิกตัวปุ่ม = แอปที่ใช้ล่าสุด (ครั้งแรก: แอปชื่อ Paint ถ้ามี, ไม่งั้น verb edit ของ .png, ไม่งั้นหน้าต่าง Open with); ▾ = รายการแอปจาก SHAssocEnumHandlers(".png", ASSOC_FILTER_RECOMMENDED) พร้อมชื่อและไอคอน และ «เลือกแอปอื่น…» ที่เปิด SHOpenWithDialog (OAIF_EXEC); ภาพที่ส่ง = พิกเซลเดียวกับ Copy เป็น PNG; editor ไม่ปิด แก้ต่อแล้วส่งใหม่ได้; เปิดไม่สำเร็จ = บอกเหตุผล; จำแอปล่าสุดระหว่างแอปเปิด (แอปที่เลือกผ่าน Open with ไม่ถูกจำ); unit test ของลำดับ fallback โดยไม่มีหน้าต่าง; บนเครื่องเจ้าของงาน Paint คือ C:\Windows\System32\mspaint.exe (ไม่มี Paint จาก Store)'
+  - id: R8
+    text: 'ไฟล์ชั่วคราวของ «เปิดใน»: เขียนที่ %TEMP%\snapr\snapr_YYYY-MM-DD_HH-MM-SS.png (ชื่อซ้ำได้ _2, _3) โดยเขียนไฟล์ชั่วคราวแล้ว rename; ตอน snapr เริ่ม ลบเฉพาะไฟล์ในโฟลเดอร์นั้นที่ชื่อตรง snapr_*.png และแก้ไขล่าสุดเกิน 24 ชม.; ไม่ลบโฟลเดอร์ ไม่ลบไฟล์อื่น ไม่ตามลิงก์; ลบไม่ได้ (เช่นยังเปิดอยู่ใน Paint) = ข้าม; การเลือกไฟล์ที่จะลบเป็นฟังก์ชันใน crate ที่ forbid(unsafe_code) พร้อม unit test (ไฟล์ใหม่กว่า 24 ชม., ชื่อไม่ตรง, ไฟล์นอกโฟลเดอร์, symlink ไม่ถูกลบ)'
+  - id: R9
+    text: "หน่วงเวลาจับภาพ: เมนู tray «จับภาพใน 3 / 5 / 10 วินาที» (และเวลาเองถ้าไม่ซ้ำ) และปุ่มลัด Ctrl+Alt+D (ตั้งได้ใน settings.toml เป็น delay_hotkey) ที่ใช้เวลาล่าสุด เริ่มที่ capture_delay ใน settings.toml (1–30 วินาที ค่าเริ่มต้น 5; ค่าผิด = ค่าเริ่มต้นพร้อมคำเตือนเดียวตามกฎเดิม); ระหว่างนับ: ป้ายเล็กกลางด้านบนของจอที่เมาส์อยู่ แสดงวินาทีที่เหลือ ไม่ติดในภาพ (WDA_EXCLUDEFROMCAPTURE) และไม่แย่ง focus; คลิกป้าย, กด Ctrl+Alt+D ซ้ำ หรือเมนู tray «ยกเลิกการนับ» = ยกเลิก โดยไม่แตะ clipboard; กดปุ่มจับภาพปกติระหว่างนับ = จับทันที; นับครบ = หน้าจับภาพขึ้นตามปกติ (ภาพหยุด ลากพื้นที่ / คลิกหน้าต่าง / คลิกพื้นเดสก์ท็อป) และเมนูที่เปิดค้างไว้ติดอยู่ในภาพ; ถ้าแถบโหมดของ SNAPR-003 อยู่ใน main แล้วตอนเริ่ม เพิ่มปุ่ม ⏱ บนแถบนั้นด้วย ไม่งั้นบันทึกเป็นงานของ 003 ใน log; สถานะการนับ (เริ่ม ยกเลิก จับทันที นับครบ) เป็น state machine ที่ test ได้โดยไม่มีหน้าต่าง"
+  - id: R10
+    text: "ความเร็ว (snapr-bench --scenario all, เครื่องเจ้าของงาน, ทุกข้อเป็นข้อตรวจใน --assert): ตัวเลขของ SNAPR-004 R7 และ R10 ต้องไม่แย่ลง (hotkey→overlay ≤ 50 ms, ปล่อย→clipboard ≤ 30 ms, ปล่อย→toast ≤ 50 ms, editor เฟรมแรก ≤ 150 ms, งานต่อเฟรมขณะลากปากกา ซูม และเลื่อนภาพ 1920×1080 ≤ refresh interval, ช่วงห่างระหว่างเฟรมของปากกาด้วย input 1000 Hz ≤ 1.5 × refresh interval, working set ≤ 15 MB ก่อนและหลัง editor); เพิ่ม: (a) งานต่อเฟรมขณะลากยางลบผ่านเอกสารที่มีเส้นปากกา 200 เส้นบนภาพ 1920×1080 ≤ refresh interval; (b) งานต่อเฟรมขณะย้าย ย่อขยาย และหมุนสติกเกอร์ตอนมี 20 ตัวบนภาพ ≤ refresh interval; (c) เปิดแผงสติกเกอร์ครั้งแรก ≤ 100 ms; (d) นับครบ→overlay เห็นบนจอ ≤ 50 ms และจากกดปุ่มหน่วง 3 วินาทีถึงเริ่มจับภาพอยู่ระหว่าง 3.000 ถึง 3.100 วินาที; (e) คลิก «เปิดใน»→PNG ถูกเขียนและโปรแกรมปลายทางเริ่มทำงาน ≤ 150 ms สำหรับภาพ 1920×1080 (bench ใช้โปรแกรมเปล่าของตัวเองแทน Paint จึงไม่มีหน้าต่างเด้ง และไม่นับเวลาที่แอปปลายทางใช้เปิดตัวเอง)"
+  - id: R11
+    text: "ขนาด: target/release/snapr.exe โตไม่เกิน 1,000,000 bytes จากตัวเลขตั้งต้นที่ tc.py baseline วัดตอนเริ่มงาน (tasks/check_exe_size.py build release แล้วพิมพ์จำนวน bytes); resvg และภาพสติกเกอร์ไม่ถูกแตะก่อนเปิด editor (working set ก่อน editor อยู่ใน R10)"
+  - id: R12
+    text: "dependency และเครือข่าย: crate ใหม่ทุกตัว รวม dependency ย่อย ต้องเป็น MIT หรือ Apache-2.0 (หรือใบอนุญาตที่มีอยู่แล้วใน Cargo.lock ตอนเริ่ม เช่น BSD-3-Clause ของ tiny-skia) นอกนั้นหยุดถามเจ้าของงาน; resvg/usvg ปิด default features (ไม่มี text, system-fonts, raster-images, svgz); ไม่มีโค้ด C; tasks/check_licenses.py ตรวจจาก cargo metadata เทียบรายการที่ยอมรับ; snapr.exe ยังไม่มีโค้ดเครือข่าย: tasks/check_no_network.py ตรวจว่า Cargo.lock ไม่มี crate เครือข่าย (เช่น reqwest, ureq, hyper, rustls, native-tls) และ feature ของ crate windows ไม่มี Networking หรือ Web"
+  - id: R13
+    text: "คุณภาพ: cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด, ไม่มี unwrap/panic นอก test (expect ได้); logic ใหม่ (รูปทรงใหม่และสีเติม, hit test ของยางลบ, สติกเกอร์ ย่อขยาย/หมุน/วาด, state machine ของการนับ, การเลือกไฟล์ชั่วคราวที่จะลบ, ลำดับ fallback ของแอป) อยู่ใน crate ที่ forbid(unsafe_code) และ test ได้โดยไม่มีหน้าต่าง; CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
+  - id: R14
+    text: 'เอกสาร: README (เครื่องมือและปุ่มลัดใหม่, สติกเกอร์และเครดิต Fluent Emoji, เปิดในแอปอื่นและไฟล์ใน %TEMP%\snapr, หน่วงเวลาและค่า delay_hotkey / capture_delay, หัวข้อ What snapr writes), CHANGELOG, docs/ARCHITECTURE.md (สติกเกอร์และ resvg, ยางลบ, การนับ), THIRD-PARTY-NOTICES.md; ตัวเลขในตารางผลของ README มาจาก tasks/SNAPR-007.evidence/bench-docs.json (tasks/check_docs.py รับ --evidence)'
+
+constraints:
+  - "Windows 11 เท่านั้น"
+  - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป; ภาพสติกเกอร์ฝังใน exe"
+  - 'เขียนดิสก์เฉพาะ: Save ที่ผู้ใช้เลือก, auto-save เมื่อเปิด, และ %TEMP%\snapr ของ «เปิดใน»; ลบไฟล์ได้เฉพาะตาม R8; settings.toml ยังอ่านอย่างเดียว (ยกเว้นตัวเขียนไฟล์ตั้งค่าของ SNAPR-003 ถ้ามีแล้ว)'
+  - "ทางเดิน capture→clipboard ห้ามช้าลง และห้ามโหลด egui, resvg หรือภาพสติกเกอร์ก่อนเปิด editor; ป้ายนับถอยหลังสร้างเมื่อใช้ครั้งแรกเท่านั้น"
+  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "logic ของรูปทรง ยางลบ สติกเกอร์ การนับ และการเลือกไฟล์ที่จะลบ อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
+  - "ห้าม unwrap/panic นอก test (expect ได้); ไฟล์ .rs ละไม่เกิน 300 บรรทัด"
+  - "crate ใหม่ใช้ใบอนุญาต MIT หรือ Apache-2.0 เท่านั้น ไม่มีโค้ด C"
+  - "ไม่ลอกหน้าตาของ Snipping Tool; หน้าตาตาม tokens ของ SNAPR-005 (A2, สีเน้น #7AA7FF)"
+  - "เครื่องใช้ร่วมกับ session อื่น: ก่อนส่ง input จริงหรือรัน bench ตรวจว่าไม่มี session อื่นกำลังคุมจอหรือรัน bench; ถ้ามี รอหรือถามก่อน"
+
+assumptions:
+  - "SNAPR-004 (ซูม, การเลือกและจุดจับ R4, Save หลายชนิด) และ SNAPR-006 (ออก Store ครั้งแรก) อยู่ใน main แล้วตอนเริ่ม"
+  - "resvg/usvg 0.50 (Apache-2.0 OR MIT, crates.io 2026-11-24) ที่ปิด default features วาดไฟล์ Flat SVG ของ Fluent ได้ถูกต้อง และไฟล์เหล่านั้นไม่ต้องใช้ฟอนต์หรือภาพฝัง (ยังไม่ได้ตรวจ)"
+  - "อัป tiny-skia 0.11 → 0.12 ใน snapr-annotate ได้โดยภาพของรูปทรงเดิมไม่เปลี่ยน หรือเปลี่ยนในระดับที่เจ้าของงานยอมรับ (ยังไม่ได้ตรวจ)"
+  - "overlay ที่ขึ้นด้วย SWP_NOACTIVATE และ activate หลังจับภาพเสร็จ ทำให้เมนูที่เปิดค้างไว้ยังอยู่ในภาพ (ยังไม่ได้ทดสอบกับเมนูจริง)"
+  - "SHAssocEnumHandlers คืน Paint (mspaint.exe แบบเก่าของ LTSC) บนเครื่องเจ้าของงาน (ยังไม่ได้ตรวจ)"
+  - "Ctrl+Alt+D ว่างบนเครื่องเจ้าของงาน (ลงทะเบียนแล้วปล่อย 2026-11-24 18:46: ว่าง)"
+
+# 5. Definition of Done
+definition_of_done:
+  - check: "snapr ไม่ได้รันอยู่ (build และ bench ต้องใช้ไฟล์ snapr.exe และ hotkey)"
+    command: "python tasks/check_not_running.py"
+    proves: [R13]
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R13]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R13]
+  - check: "test ทั้ง workspace ผ่าน (รูปทรงใหม่ สีเติม แถบ ยางลบ สติกเกอร์ fallback ของแอป ไฟล์ชั่วคราว state machine การนับ line limit)"
+    command: "cargo test --workspace"
+    proves: [R1, R2, R3, R4, R5, R7, R8, R9, R13]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R13]
+  - check: "ไฟล์มาตรฐาน repo และโครง crate ครบ"
+    command: "python tasks/check_repo.py"
+    proves: [R14]
+  - check: "ใช้ phantom-kit แบบล็อก rev และไม่ได้แก้โฟลเดอร์ phantom-kit"
+    command: "python tasks/check_phantom.py"
+    proves: [R3]
+  - check: "ใบอนุญาตของ crate ทุกตัวอยู่ในรายการที่ยอมรับ"
+    command: "python tasks/check_licenses.py"
+    negative_control:
+      command: "python tasks/check_licenses.py --self-test-bad"
+      reason: "not allowed"
+    proves: [R12]
+  - check: "ไม่มีโค้ดเครือข่ายใน snapr.exe"
+    command: "python tasks/check_no_network.py"
+    negative_control:
+      command: "python tasks/check_no_network.py --self-test-bad"
+      reason: "network"
+    proves: [R12]
+  - check: "ภาพสติกเกอร์ครบตาม manifest มาจาก commit เดียว และมีข้อความลิขสิทธิ์"
+    command: "python tasks/check_stickers.py"
+    negative_control:
+      command: "python tasks/check_stickers.py --self-test-bad"
+      reason: "not in manifest"
+    proves: [R6]
+  - check: "snapr.exe โตไม่เกิน 1,000,000 bytes จากตัวเลขตั้งต้น"
+    command: "python tasks/check_exe_size.py"
+    metric:
+      pattern: 'snapr\.exe (\d+) bytes'
+      aggregate: "last"
+      must: "not_above_baseline"
+      tolerance: 1000000
+    proves: [R11]
+  - check: "benchmark ถึงเป้าทุกข้อ"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-007.evidence/bench.json --assert"
+    proves: [R10, R11]
+  - check: "ตัวเลขในตาราง README ตรงกับ bench-docs.json ของงานนี้"
+    command: "python tasks/check_docs.py --evidence tasks/SNAPR-007.evidence/bench-docs.json"
+    proves: [R14]
+  - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
+    command: "python tasks/check_ci.py"
+    proves: [R13]
+  - check: "เจ้าของงานลองใช้จริงทุก checkpoint: วงรี/เส้นตรง/สีเติม/Shift, ปุ่มรูปทรง▾, ยางลบ + ลบหมึกทั้งหมด, สติกเกอร์ วาง ย้าย ย่อขยาย หมุน สีผิว และคมเมื่อขยาย, เปิดใน Paint และแอปอื่นจากรายการ, หน่วงเวลาจาก tray และปุ่มลัดจับเมนูคลิกขวาของ Explorer เมนูของ Brave และ Start menu ได้, ยกเลิกการนับ — แนบภาพ"
+    proves: [R1, R2, R3, R4, R5, R7, R9]
+  - check: "เอกสารตรงกับหลักฐาน (README/ARCHITECTURE/CHANGELOG/THIRD-PARTY-NOTICES)"
+    proves: [R6, R14]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - benchmark
+  optional:
+    - screenshot_or_video
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/SNAPR-007.interview.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "Cargo.lock"
+    # the bundled art is data, not code; the manifest and check_stickers.py go to the verifier
+    - "crates/**/*.svg"
+    # blind: the author's decision log and other tasks' notes are not sent
+    - "tasks/SNAPR-007.log.md"
+    - "tasks/QUESTIONS.md"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "dependency ใหม่ (resvg/usvg) และอัป tiny-skia 0.11 → 0.12 อาจเปลี่ยนภาพของรูปทรงเดิม"
+    - "ภาพของบุคคลที่สาม (Fluent Emoji, MIT): ต้องแนบข้อความลิขสิทธิ์ให้ถูกในทุกช่องทางที่แจกจ่าย"
+    - "แตะทางเดินการจับภาพ (ปุ่มลัดใหม่, ป้ายนับ, tray) อาจทำให้ hotkey→overlay ช้าลง"
+    - "snapr เริ่มลบไฟล์ (ไฟล์ชั่วคราวของตัวเอง) และเปิดโปรแกรมอื่นด้วย ShellExecute/IAssocHandler"
+    - "exe โตขึ้น"
+    - "push ขึ้น GitHub (ภายนอก)"
+  autonomy: "human_review"
+  rollback_plan: "โค้ดอยู่ใน git ย้อน commit ได้; ไม่มีการย้ายข้อมูลหรือเขียนไฟล์ตั้งค่า; ไฟล์ชั่วคราวอยู่ใน %TEMP% เท่านั้น"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "crates.io"
+    - "static.crates.io"
+    - "index.crates.io"
+    - "github.com"
+    - "api.github.com"
+    # Fluent Emoji SVGs at the pinned commit, only after the owner says yes in chat
+    - "raw.githubusercontent.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 5000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "SNAPR-006 has not shipped the first Store release yet (do not start)"
+    - "Any forbidden_path is modified"
+    - "The phantom-kit folder would need a change"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "A crate licence outside MIT / Apache-2.0 / the licences already in Cargo.lock is needed"
+    - "snapr.exe grows more than 1,000,000 bytes over the baseline"
+    - "Benchmark misses a target after 3 optimisation rounds"
+    - "About to download sticker art (or any file) without the owner's yes in chat"
+    - "About to push without owner approval in chat"
+    - "Another session is driving the screen or running a benchmark when real input is needed"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-007.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+  # Owner's choice 2026-11-24: four checkpoints, the owner tries each before work goes on.
+  checkpoints:
+    - "1: line, ellipse, fill colour, the Shapes ▾ button, eraser and erase-all ink — R1, R2, R3, R4"
+    - "2: stickers: list of ~60 approved, art downloaded, resvg, panel, place/move/resize/rotate, skin tones, notices — R5, R6, R11, R12"
+    - "3: open in another app with the temp file, capture delay from tray and hotkey, the countdown pill, real menus — R7, R8, R9"
+    - "4: bench, docs, CI, independent verifier — R10, R13, R14"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - lint_rule
+    - test
+    - type_or_api_change
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - human_approval_received
+  - retrospective_written
