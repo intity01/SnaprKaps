@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Unified the app accent color across the editor, settings, Capture Bar, and selection frame
+  to bear yellow (`#FFC93C`, with dark `#1A1A1C` text/icons on active pills and a 1 px
+  `#1F1F23` outer halo on the selection frame) to match the yellow bear icon.
 - Renamed the product, executable (`SnaprKaps.exe`), settings directory
   (`%APPDATA%\SnaprKaps\settings.toml`), auto-save folder (`Pictures\SnaprKaps`), startup
   entries, window classes, and workspace crates (`snaprkaps-*`) from `snapr` to `SnaprKaps`.

@@ -4,7 +4,7 @@
 use snaprkaps_capture::icons::AppIcon;
 use snaprkaps_capture::{Canvas, Gpu};
 use snaprkaps_core::bar::BarLayout;
-use snaprkaps_core::{Desktop, Rect};
+use snaprkaps_core::{a2, Desktop, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -17,26 +17,18 @@ use crate::bar_cache::BarCache;
 use crate::bar_layer::{BarLayer, BarView};
 use crate::bar_res::BarResources;
 
-const DIM: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 0.45,
-};
-/// The frame round what will be captured: #7AA7FF, `EDGE_DIP` wide at 100% scaling.
-const EDGE: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 122.0 / 255.0,
-    g: 167.0 / 255.0,
-    b: 1.0,
-    a: 1.0,
-};
+const fn color_f([r, g, b]: a2::Rgb, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+        a,
+    }
+}
+
+const DIM: D2D1_COLOR_F = color_f([0, 0, 0], 0.45);
 const EDGE_DIP: f32 = 3.0;
-const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 0.0,
-    g: 0.0,
-    b: 0.0,
-    a: 0.0,
-};
+const CLEAR: D2D1_COLOR_F = color_f([0, 0, 0], 0.0);
 
 pub struct Renderer {
     device: windows::Win32::Graphics::Direct3D11::ID3D11Device,
@@ -50,6 +42,7 @@ pub struct Renderer {
     target: ID2D1Bitmap1,
     dim: ID2D1SolidColorBrush,
     edge: ID2D1SolidColorBrush,
+    edge_halo: ID2D1SolidColorBrush,
     canvas: Option<ID2D1Bitmap1>,
     bar_res: BarResources,
     bar_cache: BarCache,
@@ -124,7 +117,8 @@ impl Renderer {
             // One Direct2D unit = one physical pixel, whatever the monitor scaling.
             dc.SetDpi(96.0, 96.0);
             let dim = dc.CreateSolidColorBrush(&DIM, None)?;
-            let edge = dc.CreateSolidColorBrush(&EDGE, None)?;
+            let edge = dc.CreateSolidColorBrush(&color_f(a2::ACCENT, 1.0), None)?;
+            let edge_halo = dc.CreateSolidColorBrush(&color_f(a2::RAISED, 0.92), None)?;
             let bar_res = BarResources::new(&dc)?;
             Ok(Self {
                 device: gpu.device.clone(),
@@ -138,6 +132,7 @@ impl Renderer {
                 target: swap_target,
                 dim,
                 edge,
+                edge_halo,
                 canvas: None,
                 bar_res,
                 bar_cache: BarCache::default(),
@@ -205,9 +200,9 @@ impl Renderer {
         let sel = selection
             .and_then(|s| s.intersect(&desktop.bounds()))
             .map(|s| s.relative_to(origin));
-        let edge_px = selection
+        let (edge_px, halo_px) = selection
             .and_then(|s| desktop.nearest_monitor(s.top_left()))
-            .map_or(3, |m| m.px(EDGE_DIP));
+            .map_or((3, 1), |m| (m.px(EDGE_DIP), m.px(1.0).max(1)));
         let start = std::time::Instant::now();
         match bar {
             Some(view) => {
@@ -224,7 +219,7 @@ impl Renderer {
             None => self.bar_layer = None,
         }
         let canvas = self.canvas.clone();
-        let (dim, edge, dc) = (self.dim.clone(), self.edge.clone(), self.dc.clone());
+        let (dim, edge, halo, dc) = (&self.dim, &self.edge, &self.edge_halo, &self.dc);
         // SAFETY: a single-threaded draw on our own context and swap chain.
         unsafe {
             dc.BeginDraw();
@@ -240,7 +235,7 @@ impl Renderer {
                 );
             }
             match sel {
-                None => dc.FillRectangle(&rect_f(full), &dim),
+                None => dc.FillRectangle(&rect_f(full), dim),
                 Some(s) => {
                     for band in [
                         Rect::new(full.left, full.top, full.right, s.top),
@@ -249,18 +244,28 @@ impl Renderer {
                         Rect::new(s.right, s.top, full.right, s.bottom),
                     ] {
                         if !band.is_empty() {
-                            dc.FillRectangle(&rect_f(band), &dim);
+                            dc.FillRectangle(&rect_f(band), dim);
                         }
                     }
-                    for band in s.inner_frame(edge_px) {
-                        dc.FillRectangle(&rect_f(band), &edge);
+                    for band in s.inner_frame(halo_px) {
+                        dc.FillRectangle(&rect_f(band), halo);
+                    }
+                    let inner = Rect::new(
+                        s.left + halo_px,
+                        s.top + halo_px,
+                        s.right - halo_px,
+                        s.bottom - halo_px,
+                    );
+                    let frame_rect = if inner.is_empty() { s } else { inner };
+                    for band in frame_rect.inner_frame(edge_px) {
+                        dc.FillRectangle(&rect_f(band), edge);
                     }
                 }
             }
             let mut bar_shown = false;
             if let (Some(layer), Some(view)) = (&self.bar_layer, bar) {
                 let screen = desktop.bounds();
-                bar_shown = layer.draw(&dc, &mut self.bar_res, view, origin, start, screen);
+                bar_shown = layer.draw(dc, &mut self.bar_res, view, origin, start, screen);
             }
             dc.EndDraw(None, None)?;
             let work = start.elapsed().as_secs_f64() * 1000.0;

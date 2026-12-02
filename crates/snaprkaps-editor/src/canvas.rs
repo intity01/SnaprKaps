@@ -1,13 +1,13 @@
 //! The canvas: the rendered image, live previews, pointer gestures and the text box.
 
 use egui::{CursorIcon, Key, Modifiers, Sense};
-use phantom_kit::theme::ACCENT;
 use snaprkaps_annotate::handles::Handle;
 use snaprkaps_annotate::shape::Pt;
 use snaprkaps_annotate::{Gesture, Hover, Rgba, Shape, Tool};
 
 use crate::nav;
 use crate::paint::{self, Map};
+use crate::tokens::ACCENT;
 use crate::view::View;
 
 /// A text box open on the canvas: a new text (`index: None`) or an existing one.

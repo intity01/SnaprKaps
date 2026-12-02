@@ -4,13 +4,13 @@
 use std::sync::OnceLock;
 
 use egui::{Align, Color32, FontId, Layout, Rect, Sense, Stroke, Ui};
-use phantom_kit::theme::{ACCENT, BG_CARD, BG_WINDOW, BORDER_LIGHT, TEXT_PRIMARY, TEXT_TERTIARY};
 use snaprkaps_annotate::Tool;
 
 use crate::bar::{self, Group, Names};
 pub use crate::bar::{height, MIN_WIDTH};
 use crate::canvas::commit_text;
 use crate::shortcuts::tool_key;
+use crate::tokens::{ACCENT, GROUND, LINE, MUTED, ON_ACCENT, RAISED, TEXT};
 use crate::toolbar_action::action;
 use crate::view::View;
 use crate::{paint, place, ui};
@@ -28,7 +28,7 @@ pub fn show(v: &mut View, ctx: &egui::Context) {
     let margin = egui::Margin::symmetric(bar::MARGIN as i8, bar::PAD as i8);
     egui::TopBottomPanel::top("toolbar")
         .exact_height(bar::height_for(&plan))
-        .frame(egui::Frame::new().fill(BG_WINDOW).inner_margin(margin))
+        .frame(egui::Frame::new().fill(GROUND).inner_margin(margin))
         .show_separator_line(false)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(bar::GAP, bar::ROW_GAP);
@@ -58,7 +58,7 @@ fn separator(ui: &mut Ui, h: f32) {
     let (x, y) = (r.center().x, r.center().y);
     ui.painter().line_segment(
         [egui::pos2(x, y - h * 0.35), egui::pos2(x, y + h * 0.35)],
-        Stroke::new(1.0_f32, BORDER_LIGHT),
+        Stroke::new(1.0_f32, LINE),
     );
 }
 
@@ -138,15 +138,15 @@ fn button(
     let bg = if on {
         ACCENT
     } else if enabled && resp.hovered() {
-        BG_CARD
+        RAISED
     } else {
         Color32::TRANSPARENT
     };
     ui.painter().rect_filled(r, 8.0, bg);
     let fg = match (on, enabled) {
-        (true, _) => Color32::WHITE,
-        (false, true) => TEXT_PRIMARY,
-        (false, false) => TEXT_TERTIARY,
+        (true, _) => ON_ACCENT,
+        (false, true) => TEXT,
+        (false, false) => MUTED,
     };
     let icon_rect = match label {
         Some(_) => Rect::from_center_size(
@@ -159,7 +159,7 @@ fn button(
     if let Some(text) = label {
         let at = r.center_bottom() - egui::vec2(0.0, 9.0);
         let c = if on {
-            Color32::WHITE
+            ON_ACCENT
         } else {
             fg.gamma_multiply(0.85)
         };
@@ -180,7 +180,7 @@ fn style(v: &mut View, ui: &mut Ui) {
         ui.painter().circle_filled(r.center(), 8.0, paint::color(c));
         if v.ed.color == c {
             ui.painter()
-                .circle_stroke(r.center(), 10.0, Stroke::new(1.5_f32, TEXT_PRIMARY));
+                .circle_stroke(r.center(), 10.0, Stroke::new(1.5_f32, TEXT));
         }
         if resp.clicked() {
             v.ed.set_color(c);
@@ -195,10 +195,9 @@ fn style(v: &mut View, ui: &mut Ui) {
             ui.allocate_exact_size(egui::vec2(bar::WIDTH_BTN, bar::WIDTH_BTN), Sense::click());
         let on = (v.ed.width - w).abs() < 0.01;
         if on || resp.hovered() {
-            ui.painter().rect_filled(r, 6.0, BG_CARD);
+            ui.painter().rect_filled(r, 6.0, RAISED);
         }
-        ui.painter()
-            .circle_filled(r.center(), w / 2.0 + 1.0, TEXT_PRIMARY);
+        ui.painter().circle_filled(r.center(), w / 2.0 + 1.0, TEXT);
         let tip = format!("{} {w}", names().pick("Width", "ความหนา"));
         if resp.on_hover_text(tip).clicked() {
             v.ed.set_width(w);
@@ -209,14 +208,14 @@ fn style(v: &mut View, ui: &mut Ui) {
 fn text_button(ui: &mut Ui, w: f32, text: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(egui::vec2(w, bar::ICON), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, 8.0, BG_CARD);
+        ui.painter().rect_filled(r, 8.0, RAISED);
     }
     ui.painter().text(
         r.center(),
         egui::Align2::CENTER_CENTER,
         text,
         FontId::proportional(15.0),
-        TEXT_PRIMARY,
+        TEXT,
     );
     resp
 }

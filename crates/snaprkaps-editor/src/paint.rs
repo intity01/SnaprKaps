@@ -99,7 +99,7 @@ fn dashed_rect(p: &Painter, r: Rect, c: Color32) {
 
 pub fn selection(p: &Painter, m: Map, s: &Shape) {
     let r = m.rect(s.bounds()).expand(3.0);
-    dashed_rect(p, r, phantom_kit::theme::ACCENT);
+    dashed_rect(p, r, crate::tokens::ACCENT);
 }
 
 /// Dims everything outside `crop`, and outlines it.
@@ -234,7 +234,7 @@ pub fn handles(
         p.rect_stroke(
             r,
             1.5,
-            Stroke::new(1.0_f32, phantom_kit::theme::ACCENT),
+            Stroke::new(1.0_f32, crate::tokens::ACCENT),
             StrokeKind::Inside,
         );
     }
@@ -246,7 +246,7 @@ pub fn note(p: &Painter, area: Rect, msg: &str) {
     let g = p.layout(
         msg.to_string(),
         font,
-        phantom_kit::theme::TEXT_PRIMARY,
+        crate::tokens::TEXT,
         (area.width() - 48.0).max(80.0),
     );
     let size = g.size() + egui::vec2(24.0, 12.0);
@@ -259,9 +259,5 @@ pub fn note(p: &Painter, area: Rect, msg: &str) {
         size.y.min(24.0) / 2.0,
         Color32::from_rgba_unmultiplied(24, 24, 27, 235),
     );
-    p.galley(
-        r.min + egui::vec2(12.0, 6.0),
-        g,
-        phantom_kit::theme::TEXT_PRIMARY,
-    );
+    p.galley(r.min + egui::vec2(12.0, 6.0), g, crate::tokens::TEXT);
 }

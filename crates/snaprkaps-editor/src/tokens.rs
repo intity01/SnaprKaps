@@ -1,4 +1,4 @@
-//! Direction A2 design tokens (`tasks/SNAPR-005.tokens.json`, accent #7AA7FF on #18181B).
+//! Direction A2 design tokens (`tasks/SNAPR-005.tokens.json`, bear-yellow accent #FFC93C on #18181B).
 
 use egui::epaint::Shadow;
 use egui::{Color32, CornerRadius, Stroke, Style, Visuals};

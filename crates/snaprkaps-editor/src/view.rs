@@ -74,11 +74,7 @@ impl View {
         opened: (Instant, bool),
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("SnaprKaps", outer)?;
-        place::dark_title(
-            hwnd,
-            phantom_kit::theme::BG_WINDOW,
-            phantom_kit::theme::TEXT_PRIMARY,
-        );
+        place::dark_title(hwnd, crate::tokens::GROUND, crate::tokens::TEXT);
         let surface = match Surface::new(gpu, hwnd, win::client_size(hwnd)) {
             Ok(s) => s,
             Err(e) => {
@@ -102,7 +98,7 @@ impl View {
             }
         };
         let ctx = egui::Context::default();
-        phantom_kit::theme::apply_theme(&ctx);
+        crate::tokens::apply_a2(&ctx);
         // Ctrl+0, Ctrl+plus and Ctrl+minus zoom the canvas, not egui's interface.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         ui::install_fonts(&ctx);
