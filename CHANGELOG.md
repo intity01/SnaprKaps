@@ -8,9 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- Direction A2 `SnaprKaps` application icon (`#3B6BE0` cobalt tile + `#FAF8F4` crop marks)
-  verified for WCAG ≥ 3.0:1 contrast on both dark and light Windows 11 taskbars across all
-  sizes (16–256 px), embedded into `SnaprKaps.exe`, the tray icon, and editor windows.
+- Yellow bear `SnaprKaps` application icon holding an app window with crop marks
+  (16–256 px, with pixel-grid drawings at 16–32 px), embedded into `SnaprKaps.exe`, the tray
+  icon, editor windows, and the About page.
 - Standard About tab for `sakudone.studio` with the app icon, version + commit hash and
   one-click diagnostic copy, 100% offline privacy statement, GitHub/Issue/Privacy links,
   and an expandable list of third-party open-source notices.

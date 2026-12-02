@@ -1,264 +1,127 @@
-"""Build the SnaprKaps Direction A2 icon ("Crop marks, softened"):
-- assets/icon/snaprkaps.svg        (canonical 256x256 vector source)
-- assets/icon/snaprkaps.ico        (16, 20, 24, 32, 40, 48, 64, 256 px)
-- assets/icon/snaprkaps-about.png  (64x64 RGBA PNG for the in-app About page)
+"""Build the SnaprKaps yellow bear icon: SVG sources, snaprkaps.ico, and snaprkaps-about.png.
 
-Also enforces a WCAG 2.1 contrast gate: >= 60% of opaque pixels (alpha >= 128) at EVERY size
-must achieve contrast >= 3.0:1 against both Windows 11 dark (#1C1C1C) and light (#F3F3F3)
-taskbars. Run: python assets/icon/build_icon.py
+The mark is a yellow head with two round ears holding an app window, with a thick crop mark in each
+lower corner. 16-32 px are drawn on their own pixel grids; 40 px and up are rendered from
+snaprkaps.svg. Needs Python with Pillow, and Microsoft Edge for rendering.
+Run: python assets/icon/build_icon.py
 """
-from __future__ import annotations
-
 import io
 import struct
-import sys
+import subprocess
+import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-
-SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
+EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+Y, K, W = "#FFC93C", "#1F1F23", "#FFFDF5"
 PIXEL_SIZES = (16, 20, 24, 32)
-
-# A2 cobalt blue tile (#4576EB -> #3462D5 around #3B6BE0) passes >= 3.0:1 on BOTH dark and light
-# Windows 11 taskbars while avoiding banned Windows #0078D4 and #4CC2FF.
-TOP_RGB = (0x45, 0x76, 0xEB)
-MID_HEX = "#3B6BE0"
-BOT_RGB = (0x34, 0x62, 0xD5)
-INNER_RGB = (0x29, 0x4F, 0xB3, 255)
-INNER_HEX = "#294FB3"
-MARK_RGB = (0xFA, 0xF8, 0xF4, 255)
-MARK_HEX = "#FAF8F4"
-
-TASKBAR_DARK = (0x1C, 0x1C, 0x1C)
-TASKBAR_LIGHT = (0xF3, 0xF3, 0xF3)
-MIN_CONTRAST = 3.0
-MIN_PASS_RATIO = 0.60
+VECTOR_SIZES = (40, 48, 64, 256)
 
 
-def srgb_channel_to_linear(c: float) -> float:
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+def big():
+    parts = ['<circle cx="52" cy="54" r="40" {0}/>', '<circle cx="204" cy="54" r="40" {0}/>',
+             '<rect x="14" y="36" width="228" height="208" rx="62" {0}/>']
+    head = ("".join(p.format(f'fill="{K}" stroke="{K}" stroke-width="20"') for p in parts)
+            + "".join(p.format(f'fill="{Y}"') for p in parts))
+    eyes = "".join(
+        f'<circle cx="{x}" cy="{y}" r="38" fill="{W}" stroke="{K}" stroke-width="9"/>'
+        f'<circle cx="{x+dx}" cy="{y+4}" r="20" fill="{K}"/><circle cx="{x+dx+7}" cy="{y-4}" r="7" fill="{W}"/>'
+        for x, y, dx in ((84, 100, 6), (172, 90, -4)))
+    mouth = f'<path d="M48 156Q128 130 212 138Q212 232 134 232Q58 232 48 156Z" fill="{K}"/>'
+    shape = "M88 154H178q12 0 12 12v44q0 12 -12 12H88q-12 0 -12 -12v-44q0 -12 12 -12z"
+    window = (f'<g transform="rotate(-7 133 188)"><clipPath id="w"><path d="{shape}"/></clipPath>'
+              f'<path d="{shape}" fill="{W}"/><rect x="76" y="154" width="114" height="22" fill="{Y}" clip-path="url(#w)"/>'
+              f'<path d="{shape}" fill="none" stroke="{K}" stroke-width="9"/>'
+              f'<path d="M80 176H186" stroke="{K}" stroke-width="7"/></g>')
+    marks = (f'<path d="M30 192V214Q30 228 44 228H62M226 192V214Q226 228 212 228H194" fill="none" '
+             f'stroke="{K}" stroke-width="13" stroke-linecap="round"/>')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">{head}{eyes}{mouth}{window}{marks}</svg>\n'
 
 
-def relative_luminance(rgb: tuple[int, int, int]) -> float:
-    r, g, b = (srgb_channel_to_linear(v / 255.0) for v in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+def box(x, y, w, h, cut=0):
+    """Pixels of a box with its four corners stepped off by `cut` pixels."""
+    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)
+            if min(i - x, x + w - 1 - i) + min(j - y, y + h - 1 - j) >= cut}
 
 
-def contrast_ratio(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
-    la = relative_luminance(a)
-    lb = relative_luminance(b)
-    hi, lo = max(la, lb), min(la, lb)
-    return (hi + 0.05) / (lo + 0.05)
+# head, ears, eyes, pupils, mouth, title bar, window body, crop marks
+# (no crop marks below 24 px: there is no free pixel between them and the mouth)
+GRID = {
+    16: ((1, 3, 14, 12, 2), [(1, 1, 5, 5, 1), (10, 1, 5, 5, 1)], [(3, 5, 4, 4, 1), (9, 4, 4, 4, 1)],
+         [(4, 6, 2, 2, 0), (10, 5, 2, 2, 0)], (3, 9, 10, 5, 1), (5, 10, 6, 1, 0), (5, 11, 6, 2, 0), []),
+    20: ((1, 4, 18, 15, 3), [(1, 1, 6, 6, 1), (13, 1, 6, 6, 1)], [(4, 6, 5, 5, 1), (11, 5, 5, 5, 1)],
+         [(5, 7, 3, 3, 0), (12, 6, 3, 3, 0)], (4, 12, 12, 6, 1), (6, 13, 8, 1, 0), (6, 14, 8, 3, 0), []),
+    24: ((1, 5, 22, 18, 4), [(1, 1, 7, 7, 2), (16, 1, 7, 7, 2)], [(4, 7, 7, 7, 2), (13, 6, 7, 7, 2)],
+         [(6, 9, 4, 4, 1), (14, 8, 4, 4, 1)], (5, 14, 14, 7, 2), (7, 15, 10, 2, 0), (7, 17, 10, 3, 0),
+         [(2, 19, 1, 3, 0), (2, 21, 3, 1, 0), (21, 19, 1, 3, 0), (19, 21, 3, 1, 0)]),
+    32: ((1, 6, 30, 25, 6), [(1, 1, 10, 10, 3), (21, 1, 10, 10, 3)], [(5, 9, 10, 10, 3), (17, 8, 10, 10, 3)],
+         [(8, 12, 5, 5, 1), (19, 11, 5, 5, 1)], (6, 19, 20, 10, 3), (10, 20, 12, 3, 0), (10, 23, 12, 5, 0),
+         [(3, 24, 2, 5, 0), (3, 27, 4, 2, 0), (27, 24, 2, 5, 0), (25, 27, 4, 2, 0)]),
+}
 
 
-def composite_over(fg: tuple[int, int, int, int], bg: tuple[int, int, int]) -> tuple[int, int, int]:
-    a = fg[3] / 255.0
-    return tuple(round(fg[i] * a + bg[i] * (1.0 - a)) for i in range(3))  # type: ignore[return-value]
+def small(size):
+    head, ears, eyes, pupils, mouth, bar, body, marks = GRID[size]
+    union = lambda boxes: set().union(set(), *(box(*b) for b in boxes))
+    skin = union([head, *ears])
+    ring = {(x + dx, y + dy) for x, y in skin for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - skin
+    whites = union(eyes)
+    around = {(x + dx, y + dy) for x, y in whites for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))} - whites
+    layers = [(ring, K), (skin, Y), (around if size >= 24 else set(), K), (whites, W), (union(pupils), K),
+              (box(*mouth), K), (box(*bar), Y), (box(*body), W), (union(marks), K)]
+    rects = "".join(f'<rect x="{x}" y="{y}" width="1" height="1" fill="{c}"/>'
+                    for cells, c in layers for x, y in sorted(cells) if 0 <= x < size and 0 <= y < size)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
+            f'{rects}</svg>\n')
 
 
-def make_gradient_tile(size: int, radius: int) -> Image.Image:
-    """Rounded-square tile with subtle vertical cobalt shading."""
-    grad = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    px = grad.load()
-    assert px is not None
-    denom = max(1, size - 1)
-    for y in range(size):
-        t = y / denom
-        rgb = tuple(round(TOP_RGB[i] * (1.0 - t) + BOT_RGB[i] * t) for i in range(3))
-        for x in range(size):
-            px[x, y] = (*rgb, 255)
-
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
-    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    out.paste(grad, (0, 0), mask)
-    return out
+def rasterize(svg, size, work):
+    """Render an SVG file to a transparent size x size image with headless Edge."""
+    page = work / f"{size}.html"
+    page.write_text(f'<!doctype html><body style="margin:0"><img src="{svg.as_uri()}" width="{size}" '
+                    f'height="{size}" style="display:block">', encoding="utf-8", newline="\n")
+    png = work / f"{size}.png"
+    subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+                    f"--user-data-dir={work / 'profile'}", "--window-size=600,400",
+                    "--default-background-color=00000000", f"--screenshot={png}", page.as_uri()],
+                   check=True, capture_output=True)
+    return Image.open(png).convert("RGBA").crop((0, 0, size, size))
 
 
-def draw_thick_segment(draw: ImageDraw.ImageDraw, p0: tuple[int, int], p1: tuple[int, int], width: int, fill: tuple[int, int, int, int]) -> None:
-    r = width / 2.0
-    draw.line((p0, p1), fill=fill, width=width)
-    for cx, cy in (p0, p1):
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
+def write_ico(path, images):
+    """An ICO whose entries are PNG images, one per size, exactly as rendered."""
+    blobs = []
+    for image in images:
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        blobs.append(buffer.getvalue())
+    offset = 6 + 16 * len(images)
+    entries = []
+    for image, blob in zip(images, blobs):
+        side = 0 if image.width == 256 else image.width
+        entries.append(struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(blob), offset))
+        offset += len(blob)
+    path.write_bytes(struct.pack("<HHH", 0, 1, len(images)) + b"".join(entries) + b"".join(blobs))
 
 
-def render_vector_size(size: int) -> Image.Image:
-    """Supersampled (4x) A2 icon for 40, 48, 64, 256 px."""
-    ss = size * 4
-    s = ss / 256.0
-    img = make_gradient_tile(ss, round(54 * s))
-    draw = ImageDraw.Draw(img)
-
-    # Subtle inner focal square (keeps >= 60% of tile in primary cobalt blue).
-    inner_m = round(84 * s)
-    draw.rounded_rectangle(
-        (inner_m, inner_m, ss - 1 - inner_m, ss - 1 - inner_m),
-        radius=round(16 * s),
-        fill=INNER_RGB,
-    )
-
-    # Four crisp L-shaped crop marks in #FAF8F4.
-    m = round(46 * s)
-    arm = round(44 * s)
-    w = max(4, round(18 * s))
-    corners = (
-        ((m, m + arm), (m, m), (m + arm, m)),
-        ((ss - 1 - m - arm, m), (ss - 1 - m, m), (ss - 1 - m, m + arm)),
-        ((m, ss - 1 - m - arm), (m, ss - 1 - m), (m + arm, ss - 1 - m)),
-        ((ss - 1 - m - arm, ss - 1 - m), (ss - 1 - m, ss - 1 - m), (ss - 1 - m, ss - 1 - m - arm)),
-    )
-    for a, b, c in corners:
-        draw_thick_segment(draw, a, b, w, MARK_RGB)
-        draw_thick_segment(draw, b, c, w, MARK_RGB)
-
-    # Registration crosshair at >= 48 px.
-    if size >= 48:
-        cx = ss // 2
-        half = round(16 * s)
-        cw = max(4, round(10 * s))
-        draw_thick_segment(draw, (cx - half, cx), (cx + half, cx), cw, MARK_RGB)
-        draw_thick_segment(draw, (cx, cx - half), (cx, cx + half), cw, MARK_RGB)
-
-    return img.resize((size, size), Image.Resampling.LANCZOS)
-
-
-def render_pixel_grid(size: int) -> Image.Image:
-    """Crisp integer pixel-grid icon for 16, 20, 24, 32 px (no blur, no subpixel anti-aliasing)."""
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    px = img.load()
-    assert px is not None
-
-    cut = {16: 2, 20: 3, 24: 4, 32: 5}[size]
-    denom = max(1, size - 1)
-    for y in range(size):
-        t = y / denom
-        rgb = tuple(round(TOP_RGB[i] * (1.0 - t) + BOT_RGB[i] * t) for i in range(3))
-        for x in range(size):
-            corner_dist = min(x, size - 1 - x) + min(y, size - 1 - y)
-            if corner_dist >= cut:
-                px[x, y] = (*rgb, 255)
-
-    # Pixel-aligned L-shaped corner brackets: 1 px stroke at 16 px, 2 px at 20..32 px
-    # so >= 60% of opaque pixels stay cobalt blue and contrast passes on both taskbars.
-    margin, arm, stroke = {
-        16: (3, 4, 1),
-        20: (3, 5, 2),
-        24: (4, 6, 2),
-        32: (5, 8, 2),
-    }[size]
-
-    def fill_rect(x0: int, y0: int, w: int, h: int, color: tuple[int, int, int, int]) -> None:
-        for yy in range(y0, y0 + h):
-            for xx in range(x0, x0 + w):
-                if 0 <= xx < size and 0 <= yy < size:
-                    px[xx, yy] = color
-
-    # Subtle inner focal square at 32 px only (small enough to preserve > 65% cobalt tile).
-    if size >= 32:
-        fill_rect(12, 12, 8, 8, INNER_RGB)
-
-    # Top-left
-    fill_rect(margin, margin, arm, stroke, MARK_RGB)
-    fill_rect(margin, margin, stroke, arm, MARK_RGB)
-    # Top-right
-    fill_rect(size - margin - arm, margin, arm, stroke, MARK_RGB)
-    fill_rect(size - margin - stroke, margin, stroke, arm, MARK_RGB)
-    # Bottom-left
-    fill_rect(margin, size - margin - stroke, arm, stroke, MARK_RGB)
-    fill_rect(margin, size - margin - arm, stroke, arm, MARK_RGB)
-    # Bottom-right
-    fill_rect(size - margin - arm, size - margin - stroke, arm, stroke, MARK_RGB)
-    fill_rect(size - margin - stroke, size - margin - arm, stroke, arm, MARK_RGB)
-
-    return img
-
-
-def build_svg() -> str:
-    return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">\n'
-        '  <defs>\n'
-        '    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">\n'
-        '      <stop offset="0%" stop-color="#4576EB"/>\n'
-        '      <stop offset="100%" stop-color="#3462D5"/>\n'
-        '    </linearGradient>\n'
-        '  </defs>\n'
-        '  <rect x="0" y="0" width="256" height="256" rx="54" fill="url(#bg)"/>\n'
-        f'  <rect x="84" y="84" width="88" height="88" rx="16" fill="{INNER_HEX}"/>\n'
-        f'  <g fill="none" stroke="{MARK_HEX}" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">\n'
-        '    <path d="M46 90V46H90"/>\n'
-        '    <path d="M166 46H210V90"/>\n'
-        '    <path d="M46 166V210H90"/>\n'
-        '    <path d="M166 210H210V166"/>\n'
-        '  </g>\n'
-        f'  <g stroke="{MARK_HEX}" stroke-width="10" stroke-linecap="round">\n'
-        '    <line x1="112" y1="128" x2="144" y2="128"/>\n'
-        '    <line x1="128" y1="112" x2="128" y2="144"/>\n'
-        '  </g>\n'
-        '</svg>\n'
-    )
-
-
-def write_ico(frames: list[tuple[int, Image.Image]], dest: Path) -> None:
-    blobs: list[tuple[int, bytes]] = []
-    for size, im in frames:
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
-        blobs.append((size, buf.getvalue()))
-
-    header = struct.pack("<HHH", 0, 1, len(blobs))
-    offset = 6 + 16 * len(blobs)
-    entries = bytearray()
-    for size, data in blobs:
-        dim = 0 if size >= 256 else size
-        entries.extend(struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(data), offset))
-        offset += len(data)
-    dest.write_bytes(header + bytes(entries) + b"".join(data for _, data in blobs))
-
-
-def check_wcag(size: int, im: Image.Image) -> tuple[bool, float, float, int]:
-    px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
-    opaque = [p for p in px if p[3] >= 128]
-    total = len(opaque)
-    dark_pass = sum(
-        1 for p in opaque if contrast_ratio(composite_over(p, TASKBAR_DARK), TASKBAR_DARK) >= MIN_CONTRAST
-    )
-    light_pass = sum(
-        1 for p in opaque if contrast_ratio(composite_over(p, TASKBAR_LIGHT), TASKBAR_LIGHT) >= MIN_CONTRAST
-    )
-    dark_ratio = dark_pass / total
-    light_ratio = light_pass / total
-    ok = dark_ratio >= MIN_PASS_RATIO and light_ratio >= MIN_PASS_RATIO
-    return ok, dark_ratio, light_ratio, total
-
-
-def main() -> int:
-    (HERE / "snaprkaps.svg").write_text(build_svg(), encoding="utf-8", newline="\n")
-
-    frames: list[tuple[int, Image.Image]] = []
-    all_ok = True
-    for size in SIZES:
-        im = render_pixel_grid(size) if size in PIXEL_SIZES else render_vector_size(size)
-        frames.append((size, im))
-        ok, dark_r, light_r, total = check_wcag(size, im)
-        status = "PASS" if ok else "FAIL"
-        print(
-            f"{size:3d}x{size:<3d}: {status}  "
-            f"dark(#1C1C1C)={dark_r*100:5.1f}%  light(#F3F3F3)={light_r*100:5.1f}%  "
-            f"(opaque={total})"
-        )
-        all_ok &= ok
-        if size == 64:
-            im.save(HERE / "snaprkaps-about.png", format="PNG")
-
-    write_ico(frames, HERE / "snaprkaps.ico")
-    if not all_ok:
-        print("ERROR: WCAG >= 3.0:1 / >= 60% contrast gate failed!", file=sys.stderr)
-        return 1
-    print("OK: generated snaprkaps.svg, snaprkaps.ico, snaprkaps-about.png")
-    return 0
+def main():
+    sources = {256: HERE / "snaprkaps.svg"}
+    sources[256].write_text(big(), encoding="utf-8", newline="\n")
+    for size in PIXEL_SIZES:
+        sources[size] = HERE / f"snaprkaps-{size}.svg"
+        sources[size].write_text(small(size), encoding="utf-8", newline="\n")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        work = Path(tmp)
+        images = [rasterize(sources[s if s in PIXEL_SIZES else 256], s, work)
+                  for s in PIXEL_SIZES + VECTOR_SIZES]
+    for image in images:
+        if image.width == 64:
+            image.save(HERE / "snaprkaps-about.png", format="PNG")
+    write_ico(HERE / "snaprkaps.ico", images)
+    print("snaprkaps.ico:", ", ".join(str(i.width) for i in images))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
