@@ -9,7 +9,7 @@ use windows::Win32::Foundation::HWND;
 use crate::dialogs;
 use crate::fields;
 use crate::prefs_bar::bar_card;
-use crate::prefs_bridge::{PrefsHost, PrefsPage};
+use crate::prefs_bridge::PrefsHost;
 use crate::prefs_pins::pinned_apps_card;
 use crate::prefs_ui::SettingsState;
 use crate::prefs_widgets::{borderless_card, frame_card};
@@ -143,58 +143,6 @@ pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsH
             if ui.link(link).clicked() {
                 (host.open_windows_startup)();
             }
-        }
-    });
-}
-
-pub fn show_about_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
-    tokens::card_frame().show(ui, |ui| {
-        ui.strong(format!("SnaprKaps {}", host.version));
-        ui.label(match (host.is_store, thai) {
-            (true, true) => "รุ่น: แพ็กเกจจาก Microsoft Store",
-            (true, false) => "Distribution: Microsoft Store package",
-            (false, true) => "รุ่น: ตัวติดตั้งสำหรับเดสก์ท็อป",
-            (false, false) => "Distribution: Standalone desktop installer",
-        });
-        ui.add_space(6.0);
-        if let Some(p) = &host.settings_path {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(p.display().to_string())
-                        .monospace()
-                        .color(tokens::TEXT_2),
-                );
-                let open_lbl = if thai {
-                    "เปิดโฟลเดอร์"
-                } else {
-                    "Open folder"
-                };
-                if ui.button(open_lbl).clicked() {
-                    (host.open_settings_folder)();
-                }
-            });
-        }
-        if host.updater_present {
-            ui.add_space(8.0);
-            let upd_lbl = if thai {
-                "ตรวจสอบอัปเดต"
-            } else {
-                "Check for updates"
-            };
-            if ui.button(upd_lbl).clicked() {
-                if let Err(e) = (host.launch_updater)() {
-                    st.status = Some(Err(e));
-                }
-            }
-        }
-        ui.separator();
-        let setup_lbl = if thai {
-            "เริ่มตัวช่วยตั้งค่าใหม่อีกครั้ง"
-        } else {
-            "Run setup wizard again"
-        };
-        if ui.button(setup_lbl).clicked() {
-            st.switch_to = Some(PrefsPage::Setup);
         }
     });
 }

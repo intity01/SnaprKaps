@@ -38,6 +38,7 @@ pub mod tests {
             fingerprint: None,
             startup_state: StartupState::Disabled,
             version: "test",
+            git_hash: "test",
             is_store: false,
             updater_present: false,
             open_apps: Arc::new(Vec::new),
@@ -49,6 +50,7 @@ pub mod tests {
             set_startup: Arc::new(|_| Ok(StartupState::Disabled)),
             open_windows_startup: Arc::new(|| {}),
             open_settings_folder: Arc::new(|| {}),
+            open_url: Arc::new(|_| {}),
             launch_updater: Arc::new(|| Ok(())),
             request_borderless: Arc::new(|| Ok(())),
         }

@@ -22,6 +22,30 @@ pub fn encode(img: &Image) -> Result<Vec<u8>, ::png::EncodingError> {
     Ok(out)
 }
 
+/// Decodes an 8-bit (or expanded) PNG into `(width, height, unmultiplied_rgba)`.
+pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let mut dec = ::png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(::png::Transformations::EXPAND | ::png::Transformations::STRIP_16);
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let data = &buf[..info.buffer_size()];
+    let rgba = match info.color_type {
+        ::png::ColorType::Rgba => data.to_vec(),
+        ::png::ColorType::Rgb => data
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        ::png::ColorType::GrayscaleAlpha => data
+            .chunks_exact(2)
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        ::png::ColorType::Grayscale => data.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        ::png::ColorType::Indexed => return None,
+    };
+    Some((info.width, info.height, rgba))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -37,6 +61,14 @@ mod tests {
             .flat_map(|p| [p[0], p[1], p[2], 255])
             .collect();
         Image::from_rgba(w, h, rgba).unwrap()
+    }
+
+    #[test]
+    fn decode_rgba_reads_about_icon() {
+        let bytes = include_bytes!("../../../assets/icon/snaprkaps-about.png");
+        let (w, h, rgba) = decode_rgba(bytes).expect("valid about png");
+        assert_eq!((w, h), (64, 64));
+        assert_eq!(rgba.len(), 64 * 64 * 4);
     }
 
     #[test]

@@ -73,6 +73,7 @@ pub fn build_host(
         fingerprint,
         startup_state: startup_win::read_startup_state(),
         version: env!("CARGO_PKG_VERSION"),
+        git_hash: option_env!("SNAPRKAPS_GIT_HASH").unwrap_or("dev"),
         is_store: startup_win::has_package_identity(),
         updater_present: startup_win::updater_exe().is_some(),
         open_apps: Arc::new(open_app_choices),
@@ -122,6 +123,7 @@ pub fn build_host(
                 startup_win::open_settings_location(p);
             }
         }),
+        open_url: Arc::new(crate::reveal::open_https_url),
         launch_updater: Arc::new(startup_win::launch_updater),
         request_borderless: Arc::new(startup_win::request_borderless_access),
     }

@@ -5,12 +5,12 @@ use snaprkaps_settings::{
 };
 use windows::Win32::Foundation::HWND;
 
+use crate::prefs_about::{self, AboutUiState};
 use crate::prefs_bridge::{AppCandidate, PrefsHost, PrefsPage};
 use crate::prefs_conflict::{self, Conflict};
 use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
 use crate::prefs_tabs::{
-    show_about_tab, show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab,
-    show_general_tab,
+    show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab, show_general_tab,
 };
 use crate::{prefs_windows_keys, tokens};
 
@@ -33,6 +33,7 @@ pub struct SettingsState {
     pub borderless_status: Option<Result<String, String>>,
     pub status: Option<Result<String, String>>,
     pub switch_to: Option<PrefsPage>,
+    pub about: AboutUiState,
 }
 
 impl SettingsState {
@@ -46,6 +47,7 @@ impl SettingsState {
             borderless_status: None,
             status: None,
             switch_to: None,
+            about: AboutUiState::default(),
         }
     }
 }
@@ -114,7 +116,7 @@ pub fn show(
             SettingsTab::Frame => show_frame_tab(ui, hwnd, settings, thai),
             SettingsTab::AutosaveEditor => show_autosave_editor_tab(ui, hwnd, settings, thai),
             SettingsTab::General => show_general_tab(ui, st, host, thai),
-            SettingsTab::About => show_about_tab(ui, st, host, thai),
+            SettingsTab::About => prefs_about::show_about_tab(ui, hwnd, st, host, thai),
         });
 
     ui.separator();

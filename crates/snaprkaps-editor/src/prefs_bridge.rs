@@ -53,6 +53,7 @@ pub struct PrefsHost {
     pub fingerprint: Option<FileFingerprint>,
     pub startup_state: StartupState,
     pub version: &'static str,
+    pub git_hash: &'static str,
     pub is_store: bool,
     pub updater_present: bool,
     pub open_apps: Arc<dyn Fn() -> Vec<AppCandidate> + Send + Sync>,
@@ -65,6 +66,7 @@ pub struct PrefsHost {
     pub set_startup: Arc<dyn Fn(bool) -> Result<StartupState, String> + Send + Sync>,
     pub open_windows_startup: Arc<dyn Fn() + Send + Sync>,
     pub open_settings_folder: Arc<dyn Fn() + Send + Sync>,
+    pub open_url: Arc<dyn Fn(&str) + Send + Sync>,
     pub launch_updater: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
     pub request_borderless: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
 }

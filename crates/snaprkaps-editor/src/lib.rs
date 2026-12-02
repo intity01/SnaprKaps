@@ -4,6 +4,7 @@
 //! All editor windows live on one editor thread, started the first time an editor opens, so
 //! the capture thread never waits for the editor and egui costs nothing until it is used.
 
+mod about_meta;
 mod bar;
 mod canvas;
 mod cursor;
@@ -17,6 +18,7 @@ mod nav;
 mod output;
 mod paint;
 mod place;
+mod prefs_about;
 mod prefs_bar;
 pub mod prefs_bridge;
 mod prefs_conflict;

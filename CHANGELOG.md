@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Direction A2 `SnaprKaps` application icon (`#3B6BE0` cobalt tile + `#FAF8F4` crop marks)
+  verified for WCAG ≥ 3.0:1 contrast on both dark and light Windows 11 taskbars across all
+  sizes (16–256 px), embedded into `SnaprKaps.exe`, the tray icon, and editor windows.
+- Standard About tab for `sakudone.studio` with the app icon, version + commit hash and
+  one-click diagnostic copy, 100% offline privacy statement, GitHub/Issue/Privacy links,
+  and an expandable list of third-party open-source notices.
+
+### Changed
+
+- Renamed the product, executable (`SnaprKaps.exe`), settings directory
+  (`%APPDATA%\SnaprKaps\settings.toml`), auto-save folder (`Pictures\SnaprKaps`), startup
+  entries, window classes, and workspace crates (`snaprkaps-*`) from `snapr` to `SnaprKaps`.
+
 ### Fixed (SNAPR-011)
 
 - The frame round what a capture will take is blue, 3 px wide and drawn inside the edge, so it
