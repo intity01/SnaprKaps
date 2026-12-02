@@ -21,7 +21,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "target" / "release" / "snapr.exe"
+APP = ROOT / "target" / "release" / "SnaprKaps.exe"
 GREEN = (0x20, 0x80, 0x40)
 LATENCY_RUNS, MAX_OVERLAY_MS = 20, 50.0
 MAX_IDLE_MB, MAX_PRIVATE_MB = 15.0, 135.0
@@ -108,12 +108,12 @@ def front():
 
 
 def overlay_visible():
-    h = u.FindWindowW("snapr.overlay", None)
+    h = u.FindWindowW("SnaprKaps.overlay", None)
     return bool(h and u.IsWindowVisible(h))
 
 
 def overlay_has_keyboard():
-    h = u.FindWindowW("snapr.overlay", None)
+    h = u.FindWindowW("SnaprKaps.overlay", None)
     return bool(h and u.GetForegroundWindow() == h)
 
 
@@ -172,7 +172,7 @@ class Desk:
                 chord(ESC)
             closed = wait(lambda: not overlay_visible())
             if not closed:
-                h = u.FindWindowW("snapr.overlay", None)
+                h = u.FindWindowW("SnaprKaps.overlay", None)
                 u.PostMessageW(h, 0x0100, ESC, 0)
                 u.PostMessageW(h, 0x0100, ESC, 0)
                 if not wait(lambda: not overlay_visible()):
@@ -272,7 +272,7 @@ def start(work, name, text):
 
 
 def stop(process):
-    h = u.FindWindowW("snapr.main", None)
+    h = u.FindWindowW("SnaprKaps.main", None)
     if h:
         u.PostMessageW(h, 0x0010, 0, 0)
     try:
@@ -398,7 +398,7 @@ def main():
     args = argparse.ArgumentParser()
     args.add_argument("--out", required=True)
     out = Path(args.parse_args().out)
-    if u.FindWindowW("snapr.main", None):
+    if u.FindWindowW("SnaprKaps.main", None):
         raise SystemExit("snapr is already running; quit it from the tray first")
     if not APP.is_file():
         raise SystemExit(f"build snapr first: {APP} is missing")

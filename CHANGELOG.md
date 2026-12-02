@@ -11,14 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The frame round what a capture will take is blue, 3 px wide and drawn inside the edge, so it
   shows on all four sides when a window or screen fills the display (it used to be a thin white
   line drawn outside, and only its bottom edge showed above the taskbar).
-- On a laptop with two graphics chips, snapr now draws on the chip that drives the screen. It
+- On a laptop with two graphics chips, SnaprKaps now draws on the chip that drives the screen. It
   used the other one, and the whole screen flashed each time the capture bar opened.
 
 ### Added (SNAPR-009)
 
 - An option, off by default, to replace the Windows capture keys: PrintScreen and Win+Shift+S
   open the capture bar, Alt+PrintScreen captures the window in front, and Win+PrintScreen saves
-  every screen to a file. A key set as one of snapr's own shortcuts keeps that job. Done with
+  every screen to a file. A key set as one of SnaprKaps's own shortcuts keeps that job. Done with
   a keyboard hook; no Windows setting is changed. While a window running as administrator is
   in front, the keys stay Windows'. Not tested on the Microsoft Store version.
 
@@ -35,14 +35,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Frames (gradient, colour, picture or blur background; padding, corners, shadow, aspect,
   window bar) for captures and in the editor.
 - Start with Windows, for both the installer and the Store version.
-- `snapr-bench --scenario frame|app|settings`, and a check of idle private memory.
+- `snaprkaps-bench --scenario frame|app|settings`, and a check of idle private memory.
 
 ### Changed (SNAPR-003)
 
-- While a shortcut is being recorded, a low-level keyboard hook reads the keys, so snapr can
+- While a shortcut is being recorded, a low-level keyboard hook reads the keys, so SnaprKaps can
   say that Windows or another app already holds them.
 
-- snapr now writes `settings.toml` (from setup and the settings window), keeping comments, and
+- SnaprKaps now writes `settings.toml` (from setup and the settings window), keeping comments, and
   applies changes without a restart.
 - App icons are read from each executable instead of through the Windows shell, and the last
   capture is held in memory once. Idle private memory is about 133 MB (limit 135 MB).
@@ -79,7 +79,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   with the window fitted to it, and a larger one opens fitted to the window.
 - Hiding the previous capture's toast now happens after the overlay is shown, not before
   (it took 0.7–1.4 ms and delayed the overlay).
-- snapr drops its app at the end of `host::run`, so quitting takes about 35 ms and exits with
+- SnaprKaps drops its app at the end of `host::run`, so quitting takes about 35 ms and exits with
   code 0 (it took 1.2 s and ended in a fail-fast).
 
 ### Added (SNAPR-004)
@@ -95,15 +95,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   crop) or move an arrow's end. Delete removes it, Esc deselects.
 - Toolbar with icons and short labels in separated groups.
 - `tasks/check_docs.py` checks the numbers in the README tables against the benchmark's JSON.
-- `snapr-editor/examples/pen_stall.rs` times zooming and panning too, and has `--real`.
+- `snaprkaps-editor/examples/pen_stall.rs` times zooming and panning too, and has `--real`.
 
 ### Added
 
-- Cargo workspace split by responsibility: `snapr-core`, `snapr-capture`, `snapr-overlay`,
-  `snapr-clipboard`, `snapr-app`, `snapr-bench`.
+- Cargo workspace split by responsibility: `snaprkaps-core`, `snaprkaps-capture`, `snaprkaps-overlay`,
+  `snaprkaps-clipboard`, `snaprkaps-app`, `snaprkaps-bench`.
 - Region capture: global hotkey, full-screen overlay across monitors with different DPI,
   drag to select, image copied to the clipboard on mouse release.
-- `snapr-bench`, which measures hotkey-to-overlay and release-to-clipboard latency for snapr
+- `snaprkaps-bench`, which measures hotkey-to-overlay and release-to-clipboard latency for SnaprKaps
   and for the Windows Snipping Tool with the same method.
 - A test that keeps every Rust file at or under 300 lines.
 - Click without dragging captures the window under the pointer (highlighted while you point);
@@ -113,16 +113,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Annotation editor: arrow, rectangle, pen, highlighter, text, numbered steps, blur, pixelate
   and crop; shapes stay selectable and editable; undo/redo (500 steps); Ctrl+C copies PNG and
   bitmap, Ctrl+S saves a PNG; several editor windows at once. Loaded only on first use.
-- `%APPDATA%\snapr\settings.toml` (read only): hotkey, editor palette, starting width,
+- `%APPDATA%\SnaprKaps\settings.toml` (read only): hotkey, editor palette, starting width,
   auto-save and its folder. Bad settings fall back one by one with a single warning.
 - Auto-save of captures and edited images to a folder, on a background thread, never
   overwriting files.
-- `snapr-bench --scenario autosave|editor|all`: release to toast, toast click to the first
+- `snaprkaps-bench --scenario autosave|editor|all`: release to toast, toast click to the first
   editor frame (first and later windows), pen frame times, memory after closing the editor,
-  and captures with auto-save on. `snapr --settings <file>` reads another settings file.
+  and captures with auto-save on. `SnaprKaps --settings <file>` reads another settings file.
 - The working set is trimmed when the last editor window closes, after the Direct3D context
   is flushed so the closed windows' GPU memory is freed.
 - The editor canvas is drawn incrementally (only new shapes) and kept on the GPU as 512-px
   tiles; a stroke replaces only the tiles it touches.
-- `snapr-editor/examples/cycles.rs`: opens and closes editors without input, printing first
+- `snaprkaps-editor/examples/cycles.rs`: opens and closes editors without input, printing first
   frame times and memory.

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
-default-members = ["crates/snapr-app"]
+default-members = ["crates/snaprkaps-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,16 +9,16 @@ edition = "2021"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/intity01/snapr"
-authors = ["The snapr contributors"]
+authors = ["sakudone.studio"]
 
 [workspace.dependencies]
-snapr-core = { path = "crates/snapr-core" }
-snapr-capture = { path = "crates/snapr-capture" }
-snapr-clipboard = { path = "crates/snapr-clipboard" }
-snapr-overlay = { path = "crates/snapr-overlay" }
-snapr-annotate = { path = "crates/snapr-annotate" }
-snapr-editor = { path = "crates/snapr-editor" }
-snapr-settings = { path = "crates/snapr-settings" }
+snaprkaps-core = { path = "crates/snaprkaps-core" }
+snaprkaps-capture = { path = "crates/snaprkaps-capture" }
+snaprkaps-clipboard = { path = "crates/snaprkaps-clipboard" }
+snaprkaps-overlay = { path = "crates/snaprkaps-overlay" }
+snaprkaps-annotate = { path = "crates/snaprkaps-annotate" }
+snaprkaps-editor = { path = "crates/snaprkaps-editor" }
+snaprkaps-settings = { path = "crates/snaprkaps-settings" }
 windows-core = "0.62"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [

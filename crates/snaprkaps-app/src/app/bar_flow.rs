@@ -1,0 +1,276 @@
+//! Mode Bar layout updates and pointer/keyboard event routing inside the active overlay.
+
+use snaprkaps_capture::{apps, toplevel, CaptureJob};
+use snaprkaps_core::apps_list;
+use snaprkaps_core::bar::{self, BarAction, BarLayout, PopupKind};
+use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
+use snaprkaps_overlay::{BarView, OverlayEvent};
+
+use super::app_capture::{capture_app_window, spawn_icons};
+use super::bar_keys::handle_key;
+use super::bar_view::{bar_view, build_layout, on_bar};
+use super::{App, Session};
+
+#[allow(clippy::too_many_arguments)]
+pub fn finish_bar_setup(
+    app: &mut App,
+    mut selection: Selection,
+    desktop: Desktop,
+    job: CaptureJob,
+    t_overlay: std::time::Instant,
+    t_ready: std::time::Instant,
+    t0: std::time::Instant,
+    bar_monitor: Monitor,
+    bar_hover: Option<Point>,
+) -> Session {
+    let pid = std::process::id();
+    selection.set_mode(app.mode);
+    selection.set_windows(toplevel::visible_windows(pid));
+    if let Some(p) = bar_hover {
+        selection.handle(SelectionEvent::Move(p));
+    }
+    let (open_apps, core_wins) = apps::open_app_windows(pid);
+    let groups = apps_list::group_and_order(core_wins, &app.settings.pinned_apps);
+    let bar_layout = build_layout(
+        bar_monitor,
+        desktop.monitors().len(),
+        app.mode,
+        &groups,
+        None,
+        &app.settings,
+    );
+    let bar_animate = app.settings.bar.animation && crate::host::system_animations();
+    let _ = app.overlay.draw(
+        selection.highlight(),
+        Some(BarView {
+            layout: &bar_layout,
+            dpi: bar_monitor.dpi,
+            hover: bar_hover,
+            dim_idle: app.settings.bar.dim_idle,
+            animate: bar_animate,
+        }),
+    );
+    spawn_icons(app.owner, &open_apps, &groups, &app.overlay);
+    let (app_x, app_y) = first_app_button(&bar_layout);
+    let first_frame_apps = app
+        .initial_bar
+        .as_ref()
+        .map_or(0, |(.., layout)| app_buttons(layout));
+    if app.known_apps != groups {
+        app.known_apps.clone_from(&groups);
+        // Rebuilt at the next hotkey; the overlay already holds this bar's picture.
+        app.initial_bar = None;
+    }
+
+    Session {
+        selection,
+        desktop,
+        job: Some(job),
+        canvas: None,
+        t_overlay,
+        timings: crate::trace::Timings {
+            hotkey_to_overlay_ms: crate::trace::ms(t_overlay - t0),
+            prepare_ms: crate::trace::ms(t_ready - t0),
+            bar_in_first_frame: app.overlay.stats().bar_in_first_frame,
+            app_x,
+            app_y,
+            first_frame_apps,
+            ..Default::default()
+        },
+        bar_monitor,
+        groups,
+        bar_layout,
+        bar_hover,
+        bar_popup: None,
+        bar_click: false,
+        bar_hidden: false,
+        bar_animate,
+    }
+}
+
+fn app_buttons(layout: &BarLayout) -> usize {
+    layout
+        .items
+        .iter()
+        .filter(|(it, _)| it.exe_name.is_some())
+        .count()
+}
+
+/// Where snaprkaps-bench clicks to capture an app; (0, 0) when the bar has no app button.
+fn first_app_button(layout: &BarLayout) -> (i32, i32) {
+    layout
+        .items
+        .iter()
+        .find(|(it, _)| it.exe_name.is_some())
+        .map_or((0, 0), |(_, r)| {
+            ((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+        })
+}
+
+pub fn rebuild_and_draw(app: &mut App) {
+    if let Some(s) = app.session.as_mut() {
+        s.bar_layout = build_layout(
+            s.bar_monitor,
+            s.desktop.monitors().len(),
+            app.mode,
+            &s.groups,
+            s.bar_popup.as_ref(),
+            &app.settings,
+        );
+    }
+    redraw_active(app);
+}
+
+pub fn redraw_active(app: &mut App) {
+    let Some(s) = app.session.as_ref() else {
+        return;
+    };
+    let rect = s.selection.highlight();
+    let view = bar_view(s, &app.settings);
+    let _ = app.overlay.draw(rect, view);
+}
+
+pub fn pump(app: &mut App) {
+    for event in app.overlay.take_events() {
+        if app.session.is_none() {
+            continue;
+        }
+        match event {
+            OverlayEvent::DisplayChanged => app.finish(None),
+            OverlayEvent::Tick => redraw_active(app),
+            OverlayEvent::RightClick(p) => handle_right_click(app, p),
+            OverlayEvent::Key {
+                vk,
+                ctrl,
+                alt,
+                shift,
+                win,
+            } => {
+                handle_key(app, vk, ctrl, alt, shift, win);
+            }
+            OverlayEvent::Selection(sel_ev) => handle_selection(app, sel_ev),
+        }
+    }
+}
+
+fn handle_selection(app: &mut App, sel_ev: SelectionEvent) {
+    let (mut act, mut finish_with) = (None, None);
+    let (mut need_rebuild, mut need_redraw) = (false, false);
+
+    if let Some(s) = app.session.as_mut() {
+        match sel_ev {
+            SelectionEvent::Down(p) if on_bar(s, p) => s.bar_click = true,
+            SelectionEvent::Down(_) if s.bar_popup.take().is_some() => {
+                s.bar_click = true;
+                need_rebuild = true;
+            }
+            SelectionEvent::Up(p) if s.bar_click => {
+                s.bar_click = false;
+                act = bar::hit_test(&s.bar_layout, p);
+                if act.is_none() && s.bar_popup.take().is_some() {
+                    need_rebuild = true;
+                }
+            }
+            SelectionEvent::Move(p) => {
+                s.bar_hover = Some(p);
+                if !s.bar_click {
+                    let _ = s.selection.handle(SelectionEvent::Move(p));
+                }
+                app.overlay
+                    .set_over_bar(!s.selection.is_dragging() && on_bar(s, p));
+                need_redraw = true;
+            }
+            other => match s.selection.handle(other) {
+                SelectionOutcome::Pending => need_redraw = true,
+                SelectionOutcome::Region(r) => finish_with = Some(Some(r)),
+                SelectionOutcome::Cancelled => finish_with = Some(None),
+            },
+        }
+    }
+
+    if let Some(region) = finish_with {
+        app.finish(region);
+    } else if let Some(a) = act {
+        exec_action(app, a);
+    } else if need_rebuild {
+        rebuild_and_draw(app);
+    } else if need_redraw {
+        redraw_active(app);
+    }
+}
+
+fn handle_right_click(app: &mut App, p: Point) {
+    let mut toggle = None;
+    let mut had_popup = false;
+    if let Some(s) = app.session.as_mut() {
+        let hit = bar::hit_item(&s.bar_layout, p).filter(|_| !s.bar_hidden);
+        if let Some((item, rect)) = hit {
+            if let Some(exe) = &item.exe_name {
+                if item.window_count > 1 {
+                    toggle = Some((
+                        PopupKind::AppWindows {
+                            exe_name: exe.clone(),
+                        },
+                        rect,
+                    ));
+                }
+            }
+        }
+        if toggle.is_some() {
+            s.bar_popup = if s.bar_popup == toggle { None } else { toggle };
+            rebuild_and_draw(app);
+            return;
+        }
+        had_popup = s.bar_popup.take().is_some();
+    }
+    if had_popup {
+        rebuild_and_draw(app);
+    } else {
+        app.finish(None);
+    }
+}
+
+pub(super) fn exec_action(app: &mut App, action: BarAction) {
+    match action {
+        BarAction::SetMode(m) => {
+            app.mode = m;
+            if let Some(s) = app.session.as_mut() {
+                s.selection.set_mode(m);
+                s.bar_popup = None;
+            }
+            rebuild_and_draw(app);
+        }
+        BarAction::CaptureMonitor(idx) => {
+            let rect = app
+                .session
+                .as_ref()
+                .and_then(|s| s.desktop.monitors().get(idx).map(|m| m.rect));
+            app.finish(rect);
+        }
+        BarAction::CaptureAllMonitors => {
+            let rect = app.session.as_ref().map(|s| s.desktop.bounds());
+            app.finish(rect);
+        }
+        BarAction::CaptureApp { hwnd, .. } => capture_app_window(app, hwnd),
+        BarAction::OpenOverflow => toggle_popup(app, PopupKind::Overflow, &action),
+        BarAction::OpenMonitors => toggle_popup(app, PopupKind::Monitors, &action),
+        BarAction::Close => app.finish(None),
+        BarAction::Custom(_) => {}
+    }
+}
+
+/// Opens the popup under the button that does `action`, or closes it if it is already open.
+fn toggle_popup(app: &mut App, kind: PopupKind, action: &BarAction) {
+    if let Some(s) = app.session.as_mut() {
+        let button = s
+            .bar_layout
+            .items
+            .iter()
+            .find(|(it, _)| it.action == *action);
+        if let Some((_, r)) = button {
+            let next = Some((kind, *r));
+            s.bar_popup = if s.bar_popup == next { None } else { next };
+        }
+    }
+    rebuild_and_draw(app);
+}

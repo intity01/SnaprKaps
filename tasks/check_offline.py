@@ -1,4 +1,4 @@
-"""SNAPR-003 DoD (R13): verify snapr-app has no networking crates or Windows network features."""
+"""SNAPR-003 DoD (R13): verify snaprkaps-app has no networking crates or Windows network features."""
 import argparse
 import re
 import subprocess
@@ -75,7 +75,7 @@ def main() -> int:
         errors.extend(check_tree(tree_text))
     else:
         r = subprocess.run(
-            ["cargo", "tree", "-p", "snapr-app"],
+            ["cargo", "tree", "-p", "snaprkaps-app"],
             cwd=ROOT,
             capture_output=True,
             text=True,
@@ -92,7 +92,7 @@ def main() -> int:
         for e in errors:
             print(f"FAIL: {e}")
         return 1
-    print("OK: snapr-app dependency tree has no network crates or Windows networking features")
+    print("OK: snaprkaps-app dependency tree has no network crates or Windows networking features")
     return 0
 
 

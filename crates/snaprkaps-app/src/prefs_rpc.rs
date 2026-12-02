@@ -1,0 +1,197 @@
+//! Thread-safe bridge from `PrefsView` (editor thread) to the main UI thread so
+//! `RegisterHotKey`/`UnregisterHotKey`, settings saves, and tray refreshes run safely on UI thread.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use snaprkaps_editor::{AppCandidate, AppPicture, PrefsHost, SaveOutcome};
+use snaprkaps_settings::{FileFingerprint, Hotkey, Settings};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+
+use crate::app::App;
+use crate::{hotkey, startup_win};
+
+pub const WM_PREFS_REQ: u32 = WM_APP + 6;
+
+static TRY_HEARD: AtomicBool = AtomicBool::new(false);
+static QUEUE: Mutex<VecDeque<UiReq>> = Mutex::new(VecDeque::new());
+
+pub fn mark_try_heard() {
+    TRY_HEARD.store(true, Ordering::SeqCst);
+}
+
+enum UiReq {
+    Probe(Hotkey, Sender<bool>),
+    ArmTry(Option<Hotkey>),
+    Apply {
+        settings: Box<Settings>,
+        fp: Option<FileFingerprint>,
+        force: bool,
+        reply: Sender<Result<SaveOutcome, String>>,
+        claim: Arc<Claim>,
+    },
+}
+
+/// Decides once whether a request is carried out: the UI thread takes it, or the window
+/// that gave up waiting cancels it.
+#[derive(Default)]
+struct Claim(AtomicBool);
+
+impl Claim {
+    /// True for the first caller only.
+    fn claim(&self) -> bool {
+        !self.0.swap(true, Ordering::SeqCst)
+    }
+}
+
+fn post(owner_raw: isize, req: UiReq) {
+    if let Ok(mut q) = QUEUE.lock() {
+        q.push_back(req);
+    }
+    let hwnd = HWND(owner_raw as *mut core::ffi::c_void);
+    // SAFETY: PostMessageW is thread-safe; a closed window simply fails the call.
+    let _ = unsafe { PostMessageW(Some(hwnd), WM_PREFS_REQ, WPARAM(0), LPARAM(0)) };
+}
+
+pub fn build_host(
+    owner: HWND,
+    settings_path: Option<PathBuf>,
+    settings: Settings,
+    fingerprint: Option<FileFingerprint>,
+) -> PrefsHost {
+    let raw = owner.0 as isize;
+    let folder_path = settings_path.clone();
+
+    PrefsHost {
+        settings_path,
+        settings,
+        fingerprint,
+        startup_state: startup_win::read_startup_state(),
+        version: env!("CARGO_PKG_VERSION"),
+        is_store: startup_win::has_package_identity(),
+        updater_present: startup_win::updater_exe().is_some(),
+        open_apps: Arc::new(open_app_choices),
+        probe_hotkey: Arc::new(move |hk| {
+            let (tx, rx) = channel();
+            post(raw, UiReq::Probe(hk, tx));
+            rx.recv_timeout(Duration::from_millis(500)).ok()
+        }),
+        arm_try: Arc::new(move |target| {
+            TRY_HEARD.store(false, Ordering::SeqCst);
+            post(raw, UiReq::ArmTry(target));
+        }),
+        take_try_heard: Arc::new(|| TRY_HEARD.swap(false, Ordering::SeqCst)),
+        apply_settings: Arc::new(move |settings, fp, force| {
+            let (tx, rx) = channel();
+            let claim = Arc::new(Claim::default());
+            post(
+                raw,
+                UiReq::Apply {
+                    settings: Box::new(settings),
+                    fp,
+                    force,
+                    reply: tx,
+                    claim: Arc::clone(&claim),
+                },
+            );
+            let late = || {
+                crate::host::pick(
+                    "บันทึกการตั้งค่าไม่ทันเวลา ยังไม่ได้บันทึก ลองอีกครั้ง",
+                    "SnaprKaps was busy; nothing was saved. Try again.",
+                )
+                .to_string()
+            };
+            match rx.recv_timeout(Duration::from_secs(3)) {
+                Ok(done) => done,
+                // Cancelled before the UI thread took it: it will not be applied.
+                Err(_) if claim.claim() => Err(late()),
+                // Already being applied: its answer is the truth.
+                Err(_) => rx.recv().map_err(|_| late())?,
+            }
+        }),
+        refresh_startup: Arc::new(startup_win::read_startup_state),
+        set_startup: Arc::new(startup_win::set_startup_enabled),
+        open_windows_startup: Arc::new(startup_win::open_windows_startup_settings),
+        open_settings_folder: Arc::new(move || {
+            if let Some(p) = &folder_path {
+                startup_win::open_settings_location(p);
+            }
+        }),
+        launch_updater: Arc::new(startup_win::launch_updater),
+        request_borderless: Arc::new(startup_win::request_borderless_access),
+    }
+}
+
+/// The open apps for the pin picker, each with its icon when its program has one.
+fn open_app_choices() -> Vec<AppCandidate> {
+    let apps = snaprkaps_capture::apps::open_apps(std::process::id());
+    let targets = apps
+        .iter()
+        .map(|a| (a.exe_name.clone(), a.exe_path.clone()))
+        .collect();
+    let icons = snaprkaps_capture::icons::extract_icons(targets);
+    apps.into_iter()
+        .map(|a| {
+            let found = icons.iter().find(|i| i.exe_name == a.exe_name);
+            let icon = found.map(|i| {
+                let mut rgba = i.bgra.clone();
+                rgba.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+                AppPicture {
+                    width: i.width,
+                    height: i.height,
+                    rgba,
+                }
+            });
+            AppCandidate {
+                exe_name: a.exe_name,
+                display_name: a.display_name,
+                icon,
+            }
+        })
+        .collect()
+}
+
+pub fn drain_requests(owner: HWND, app: &mut App) {
+    let items: Vec<UiReq> = QUEUE
+        .lock()
+        .map(|mut q| q.drain(..).collect())
+        .unwrap_or_default();
+    for req in items {
+        match req {
+            UiReq::Probe(hk, reply) => {
+                let _ = reply.send(hotkey::probe_hotkey(owner, hk));
+            }
+            UiReq::ArmTry(target) => {
+                hotkey::arm_try(owner, target);
+            }
+            UiReq::Apply {
+                settings,
+                fp,
+                force,
+                reply,
+                claim,
+            } => {
+                if claim.claim() {
+                    let _ = reply.send(app.apply_settings(*settings, fp, force));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Claim;
+
+    #[test]
+    fn only_the_first_claim_wins() {
+        let claim = Claim::default();
+        assert!(claim.claim());
+        assert!(!claim.claim());
+    }
+}

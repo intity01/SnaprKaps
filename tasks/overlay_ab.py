@@ -41,10 +41,11 @@ def run(cmd, cwd, env=None):
 
 def snapr_running():
     out = subprocess.run(
-        ["tasklist", "/FI", "IMAGENAME eq snapr.exe", "/FO", "CSV", "/NH"],
+        ["tasklist", "/FO", "CSV", "/NH"],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     ).stdout
-    return "snapr.exe" in out.lower()
+    low = out.lower()
+    return "snaprkaps.exe" in low or "snapr.exe" in low
 
 
 def _parse_worktrees(root: Path) -> list[tuple[Path, bool]]:
@@ -129,7 +130,7 @@ def bench(bench_exe: Path, app: Path, runs: int, out: Path, use_settings: bool) 
     cmd += ["--no-toast", "--app", app, "--json", out]
     run(cmd, ROOT)
     data = json.loads(out.read_text(encoding="utf-8"))
-    r = next(x for x in data["results"] if x["name"] == "snapr")
+    r = next(x for x in data["results"] if x["name"] in ("snaprkaps", "snapr"))
     if r["failures"]:
         sys.exit(f"FAIL: {r['failures']} failed runs for {app}")
     out_row = {k: r[k] for k in KEYS}
@@ -147,13 +148,13 @@ def main():
     ap.add_argument("--assert", dest="check", action="store_true")
     a = ap.parse_args()
     if snapr_running():
-        sys.exit("FAIL: snapr.exe is running; quit it from the tray first")
+        sys.exit("FAIL: SnaprKaps.exe (or snapr.exe) is running; quit it from the tray first")
     work = Path(tempfile.gettempdir()) / "snapr-overlay-ab"
     work.mkdir(exist_ok=True)
     old_app = build_old(work, a.base)
-    run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snapr-app", "-p", "snapr-bench"], ROOT)
-    new_app = ROOT / "target" / "release" / "snapr.exe"
-    bench_exe = ROOT / "target" / "release" / "snapr-bench.exe"
+    run(["cargo", TOOLCHAIN, "build", "--release", "-p", "snaprkaps-app", "-p", "snaprkaps-bench"], ROOT)
+    new_app = ROOT / "target" / "release" / "SnaprKaps.exe"
+    bench_exe = ROOT / "target" / "release" / "snaprkaps-bench.exe"
     pairs = []
     for i in range(a.pairs):
         order = [("old", old_app), ("new", new_app)]

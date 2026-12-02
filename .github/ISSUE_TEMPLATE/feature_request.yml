@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something snapr should do
+description: Suggest something SnaprKaps should do
 labels: [enhancement]
 body:
   - type: textarea

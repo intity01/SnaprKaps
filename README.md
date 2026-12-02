@@ -1,4 +1,4 @@
-# snapr
+# SnaprKaps
 
 A fast, stable screenshot tool for Windows 11, written in Rust.
 
@@ -12,27 +12,27 @@ arrows, boxes, text, numbered steps or blur on the capture.
 ## Why
 
 The built-in Snipping Tool is slow to open, slow to copy, and gets confused by monitors with
-different scaling ([details and sources](docs/research/snipping-tool-gaps.md)). snapr is built
+different scaling ([details and sources](docs/research/snipping-tool-gaps.md)). SnaprKaps is built
 the other way round: speed first, measured on every change.
 
-Measured with `snapr-bench` on one 1920×1080, 144 Hz laptop (median of 20 runs each, same
+Measured with `snaprkaps-bench` on one 1920×1080, 144 Hz laptop (median of 20 runs each, same
 synthetic keypress and drag for both tools):
 
 <p align="center">
   <img src="docs/assets/race.svg" width="860"
-       alt="Hotkey to overlay: snapr 4.3 ms, Snipping Tool 412.8 ms. Release to clipboard: snapr 7.4 ms, Snipping Tool 54.6 ms.">
+       alt="Hotkey to overlay: SnaprKaps 4.3 ms, Snipping Tool 412.8 ms. Release to clipboard: SnaprKaps 7.4 ms, Snipping Tool 54.6 ms.">
 </p>
 
-snapr's overlay reaches its first composited frame in about 11 ms (a stricter inside view),
-and everything, the editor's egui and tiny-skia included, is linked into one `snapr.exe`.
+SnaprKaps's overlay reaches its first composited frame in about 11 ms (a stricter inside view),
+and everything, the editor's egui and tiny-skia included, is linked into one `SnaprKaps.exe`.
 
-Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
+Memory while idle: the working set is about 3 MB because SnaprKaps trims it after each capture,
 and after moving the Direct3D device onto the primary display's adapter (SNAPR-011), the
 private memory is about 50 MB (down from ~133 MB). That keeps the Direct3D device and
 overlay renderer ready so the overlay appears in milliseconds instead of over 100 ms.
 
-The overlay is detected differently for the two tools (snapr by its window class, the
-Snipping Tool as the full-screen window that takes the foreground), which is why snapr's own
+The overlay is detected differently for the two tools (SnaprKaps by its window class, the
+Snipping Tool as the full-screen window that takes the foreground), which is why SnaprKaps's own
 "first frame composited" time is shown too. Your numbers will differ. Run the benchmark
 yourself (see below).
 
@@ -43,7 +43,7 @@ The race above was measured before the editor was added. On the current build
 | | |
 | --- | --- |
 | Hotkey to overlay visible (median) | 4.4 ms <!-- snapr/key_to_visible_median_ms --> |
-| Hotkey to first overlay frame composited, snapr's own trace (median) | 11.4 ms <!-- snapr/internal_overlay_median_ms --> |
+| Hotkey to first overlay frame composited, SnaprKaps's own trace (median) | 11.4 ms <!-- snapr/internal_overlay_median_ms --> |
 | Release to clipboard (median) | 6.7 ms <!-- snapr/up_to_clipboard_median_ms --> |
 | Release to thumbnail toast (median) | 9.2 ms <!-- snapr/up_to_toast_median_ms --> |
 | With the frame on, 1920×1080: release to clipboard, gradient / blurred background (median) | 30 ms / 42 ms <!-- snapr-frame/up_to_clipboard_median_ms snapr-frame-blur/up_to_clipboard_median_ms --> |
@@ -97,8 +97,8 @@ slightly older build, measured 10.92 ms against 11.41 ms and failed that limit.
 ### First run
 
 The first start opens a short setup: the capture shortcut (with a **Try** button that checks
-the key reaches snapr), apps to pin on the capture bar, the frame, then auto-save and **Start
-snapr with Windows**. Closing it part way keeps the defaults and it does not open again;
+the key reaches SnaprKaps), apps to pin on the capture bar, the frame, then auto-save and **Start
+SnaprKaps with Windows**. Closing it part way keeps the defaults and it does not open again;
 **Settings → About** can run it again.
 
 ### Capture
@@ -133,14 +133,14 @@ default):
 
 | Key | With the box ticked |
 | --- | --- |
-| PrintScreen, Win+Shift+S | Opens snapr's capture bar |
+| PrintScreen, Win+Shift+S | Opens SnaprKaps's capture bar |
 | Alt+PrintScreen | Captures the window in front |
-| Win+PrintScreen | Captures every screen to the clipboard and to a file in the auto-save folder (`Pictures\snapr` unless changed), even with auto-save off |
+| Win+PrintScreen | Captures every screen to the clipboard and to a file in the auto-save folder (`Pictures\SnaprKaps` unless changed), even with auto-save off |
 
-snapr's own shortcuts keep working: one you set to one of these keys still does what you set it
+SnaprKaps's own shortcuts keep working: one you set to one of these keys still does what you set it
 to do. It reads these keys with a low-level keyboard hook, on a
 thread that does nothing else; no other key is kept or recorded, and no Windows setting is
-changed, so quitting snapr or clearing the box gives the keys back at once. While a window
+changed, so quitting SnaprKaps or clearing the box gives the keys back at once. While a window
 running as administrator is in front, the keys stay Windows'. This has not been tested on the
 Microsoft Store version.
 
@@ -166,7 +166,7 @@ A protected window (for example video with DRM) may come out black; Windows deci
 ### Frame
 
 A frame puts the capture on a background with padding, rounded corners and a shadow:
-gradients made by snapr, a solid colour, your own picture, or a blur of the capture itself;
+gradients made by SnaprKaps, a solid colour, your own picture, or a blur of the capture itself;
 free, 16:9, 1:1 or 4:3; and an optional window bar with three dots. It is **off** by default.
 When on, the clipboard, the thumbnail and auto-save all get the framed picture. The editor
 opens the capture without the frame, has a **Frame** panel with a live preview for that image,
@@ -209,7 +209,7 @@ These are the defaults; **Settings → Shortcuts** changes any of them.
 Every shape stays editable (move, recolour, change width, retype text), also after you copy:
 click an existing shape with any tool to select and move or resize it, or drag on empty space to
 draw a new shape. Zooming never changes the exported image. Saving remembers the last chosen
-format while snapr is running; on a successful save the editor window closes and a toast shows
+format while SnaprKaps is running; on a successful save the editor window closes and a toast shows
 the thumbnail, file name and folder (click to open Explorer with the file selected). Failed saves
 keep the window open and show the reason. Blur and pixelate are baked into the exported pixels,
 so the hidden content cannot be recovered from the file.
@@ -223,24 +223,24 @@ Right click the tray icon and choose **Settings**. Tabs: Shortcuts, Capture Bar,
 Auto-save & Editor, General, About. **Save** applies at once, without restarting.
 
 To change a shortcut, click its box and press the keys. While a box is waiting and the
-settings window is in front, snapr reads the keyboard with a low-level hook, so a combination
+settings window is in front, SnaprKaps reads the keyboard with a low-level hook, so a combination
 that Windows or another app holds reaches the box instead of acting; the hook is removed as soon
-as a key is recorded or the box is closed, and nothing is stored. snapr says when Windows keeps that
+as a key is recorded or the box is closed, and nothing is stored. SnaprKaps says when Windows keeps that
 key for itself, when another app has it, or when it duplicates another shortcut. A shortcut
 that works anywhere needs Ctrl, Alt or Win; PrintScreen, Pause and F13–F24 may be used alone.
 Win+Shift+S cannot be used: Windows keeps it for its own Snipping Tool. On the capture bar,
 Esc always cancels, so no other bar action can use it. A new shortcut is registered before the
 old one is let go; if another app has it, or the file cannot be saved, the old one stays.
 
-The settings live in `%APPDATA%\snapr\settings.toml`. snapr writes it when you press Save or
+The settings live in `%APPDATA%\SnaprKaps\settings.toml`. SnaprKaps writes it when you press Save or
 finish setup (and, if you close setup part way, writes a file of commented-out defaults).
-Saving keeps your comments. If the file changed on disk while the window was open, snapr asks
+Saving keeps your comments. If the file changed on disk while the window was open, SnaprKaps asks
 whether to reload it or overwrite it. A file too broken to edit is replaced only after you
 confirm it, and its old text is lost. Editing the file by hand takes effect at the next start.
-**About** shows the path snapr uses and opens its folder. In the Microsoft Store version Windows
+**About** shows the path SnaprKaps uses and opens its folder. In the Microsoft Store version Windows
 may keep the file in the app's private folder instead; that has not been tested yet, and the
 path shown is the `%APPDATA%` one.
-Any setting that cannot be used falls back to its default on its own, and snapr shows one
+Any setting that cannot be used falls back to its default on its own, and SnaprKaps shows one
 warning listing what it ignored.
 
 ```toml
@@ -248,7 +248,7 @@ hotkey = "Ctrl+Alt+S"
 palette = ["#FF3B30", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#BF5AF2", "#000000", "#FFFFFF"]
 width = 4                      # starting stroke width, 1–64
 autosave = false
-autosave_folder = 'D:\Shots'    # optional; default is your Pictures folder + \snapr
+autosave_folder = 'D:\Shots'    # optional; default is your Pictures folder + \SnaprKaps
 pinned_apps = ["brave.exe"]
 
 [bar]
@@ -269,23 +269,23 @@ window_bar = false
 ### Start with Windows
 
 Tick it in setup or **Settings → General**. The installer version uses your account's
-startup list (`HKCU\...\Run`, value `snapr`); the Microsoft Store version uses a Windows
-startup task. If you turned snapr off in Windows (Task Manager or Settings), snapr says so
+startup list (`HKCU\...\Run`, value `SnaprKaps`); the Microsoft Store version uses a Windows
+startup task. If you turned SnaprKaps off in Windows (Task Manager or Settings), SnaprKaps says so
 and links to the Windows page.
 
 ### Auto-save
 
 With auto-save on, every capture is also written to the folder as
-`snapr_YYYY-MM-DD_HH-MM-SS.png` (local time), and every Ctrl+C or Ctrl+S in the editor writes
+`SnaprKaps_YYYY-MM-DD_HH-MM-SS.png` (local time), and every Ctrl+C or Ctrl+S in the editor writes
 `..._edited.png`. Existing files are never overwritten: a name that is taken gets `_2`, `_3`
 and so on. Files are written on a background thread after the clipboard copy, so capturing is
-not slowed down. If a file cannot be written, snapr shows a warning and carries on.
+not slowed down. If a file cannot be written, SnaprKaps shows a warning and carries on.
 
-### Updates, and what snapr writes
+### Updates, and what SnaprKaps writes
 
-`snapr.exe` has no network code (`tasks/check_offline.py` checks it) and sends nothing. When
-a separate `snapr-update.exe` sits next to it (installer version only), **Settings → About**
-shows **Check for updates**, which starts that program. snapr writes to disk only: the
+`SnaprKaps.exe` has no network code (`tasks/check_offline.py` checks it) and sends nothing. When
+a separate `SnaprKaps-update.exe` sits next to it (installer version only), **Settings → About**
+shows **Check for updates**, which starts that program. SnaprKaps writes to disk only: the
 settings file, the start-with-Windows entry when you tick it, files you save, and auto-save
 files when it is on.
 
@@ -296,19 +296,19 @@ Studio Build Tools ("Desktop development with C++").
 
 ```powershell
 cargo build --release
-.\target\release\snapr.exe
+.\target\release\SnaprKaps.exe
 ```
 
 ## Benchmark
 
-`snapr-bench` moves the mouse and presses keys, so leave the mouse alone while it runs. Quit
-any running snapr first.
+`snaprkaps-bench` moves the mouse and presses keys, so leave the mouse alone while it runs. Quit
+any running SnaprKaps first.
 
 ```powershell
 cargo build --release --workspace
-.\target\release\snapr-bench.exe --runs 20                        # snapr, with pass/fail targets
-.\target\release\snapr-bench.exe --runs 20 --scenario all         # + auto-save, toast and editor
-.\target\release\snapr-bench.exe --runs 5 --target snippingtool   # the Windows Snipping Tool
+.\target\release\snaprkaps-bench.exe --runs 20                        # SnaprKaps, with pass/fail targets
+.\target\release\snaprkaps-bench.exe --runs 20 --scenario all         # + auto-save, toast and editor
+.\target\release\snaprkaps-bench.exe --runs 5 --target snippingtool   # the Windows Snipping Tool
 ```
 
 `--scenario frame`, `app` and `settings` measure framed captures, the capture bar's app
@@ -316,8 +316,8 @@ button (on test windows of the benchmark's own) and the settings window from the
 
 `--scenario autosave` runs the captures a second time with auto-save on, into a temporary
 folder, and checks that every capture was written. `--scenario editor` then opens the editor
-from the toast in each run, draws one pen stroke and closes it. snapr runs with its own
-temporary settings file (`snapr --settings`), so your `settings.toml` is not used or changed,
+from the toast in each run, draws one pen stroke and closes it. SnaprKaps runs with its own
+temporary settings file (`SnaprKaps --settings`), so your `settings.toml` is not used or changed,
 and everything the benchmark writes is deleted when it ends.
 
 ## How it works
@@ -330,15 +330,15 @@ first time you click a thumbnail. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ```
 crates/
-  snapr-core       pure logic: geometry, DPI, selection, window picking, DIB encoding (no unsafe)
-  snapr-capture    D3D11 device, monitors, window list, Windows.Graphics.Capture, readback
-  snapr-overlay    overlay window, Direct2D + DirectComposition
-  snapr-clipboard  CF_DIBV5 (+ PNG) in one copy
-  snapr-annotate   editor model: shapes, tools, undo, render and export (no unsafe)
-  snapr-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit
-  snapr-settings   settings file, shortcut rules and auto-save writer (no unsafe)
-  snapr-app        the snapr binary: hotkey, tray, toast, capture flow
-  snapr-bench      latency benchmark for snapr and the Snipping Tool
+  snaprkaps-core       pure logic: geometry, DPI, selection, window picking, DIB encoding (no unsafe)
+  snaprkaps-capture    D3D11 device, monitors, window list, Windows.Graphics.Capture, readback
+  snaprkaps-overlay    overlay window, Direct2D + DirectComposition
+  snaprkaps-clipboard  CF_DIBV5 (+ PNG) in one copy
+  snaprkaps-annotate   editor model: shapes, tools, undo, render and export (no unsafe)
+  snaprkaps-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit
+  snaprkaps-settings   settings file, shortcut rules and auto-save writer (no unsafe)
+  snaprkaps-app        the SnaprKaps binary: hotkey, tray, toast, capture flow
+  snaprkaps-bench      latency benchmark for SnaprKaps and the Snipping Tool
 ```
 
 ## Contributing

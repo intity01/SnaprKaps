@@ -1,0 +1,17 @@
+[package]
+name = "snaprkaps-settings"
+description = "SnaprKaps settings file parser and auto-save writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+snaprkaps-annotate.workspace = true
+toml = "1.2"
+toml_edit = "0.25"
+
+[lints]
+workspace = true
