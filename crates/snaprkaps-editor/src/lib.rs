@@ -43,6 +43,7 @@ mod toolbar_action;
 mod ui;
 mod view;
 mod win;
+mod win_inbox;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};

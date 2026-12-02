@@ -1,20 +1,56 @@
 //! System tray icon and localized menu (Capture / Settings / Exit).
 
+use std::sync::OnceLock;
+
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, PostMessageW,
-    SetForegroundWindow, TrackPopupMenu, IDI_APPLICATION, MF_STRING, TPM_BOTTOMALIGN,
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetSystemMetrics, LoadIconW,
+    LoadImageW, PostMessageW, SetForegroundWindow, TrackPopupMenu, HICON, IDI_APPLICATION,
+    IMAGE_ICON, LR_DEFAULTCOLOR, MF_STRING, SM_CXSMICON, SM_CYSMICON, TPM_BOTTOMALIGN,
     TPM_RETURNCMD, TPM_RIGHTALIGN, WM_NULL,
 };
 
 pub const MENU_CAPTURE: u32 = 1;
 pub const MENU_SETTINGS: u32 = 2;
 pub const MENU_EXIT: u32 = 3;
+
+fn stock_icon() -> HICON {
+    // SAFETY: loading the stock application icon.
+    unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default()
+}
+
+/// SnaprKaps's icon from the executable (resource 1, see `build.rs`) at the small-icon size, so
+/// Windows picks the pixel-grid drawing made for those pixels. Loaded once for the process.
+fn app_icon() -> HICON {
+    static ICON: OnceLock<usize> = OnceLock::new();
+    let raw = *ICON.get_or_init(|| {
+        // SAFETY: loading an icon resource of our own module; the handle stays valid until
+        // the process ends.
+        let own = unsafe {
+            GetModuleHandleW(None).and_then(|module| {
+                LoadImageW(
+                    Some(module.into()),
+                    PCWSTR(std::ptr::without_provenance(1)),
+                    IMAGE_ICON,
+                    GetSystemMetrics(SM_CXSMICON),
+                    GetSystemMetrics(SM_CYSMICON),
+                    LR_DEFAULTCOLOR,
+                )
+            })
+        };
+        match own {
+            Ok(handle) => handle.0 as usize,
+            Err(_) => stock_icon().0 as usize,
+        }
+    });
+    HICON(raw as *mut _)
+}
 
 fn tray_data(hwnd: HWND, callback_msg: u32, label: &str) -> NOTIFYICONDATAW {
     let mut data = NOTIFYICONDATAW {
@@ -23,8 +59,7 @@ fn tray_data(hwnd: HWND, callback_msg: u32, label: &str) -> NOTIFYICONDATAW {
         uID: 1,
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
         uCallbackMessage: callback_msg,
-        // SAFETY: loading stock application icon.
-        hIcon: unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default(),
+        hIcon: app_icon(),
         ..Default::default()
     };
     let tip = if label.is_empty() {
