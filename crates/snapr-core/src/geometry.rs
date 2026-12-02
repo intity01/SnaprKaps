@@ -110,6 +110,20 @@ impl Rect {
         )
     }
 
+    /// Four bands, `thickness` pixels wide, along the inside of the edges: a frame that stays
+    /// on screen when the rectangle touches the screen's edges. They never leave the
+    /// rectangle; on one narrower than two bands they overlap.
+    pub fn inner_frame(&self, thickness: i32) -> [Rect; 4] {
+        let across = thickness.clamp(0, self.width());
+        let down = thickness.clamp(0, self.height());
+        [
+            Rect::new(self.left, self.top, self.right, self.top + down),
+            Rect::new(self.left, self.bottom - down, self.right, self.bottom),
+            Rect::new(self.left, self.top, self.left + across, self.bottom),
+            Rect::new(self.right - across, self.top, self.right, self.bottom),
+        ]
+    }
+
     pub const fn top_left(&self) -> Point {
         Point::new(self.left, self.top)
     }
@@ -153,6 +167,28 @@ mod tests {
             "touching edges do not overlap"
         );
         assert_eq!(Rect::default().union(&a), a);
+    }
+
+    #[test]
+    fn the_frame_lies_inside_even_on_a_full_screen() {
+        let screen = Rect::new(0, 0, 1920, 1080);
+        assert_eq!(
+            screen.inner_frame(3),
+            [
+                Rect::new(0, 0, 1920, 3),
+                Rect::new(0, 1077, 1920, 1080),
+                Rect::new(0, 0, 3, 1080),
+                Rect::new(1917, 0, 1920, 1080),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_frame_of_a_tiny_rect_stays_inside_it() {
+        let tiny = Rect::new(10, 20, 14, 21);
+        for band in tiny.inner_frame(3) {
+            assert_eq!(band.intersect(&tiny), Some(band));
+        }
     }
 
     #[test]

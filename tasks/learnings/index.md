@@ -11,3 +11,4 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-11-29 | [Do not run SendInput-based GUI benchmarks from a sandboxed shell: its desktop is not WinSta0\Defa...](2026-11-29-do-not-run-sendinput-based-gui-benchmarks-from-a.md) | SNAPR-004 | bench, windows, testing |
 | 2026-11-29 | [A flip-model swap chain can stall Present during a real mouse drag when DWM switches planes; a bl...](2026-11-29-a-flip-model-swap-chain-can-stall-present-during.md) | SNAPR-004 | directx11, dwm, timing |
 | 2026-11-29 | [Drop the app explicitly at the end of the message loop; relying on a thread-local destructor at p...](2026-11-29-drop-the-app-explicitly-at-the-end-of-the-messag.md) | SNAPR-004 | windows, shutdown |
+| 2026-12-02 | [On a hybrid-GPU laptop, DXGI outputs cannot tell which adapter drives the screen (the discrete GP...](2026-12-02-on-a-hybrid-gpu-laptop-dxgi-outputs-cannot-tell.md) | SNAPR-011 | directx, gpu, windows |

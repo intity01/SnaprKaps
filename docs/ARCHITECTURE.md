@@ -58,6 +58,14 @@ Two decisions make the overlay instant:
 The swap chain, Direct2D context and the hidden overlay window are built once at startup, so
 the first hotkey press is as fast as the hundredth.
 
+The Direct3D device is created on the adapter Windows names for the primary display
+(`snapr-capture::gpu`), not on the default one. On a laptop whose screen hangs off the
+integrated chip, the default can be the discrete one; an overlay drawn there and shown on the
+other chip's screen made the whole screen flash each time it opened (2026-12-01, AMD Radeon +
+GeForce RTX 2050; the flash stopped when the device moved to the screen's chip). The edge of
+the selection is a 3 px blue frame inside the rectangle (`Rect::inner_frame`), so it stays on
+screen when a window or monitor fills the display.
+
 ## After the capture: toast and editor
 
 ```

@@ -23,12 +23,14 @@ const DIM: D2D1_COLOR_F = D2D1_COLOR_F {
     b: 0.0,
     a: 0.45,
 };
+/// The frame round what will be captured: #7AA7FF, `EDGE_DIP` wide at 100% scaling.
 const EDGE: D2D1_COLOR_F = D2D1_COLOR_F {
-    r: 1.0,
-    g: 1.0,
+    r: 122.0 / 255.0,
+    g: 167.0 / 255.0,
     b: 1.0,
     a: 1.0,
 };
+const EDGE_DIP: f32 = 3.0;
 const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.0,
     g: 0.0,
@@ -205,7 +207,7 @@ impl Renderer {
             .map(|s| s.relative_to(origin));
         let edge_px = selection
             .and_then(|s| desktop.nearest_monitor(s.top_left()))
-            .map_or(1, |m| m.px(1.0));
+            .map_or(3, |m| m.px(EDGE_DIP));
         let start = std::time::Instant::now();
         match bar {
             Some(view) => {
@@ -250,15 +252,9 @@ impl Renderer {
                             dc.FillRectangle(&rect_f(band), &dim);
                         }
                     }
-                    let e = edge_px as f32;
-                    let r = rect_f(s);
-                    let outline = D2D_RECT_F {
-                        left: r.left - e / 2.0,
-                        top: r.top - e / 2.0,
-                        right: r.right + e / 2.0,
-                        bottom: r.bottom + e / 2.0,
-                    };
-                    dc.DrawRectangle(&outline, &edge, e, None);
+                    for band in s.inner_frame(edge_px) {
+                        dc.FillRectangle(&rect_f(band), &edge);
+                    }
                 }
             }
             let mut bar_shown = false;

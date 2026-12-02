@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed (SNAPR-011)
+
+- The frame round what a capture will take is blue, 3 px wide and drawn inside the edge, so it
+  shows on all four sides when a window or screen fills the display (it used to be a thin white
+  line drawn outside, and only its bottom edge showed above the taskbar).
+- On a laptop with two graphics chips, snapr now draws on the chip that drives the screen. It
+  used the other one, and the whole screen flashed each time the capture bar opened.
+
 ### Added (SNAPR-009)
 
 - An option, off by default, to replace the Windows capture keys: PrintScreen and Win+Shift+S
