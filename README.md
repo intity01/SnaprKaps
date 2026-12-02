@@ -27,9 +27,9 @@ snapr's overlay reaches its first composited frame in about 11 ms (a stricter in
 and everything, the editor's egui and tiny-skia included, is linked into one `snapr.exe`.
 
 Memory while idle: the working set is about 3 MB because snapr trims it after each capture,
-but the private memory is about 133 MB. Almost all of that is the Direct3D device and
-overlay renderer, which snapr keeps ready so the overlay appears in milliseconds instead of
-over 100 ms.
+and after moving the Direct3D device onto the primary display's adapter (SNAPR-011), the
+private memory is about 50 MB (down from ~133 MB). That keeps the Direct3D device and
+overlay renderer ready so the overlay appears in milliseconds instead of over 100 ms.
 
 The overlay is detected differently for the two tools (snapr by its window class, the
 Snipping Tool as the full-screen window that takes the foreground), which is why snapr's own
@@ -56,6 +56,13 @@ The race above was measured before the editor was added. On the current build
 | Working set idle / after closing every editor / after closing the settings window | 2.9 MB / 1.2 MB / 0.8 MB <!-- snapr/idle_working_set_mb snapr/editor/after_close_working_set_mb snapr-settings/settings/after_close_working_set_mb --> |
 | Private memory idle / after an editor was opened and closed | 132 MB / 262 MB <!-- snapr/idle_private_mb snapr/editor/after_close_private_mb --> |
 | With auto-save on: release to clipboard (median); files written | 6.8 ms; 20 of 20 <!-- snapr-autosave/up_to_clipboard_median_ms snapr-autosave/autosave_files snapr-autosave/autosave_copied --> |
+<!-- /results -->
+
+<!-- results: tasks/SNAPR-011.evidence/bench.json -->
+| After SNAPR-011 (primary display adapter, 20 runs) | |
+| --- | --- |
+| Hotkey to overlay visible / release to clipboard (median) | 4.4 ms / 7.8 ms <!-- snapr/key_to_visible_median_ms snapr/up_to_clipboard_median_ms --> |
+| Working set idle / private memory idle | 2.9 MB / 49.7 MB <!-- snapr/idle_working_set_mb snapr/idle_private_mb --> |
 <!-- /results -->
 
 `python tasks/check_docs.py --evidence tasks/SNAPR-003.evidence/bench-docs.json` checks every
