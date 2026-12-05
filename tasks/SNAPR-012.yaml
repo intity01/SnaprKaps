@@ -164,9 +164,9 @@ verification:
     - unit_tests
     - runtime_tests
   max_fix_iterations: 2
-  packet_forbid:
-    - "SNAPR-012.log.md"
-    - "secrets/"
+  packet_exclude:
+    - "tasks/SNAPR-012.log.md"
+    - "tasks/SNAPR-012.yaml"
   verifier:
     independent: true
     context_for_verifier:
