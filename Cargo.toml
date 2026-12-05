@@ -25,11 +25,16 @@ windows-numerics = "0.3"
 windows = { version = "0.62", features = [
   "ApplicationModel",
   "Foundation",
+  "Globalization",
   "Graphics",
   "Graphics_Capture",
   "Graphics_DirectX",
   "Graphics_DirectX_Direct3D11",
+  "Graphics_Imaging",
+  "Media_Ocr",
   "Security_Authorization_AppCapabilityAccess",
+  "Storage_Streams",
+  "Win32_Devices_FunctionDiscovery",
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Graphics_Direct2D",
@@ -66,6 +71,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }
 
