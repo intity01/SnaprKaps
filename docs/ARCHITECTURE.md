@@ -104,8 +104,22 @@ neighbours (no seams with bilinear filtering); a change replaces only the tiles 
 the font atlas and hits `unreachable!`, which aborts SnaprKaps; source excerpt in
 `tasks/SNAPR-002.evidence/egui-directx11-update-partial.txt`), so whole tiles are replaced
 instead. When the last editor closes, the device context is cleared and flushed so the driver
-frees the closed windows' textures and swap chains at once. Text in the
-export uses Segoe UI → Leelawadee UI → Segoe UI Emoji glyphs without shaping.
+frees the closed windows' textures and swap chains at once.
+
+**Thai OpenType text shaping (`snaprkaps-annotate`).** Text layout keeps raw font bytes in
+`Fonts` (`Segoe UI` → `Leelawadee UI` → `Segoe UI Emoji`), splits lines into font-matched
+base-plus-combining runs, shapes each run with `rustybuzz` (applying GSUB/GPOS positioning while
+staying `#![forbid(unsafe_code)]`), and rasterizes positioned glyphs with `ab_glyph`. That keeps
+stacked Thai vowels, tone marks, and mixed Latin/Thai runs aligned inside measured bounds both in
+live editing and on export.
+
+**Offline OCR (`snaprkaps-editor`).** The editor's **OCR** button runs 100% offline via WinRT
+`Windows.Media.Ocr` (`OcrEngine` for the user's profile languages, or first available engine).
+The rendered (and optionally cropped) BGRA canvas pixels are written into a `SoftwareBitmap` via
+`DataWriter`, recognized asynchronously on a worker without blocking the UI thread or making any
+network request, and copied to the clipboard with `snaprkaps_clipboard::copy_text`
+(`CF_UNICODETEXT`). Missing language packs or empty text return a non-fatal status notice without
+clobbering the clipboard.
 
 **Zoom and pan.** `snaprkaps-annotate::zoom` holds the scale (0.1–8.0 screen pixels per image
 pixel; one Ctrl+wheel notch is ×1.25), the image point at the viewport's centre and a "fit"
@@ -221,6 +235,50 @@ Auto-save hands the image to a writer thread after the clipboard copy is done. T
 encodes the PNG and creates the file with `create_new`, adding `_2`, `_3`… when a name is
 taken, so nothing is overwritten. Failures come back to the UI thread as a warning.
 
+## Screen recording (`snaprkaps-record` & `snaprkaps-app`)
+
+```
+Ctrl+Alt+V / Capture Bar Record toggle
+  │ region (even >= 16×16) / window lock (HWND) / inset monitor
+  ▼
+Setup overlay (snaprkaps-app::rec)
+  ├─ RecFrameWin: layered border (WDA_EXCLUDEFROMCAPTURE), 8-handle resize/move for regions,
+  │               inset clamping inside monitor bounds, polls DWMWA_EXTENDED_FRAME_BOUNDS
+  ├─ RecInkWin:   layered UpdateLayeredWindow canvas (WDA_EXCLUDEFROMCAPTURE),
+  │               toggles WS_EX_TRANSPARENT when Draw mode is active
+  └─ RecBarWin:   floating bar (MP4/GIF, FPS, Desktop/Mic device cycling, Start/Pause/Stop/Draw)
+  ▼ Record
+snaprkaps-record::Recorder worker thread
+  ├─ Video: WGC Direct3D11CaptureFramePool (monitor crop or CreateForWindow)
+  │         -> D3D11 staging readback (BGRA) + InkBoard (tiny-skia) compositing
+  │         ├─ MP4: BT.601 limited-range BGRA -> NV12 -> Media Foundation IMFSinkWriter (H.264)
+  │         └─ GIF: downscale > 1280 px -> 5-bit median-cut palette + LZW + delta bbox patches
+  └─ Audio (MP4): WASAPI shared-mode eRender loopback + eCapture mic (selected or default endpoint)
+                  -> decode F32/I16 -> linear resample 48 kHz stereo -> mic RMS + mute silence
+                  -> clamped i16 mix -> IMFSinkWriter AAC (48 kHz, stereo, 192 kbps)
+  ▼ Stop
+finalize container -> copy file path as CF_HDROP -> thumbnail toast (click opens Explorer)
+```
+
+**Capture isolation and window tracking.** Both `RecFrameWin` and `RecInkWin` set
+`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, so the border and interactive canvas never
+leak into the WGC feed. Live ink strokes (`Pen`, `Arrow`, `Rect`, and fading `Laser` trails) are
+stored in a shared `InkBoard` and composited directly onto each BGRA video frame with `tiny-skia`.
+For window targets, `RecFrameWin` and `RecInkWin` track `DWMWA_EXTENDED_FRAME_BOUNDS` on the bar's
+tick timer, hiding when the window is minimized and letterboxing resized frames to the locked
+output dimensions.
+
+**Audio device selection, sync, and live mute.** `snaprkaps-record` enumerates
+active WASAPI endpoints via `IMMDeviceEnumerator` and `IPropertyStore` (`PKEY_Device_FriendlyName`),
+falling back to `GetDefaultAudioEndpoint` if a chosen device disconnects before start. During MP4
+recording, `AudioMixer` continuously drains both WASAPI streams on the recording loop—even when
+`Paused` (discarded) or live `Mic` mute is toggled (emitting silence while still computing or
+zeroing RMS level `0..=1000`)—so audio packets never drift out of sync with the video clock.
+
+**Offline Media Foundation encoding.** `Mp4Encoder` initializes Media Foundation with
+`MFSTARTUP_NOSOCKET`, trying hardware transforms first and falling back to software MFTs cleanly.
+The GIF89a encoder is pure safe Rust with no external C dependencies.
+
 ## Crates
 
 | Crate | Responsibility | `unsafe` |
@@ -229,10 +287,11 @@ taken, so nothing is overwritten. Failures come back to the UI thread as a warni
 | `snaprkaps-capture` | Direct3D 11 device, monitor enumeration, Windows.Graphics.Capture into one canvas texture, GPU readback of a region. | Win32/COM calls |
 | `snaprkaps-overlay` | The overlay window and its Direct2D + DirectComposition renderer. | Win32/COM calls |
 | `snaprkaps-clipboard` | Writing `CF_DIBV5` with a single copy, plus PNG and text for the editor. | Win32 calls |
-| `snaprkaps-annotate` | The editor model: shapes, tools, undo/redo, CPU render and export, PNG encoding, font fallback. | forbidden |
-| `snaprkaps-editor` | Editor windows on their own thread: Win32, Direct3D 11 swap chains, egui + phantom-kit, copy and save. | Win32/COM calls |
+| `snaprkaps-annotate` | The editor model: shapes, tools, undo/redo, `rustybuzz` Thai OpenType shaping, CPU render and export, PNG encoding, font fallback. | forbidden |
+| `snaprkaps-editor` | Editor windows on their own thread: Win32, Direct3D 11 swap chains, egui + phantom-kit, offline `Windows.Media.Ocr`, copy and save. | Win32/COM calls |
+| `snaprkaps-record` | Streaming MP4 (Media Foundation H.264 + AAC) and pure Rust GIF89a recording, WGC frame readback, WASAPI audio capture/mixing, live `InkBoard` compositing. | Win32/COM/MF calls |
 | `snaprkaps-settings` | Settings file reader and writer, shortcut rules, start-with-Windows logic, auto-save writer thread. | forbidden |
-| `snaprkaps-app` | The `SnaprKaps` binary: single instance, global hotkey, tray icon, toast, message loop, capture flow. | Win32 calls |
+| `snaprkaps-app` | The `SnaprKaps` binary: single instance, global hotkeys, tray icon, toast, message loop, capture and recording flow. | Win32 calls |
 | `snaprkaps-bench` | Measures SnaprKaps and the Snipping Tool from outside with the same synthetic input. | Win32 calls |
 
 Rules: logic that can be pure goes in `snaprkaps-core` and gets unit tests. Each `unsafe` block has
@@ -274,5 +333,4 @@ never read or touched.
 
 ## Not done yet
 
-HDR tone mapping, scrolling capture, OCR, pinning, screen recording and Thai text shaping in
-the editor are planned for later work.
+HDR tone mapping, scrolling capture, capture history, and pinning are planned for later work.

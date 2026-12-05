@@ -8,12 +8,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Phase 3 Screen Recording (`snaprkaps-record`, `Ctrl+Alt+V` or Capture Bar)**:
+  - Region, window-locked (tracks moves/resizes via `DWMWA_EXTENDED_FRAME_BOUNDS` and hides when
+    minimized), and monitor-inset fullscreen selection.
+  - Interactive Setup border handles to resize or move a Region selection before starting, plus a
+    target badge to reselect.
+  - Streaming **MP4** (Windows Media Foundation `IMFSinkWriter` H.264 with optional 48 kHz stereo
+    AAC audio at 30/60 fps) and pure Rust **GIF89a** (15/20 fps, automatic downscaling above 1280 px
+    width, median-cut quantization, LZW, and delta patches).
+  - Live **Draw** tools (`Pen`, `Arrow`, `Rect`, fading `Laser`, 5 colors, `Undo`, `Clear`)
+    composited into the recorded video frames while keeping the bar and border excluded from
+    capture.
+  - `Pause` / `Resume`, `Stop`, automatic `CF_HDROP` clipboard file copy, and thumbnail toast.
+- **Audio device cycling and live Mic mute**:
+  - Enumerates active WASAPI playback and capture endpoints (`IMMDeviceEnumerator` +
+    `IPropertyStore`); right-click `Desktop` or `Mic` in the MP4 Setup bar to cycle devices, with
+    clean fallback to the default endpoint if disconnected.
+  - Live `Mic` mute toggle with a subtle RMS activity bar during recording while continuing to
+    drain WASAPI packets so audio and video remain synchronized.
+- **Offline Windows OCR (`snaprkaps-editor`)**:
+  - Toolbar **OCR** button extracts text 100% offline using `Windows.Media.Ocr` on the current or
+    cropped image and copies recognized text to the clipboard, with non-blocking notices when no
+    text is found or no OCR language pack is installed.
 - Yellow bear `SnaprKaps` application icon holding an app window with crop marks
   (16–256 px, with pixel-grid drawings at 16–32 px), embedded into `SnaprKaps.exe`, the tray
   icon, editor windows, and the About page.
 - Standard About tab for `sakudone.studio` with the app icon, version + commit hash and
   one-click diagnostic copy, 100% offline privacy statement, GitHub/Issue/Privacy links,
   and an expandable list of third-party open-source notices.
+
+### Fixed
+
+- **Thai OpenType text shaping (`snaprkaps-annotate`)**: text annotations now shape character
+  runs with `rustybuzz` (GSUB/GPOS) before `ab_glyph` rasterization across the system font
+  fallback chain under `#![forbid(unsafe_code)]`, so stacked Thai vowels, tone marks, and
+  combining characters align cleanly both live and on export.
 
 ### Changed
 

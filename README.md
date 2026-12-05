@@ -6,8 +6,9 @@ Press **Ctrl+Alt+S**, drag over any part of any monitor (or click a window), let
 image is already on the clipboard. A thumbnail then appears in the corner; click it to draw
 arrows, boxes, text, numbered steps or blur on the capture.
 
-> Status: early. Region and window capture, the annotation editor, settings and auto-save
-> work. Scrolling capture, OCR, pinning and screen recording are planned.
+> Status: active. Region and window capture, the annotation editor (with Thai text shaping and
+> offline OCR), screen recording (MP4 and GIF), settings and auto-save work. Scrolling capture
+> and capture history remain future work.
 
 ## Why
 
@@ -116,6 +117,7 @@ SnaprKaps with Windows**. Closing it part way keeps the defaults and it does not
 | Ctrl+Alt+F | Capture the screen under the pointer at once |
 | Ctrl+Alt+R | Capture the same region again |
 | Ctrl+Alt+E | Open the last capture in the editor |
+| Ctrl+Alt+V | Start or stop screen recording |
 
 The image goes to the clipboard first. Then a thumbnail appears in the bottom-right corner of
 that monitor for 4 seconds (it stays while the pointer is on it). It never takes focus and is
@@ -162,6 +164,39 @@ hint line under the bar, fading it until the pointer is on it, one screen button
 one per monitor, 4 or 6 app buttons, top or bottom, and the short animations.
 
 A protected window (for example video with DRM) may come out black; Windows decides that.
+
+### Screen Recording
+
+Press **Ctrl+Alt+V** (or toggle the **Record MP4 / GIF** button on the Capture Bar, or press
+**Ctrl+Alt+V** while the bar is open) to pick what to record:
+
+- **Region**: drag any rectangle (at least 16 × 16 pixels; rounded to even dimensions). Before
+  clicking **Record**, drag the frame's edges or corners to resize it, or drag the border ring to
+  move it.
+- **Window lock**: click a window (or pick an app from the Capture Bar) to lock onto that window;
+  the recording border and canvas follow moves and resizes and hide if the window is minimized.
+- **Fullscreen**: pick a monitor or the all-screens button in Record mode to select the monitor
+  with the border inset inside the screen edges.
+
+The floating **Setup** bar lets you pick:
+
+- **Format & FPS**: `MP4` (H.264 + optional AAC audio at `30` or `60` fps) or `GIF` (animated
+  GIF89a at `15` or `20` fps; wider captures are scaled down to 1280 px wide).
+- **Audio** (`MP4` only): toggle `Desktop` (WASAPI loopback) and `Mic`. When multiple active
+  devices exist, **right-click** `Desktop` or `Mic` to cycle through them.
+- Click the target badge on the left to reselect, or **×** / `Ctrl+Alt+V` to cancel.
+
+While recording, the bar shows elapsed time, **Draw**, **Pause** / **Resume**, **Stop** (or
+press `Ctrl+Alt+V`), and—when recording `MP4` with `Mic` enabled—a live **Mic** mute toggle with
+an activity meter bar:
+
+- **Draw**: toggle live annotation mode to sketch directly on screen with **Pen**, **Arrow**,
+  **Rect**, and a fading **Laser** pointer in 5 colours, plus **Undo** and **Clear**. Strokes are
+  composited into the recorded frames without capturing the floating bar or border frame.
+- **Delivery**: recordings are saved to your recordings folder (`Pictures\SnaprKaps` by default, or
+  your configured auto-save folder) as `SnaprKaps_YYYY-MM-DD_HH-MM-SS.mp4` / `.gif`, copied to
+  the clipboard as a file drop (`CF_HDROP`) for direct pasting, and shown in a thumbnail toast
+  (click to open in Explorer).
 
 ### Frame
 
@@ -214,8 +249,13 @@ the thumbnail, file name and folder (click to open Explorer with the file select
 keep the window open and show the reason. Blur and pixelate are baked into the exported pixels,
 so the hidden content cannot be recovered from the file.
 
-Known limit: text is drawn without a shaping engine, so stacked Thai vowels and tone marks can
-sit slightly off.
+Text annotations use `rustybuzz` OpenType shaping (with `ab_glyph` rasterization across the system
+font fallback chain), so stacked Thai vowels, tone marks, and combining characters align cleanly
+both live and on export.
+
+The toolbar **OCR** button extracts text from the current (or cropped) image 100% offline via
+`Windows.Media.Ocr` and copies the recognized text directly to the clipboard, or shows a brief
+status notice if no text is found or no OCR language pack is installed.
 
 ### Settings
 
@@ -333,11 +373,12 @@ crates/
   snaprkaps-core       pure logic: geometry, DPI, selection, window picking, DIB encoding (no unsafe)
   snaprkaps-capture    D3D11 device, monitors, window list, Windows.Graphics.Capture, readback
   snaprkaps-overlay    overlay window, Direct2D + DirectComposition
-  snaprkaps-clipboard  CF_DIBV5 (+ PNG) in one copy
-  snaprkaps-annotate   editor model: shapes, tools, undo, render and export (no unsafe)
-  snaprkaps-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit
+  snaprkaps-clipboard  CF_DIBV5 (+ PNG), plain text, and CF_HDROP file copy
+  snaprkaps-annotate   editor model: shapes, tools, undo, Thai OpenType shaping, render and export (no unsafe)
+  snaprkaps-editor     editor windows: Win32 + Direct3D 11 + egui with phantom-kit, offline OCR
+  snaprkaps-record     streaming MP4 (H.264 + AAC) and GIF89a screen recording, WASAPI audio, live ink
   snaprkaps-settings   settings file, shortcut rules and auto-save writer (no unsafe)
-  snaprkaps-app        the SnaprKaps binary: hotkey, tray, toast, capture flow
+  snaprkaps-app        the SnaprKaps binary: hotkey, tray, toast, capture and recording flow
   snaprkaps-bench      latency benchmark for SnaprKaps and the Snipping Tool
 ```
 
