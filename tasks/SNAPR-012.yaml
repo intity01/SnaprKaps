@@ -25,8 +25,8 @@ swarm_slices:
     owns:
       - "crates/snaprkaps-editor/src/ocr.rs"
       - "crates/snaprkaps-editor/src/lib.rs"
+      - "crates/snaprkaps-editor/src/bar.rs"
       - "crates/snaprkaps-editor/src/toolbar.rs"
-      - "crates/snaprkaps-editor/src/toolbar_action.rs"
       - "crates/snaprkaps-editor/src/ui.rs"
       - "crates/snaprkaps-editor/src/output.rs"
   - worker: "rec-audio"
