@@ -36,6 +36,7 @@ swarm_slices:
       - "crates/snaprkaps-record/src/audio.rs"
       - "crates/snaprkaps-record/src/audio_devices.rs"
       - "crates/snaprkaps-record/src/session.rs"
+      - "crates/snaprkaps-record/tests/live_record.rs"
       - "crates/snaprkaps-app/src/rec/bar_cmd.rs"
       - "crates/snaprkaps-app/src/rec/bar_layout.rs"
       - "crates/snaprkaps-app/src/rec/bar_draw.rs"
@@ -62,7 +63,7 @@ scope:
   allowed_paths:
     - "crates/snaprkaps-annotate/src/**"
     - "crates/snaprkaps-editor/src/**"
-    - "crates/snaprkaps-record/src/**"
+    - "crates/snaprkaps-record/**"
     - "crates/snaprkaps-app/src/**"
     - "README.md"
     - "docs/ARCHITECTURE.md"
