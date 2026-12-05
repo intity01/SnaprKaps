@@ -4,7 +4,7 @@ use snaprkaps_annotate::{png, Image};
 use snaprkaps_record::{AudioConfig, InkBoard, InkTool, RecordFormat, INK_COLORS};
 use windows::Win32::Graphics::Gdi::*;
 
-use super::super::bar_layout::{layout_bar, BarPhase, BarViewState};
+use super::super::bar_layout::{layout_bar, BarCmd, BarPhase, BarViewState, BtnKind};
 use super::paint_bar;
 
 fn render_bar_image(state: &BarViewState, dpi: u32) -> Image {
@@ -59,6 +59,10 @@ fn renders_setup_and_live_recording_bar_previews() {
             system: true,
             mic: false,
         },
+        system_device: None,
+        mic_device: None,
+        mic_muted: false,
+        mic_level_milli: 0,
         elapsed_ms: 0,
         paused: false,
         draw_on: false,
@@ -82,6 +86,10 @@ fn renders_setup_and_live_recording_bar_previews() {
             system: true,
             mic: true,
         },
+        system_device: None,
+        mic_device: None,
+        mic_muted: false,
+        mic_level_milli: 420,
         elapsed_ms: 12_400,
         paused: false,
         draw_on: true,
@@ -166,4 +174,89 @@ fn renders_setup_and_live_recording_bar_previews() {
         )
         .expect("write preview-rec-frame.png");
     }
+}
+
+#[test]
+fn setup_device_tag_and_live_mic_mute_button_layout() {
+    let base = BarViewState {
+        phase: BarPhase::Setup,
+        target_label: "1280×720".into(),
+        format: RecordFormat::Mp4,
+        fps: 30,
+        audio: AudioConfig {
+            system: true,
+            mic: true,
+        },
+        system_device: None,
+        mic_device: None,
+        mic_muted: false,
+        mic_level_milli: 0,
+        elapsed_ms: 0,
+        paused: false,
+        draw_on: false,
+        tool: InkTool::Pen,
+        color_idx: 0,
+        thai: false,
+        hover_idx: None,
+    };
+    let plain_setup = layout_bar(&base, 96);
+    let with_dev = layout_bar(
+        &BarViewState {
+            mic_device: Some("Microphone (USB)".into()),
+            ..base.clone()
+        },
+        96,
+    );
+    let mic_btn = with_dev
+        .buttons
+        .iter()
+        .find(|b| b.cmd == BarCmd::ToggleMicAudio)
+        .expect("mic toggle button");
+    assert_eq!(mic_btn.label, "Mic · USB");
+    assert!(with_dev.width > plain_setup.width);
+
+    let live_unmuted = BarViewState {
+        phase: BarPhase::Recording,
+        mic_level_milli: 450,
+        ..base.clone()
+    };
+    let live_layout = layout_bar(&live_unmuted, 96);
+    assert!(live_layout.buttons.iter().any(|b| {
+        b.cmd == BarCmd::ToggleMicMute
+            && b.label == "Mic"
+            && matches!(
+                b.kind,
+                BtnKind::MicMute {
+                    muted: false,
+                    level_milli: 450
+                }
+            )
+    }));
+    let live_img = render_bar_image(&live_unmuted, 96);
+    assert!(live_img.width > 200);
+
+    let live_muted = layout_bar(
+        &BarViewState {
+            mic_muted: true,
+            ..live_unmuted
+        },
+        96,
+    );
+    assert!(live_muted
+        .buttons
+        .iter()
+        .any(|b| b.cmd == BarCmd::ToggleMicMute && b.label == "Muted"));
+
+    let gif_live = layout_bar(
+        &BarViewState {
+            phase: BarPhase::Recording,
+            format: RecordFormat::Gif,
+            ..base
+        },
+        96,
+    );
+    assert!(!gif_live
+        .buttons
+        .iter()
+        .any(|b| b.cmd == BarCmd::ToggleMicMute));
 }

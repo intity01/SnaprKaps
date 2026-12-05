@@ -1,6 +1,8 @@
 //! Command dispatch and timer tick handling for `RecordController`.
 
-use snaprkaps_record::{RecordFormat, RecordOutput, RecordTarget};
+use snaprkaps_record::{
+    list_audio_devices, next_device_id, RecordFormat, RecordOutput, RecordTarget,
+};
 
 use super::bar_layout::{BarCmd, BarPhase};
 use super::bar_win::{CMD_FRAME_CHANGED, CMD_TICK};
@@ -62,6 +64,20 @@ impl RecordController {
             {
                 self.view.audio.mic = !self.view.audio.mic;
             }
+            BarCmd::CycleSystemDevice
+                if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>
+            {
+                let (id, name) = cycle_device(true, self.audio_devices.system_id.as_deref());
+                self.audio_devices.system_id = id;
+                self.view.system_device = name;
+            }
+            BarCmd::CycleMicDevice
+                if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>
+            {
+                let (id, name) = cycle_device(false, self.audio_devices.mic_id.as_deref());
+                self.audio_devices.mic_id = id;
+                self.view.mic_device = name;
+            }
             BarCmd::Reselect if self.view.phase == BarPhase::Setup => {
                 self.cancel();
                 return Action::Reselect;
@@ -79,6 +95,19 @@ impl RecordController {
                 self.ink_win.set_draw_mode(self.view.draw_on);
             }
             BarCmd::TogglePause if self.view.phase == BarPhase::Recording => self.toggle_pause(),
+            BarCmd::ToggleMicMute
+                if self.view.phase == BarPhase::Recording
+                    && self.view.format == RecordFormat::Mp4
+                    && self.view.audio.mic =>
+            {
+                self.view.mic_muted = !self.view.mic_muted;
+                if self.view.mic_muted {
+                    self.view.mic_level_milli = 0;
+                }
+                if let Some(rec) = &self.recorder {
+                    rec.set_mic_muted(self.view.mic_muted);
+                }
+            }
             BarCmd::Stop => {
                 self.stop();
                 return Action::None;
@@ -128,6 +157,8 @@ impl RecordController {
             let stats = rec.stats();
             self.view.elapsed_ms = stats.elapsed_ms;
             self.view.paused = stats.paused;
+            self.view.mic_muted = stats.mic_muted;
+            self.view.mic_level_milli = stats.mic_level_milli;
         }
         if let RecordTarget::Window { hwnd } = self.target {
             if is_window_minimized(hwnd) {
@@ -157,4 +188,14 @@ impl RecordController {
             self.bar_win.update(self.view.clone());
         }
     }
+}
+
+fn cycle_device(loopback: bool, current: Option<&str>) -> (Option<String>, Option<String>) {
+    let devs = list_audio_devices(loopback);
+    let next_id = next_device_id(&devs, current);
+    let name = next_id
+        .as_deref()
+        .and_then(|id| devs.iter().find(|d| d.id == id))
+        .map(|d| d.name.clone());
+    (next_id, name)
 }

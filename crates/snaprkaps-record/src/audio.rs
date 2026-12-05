@@ -2,8 +2,9 @@
 
 use std::collections::VecDeque;
 
+use windows::core::HSTRING;
 use windows::Win32::Media::Audio::{
-    eCapture, eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
+    eCapture, eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator,
     MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED,
     AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVE_FORMAT_PCM,
 };
@@ -14,7 +15,7 @@ use crate::audio_mix::{
     decode_to_stereo_f32, mix_to_i16, resample_stereo, SampleFmt, CHUNK_FRAMES, MAX_RING_SAMPLES,
     TARGET_RATE,
 };
-use crate::model::AudioConfig;
+use crate::model::{AudioConfig, AudioDeviceSelection};
 
 const WAVE_FORMAT_IEEE_FLOAT_TAG: u16 = 3;
 const WAVE_FORMAT_EXTENSIBLE_TAG: u16 = 0xFFFE;
@@ -39,23 +40,37 @@ struct WasapiStream {
 }
 
 impl WasapiStream {
-    fn open(loopback: bool) -> Result<Self, String> {
+    fn open(loopback: bool, device_id: Option<&str>) -> Result<Self, String> {
         let (flow, flags) = if loopback {
             (eRender, AUDCLNT_STREAMFLAGS_LOOPBACK)
         } else {
             (eCapture, 0)
         };
-        // SAFETY: creating WASAPI device enumerator, opening default endpoint in shared mode.
+        // SAFETY: creating WASAPI device enumerator, opening chosen or default endpoint.
         unsafe {
             let enumerator: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
                     .map_err(|e| format!("MMDeviceEnumerator: {e}"))?;
+            if let Some(dev) =
+                device_id.and_then(|id| enumerator.GetDevice(&HSTRING::from(id)).ok())
+            {
+                if let Ok(stream) = Self::open_device(&dev, flags) {
+                    return Ok(stream);
+                }
+            }
             let device = enumerator
                 .GetDefaultAudioEndpoint(flow, eConsole)
                 .map_err(|e| format!("GetDefaultAudioEndpoint: {e}"))?;
+            Self::open_device(&device, flags)
+        }
+    }
+
+    unsafe fn open_device(device: &IMMDevice, flags: u32) -> Result<Self, String> {
+        // SAFETY: caller provides a valid COM apartment and live `IMMDevice`.
+        unsafe {
             let client: IAudioClient = device
                 .Activate(CLSCTX_ALL, None)
-                .map_err(|e| format!("Activate IAudioClient: {e}"))?;
+                .map_err(|e| format!("Activate: {e}"))?;
             let raw_fmt = client
                 .GetMixFormat()
                 .map_err(|e| format!("GetMixFormat: {e}"))?;
@@ -64,17 +79,14 @@ impl WasapiStream {
             let sample_rate = wf.nSamplesPerSec.max(1);
             let channels = usize::from(wf.nChannels.max(1));
             let fmt = detect_sample_fmt(raw_fmt, &wf)
-                .ok_or_else(|| "Unsupported WASAPI mix format".to_string())?;
-
+                .ok_or_else(|| "Unsupported WASAPI format".to_string())?;
             client
                 .Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, raw_fmt, None)
-                .map_err(|e| format!("IAudioClient::Initialize: {e}"))?;
+                .map_err(|e| format!("Initialize: {e}"))?;
             let capture: IAudioCaptureClient = client
                 .GetService()
-                .map_err(|e| format!("GetService IAudioCaptureClient: {e}"))?;
-            client
-                .Start()
-                .map_err(|e| format!("IAudioClient::Start: {e}"))?;
+                .map_err(|e| format!("GetService: {e}"))?;
+            client.Start().map_err(|e| format!("Start: {e}"))?;
             Ok(Self {
                 client,
                 capture,
@@ -86,20 +98,16 @@ impl WasapiStream {
     }
 
     fn drain(&self, ring: &mut VecDeque<f32>) {
-        let block_align = self.channels
-            * match self.fmt {
-                SampleFmt::F32 => 4,
-                SampleFmt::I16 => 2,
+        let block = self.channels
+            * if matches!(self.fmt, SampleFmt::F32) {
+                4
+            } else {
+                2
             };
         // SAFETY: draining queued WASAPI capture packets cleanly on this thread.
         unsafe {
-            while let Ok(pkt) = self.capture.GetNextPacketSize() {
-                if pkt == 0 {
-                    break;
-                }
-                let mut ptr = std::ptr::null_mut();
-                let mut frames = 0u32;
-                let mut flags = 0u32;
+            while self.capture.GetNextPacketSize().unwrap_or(0) > 0 {
+                let (mut ptr, mut frames, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);
                 if self
                     .capture
                     .GetBuffer(&mut ptr, &mut frames, &mut flags, None, None)
@@ -109,16 +117,15 @@ impl WasapiStream {
                 }
                 if frames > 0 {
                     if (flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) != 0 || ptr.is_null() {
-                        let silence = ((frames as u64 * u64::from(TARGET_RATE))
+                        let n = ((frames as u64 * u64::from(TARGET_RATE))
                             / u64::from(self.sample_rate))
                         .max(1) as usize
                             * 2;
-                        ring.extend(std::iter::repeat_n(0.0f32, silence));
+                        ring.extend(std::iter::repeat_n(0.0f32, n));
                     } else {
-                        let bytes = std::slice::from_raw_parts(ptr, frames as usize * block_align);
+                        let bytes = std::slice::from_raw_parts(ptr, frames as usize * block);
                         let stereo = decode_to_stereo_f32(bytes, self.fmt, self.channels);
-                        let resampled = resample_stereo(&stereo, self.sample_rate, TARGET_RATE);
-                        ring.extend(resampled);
+                        ring.extend(resample_stereo(&stereo, self.sample_rate, TARGET_RATE));
                     }
                 }
                 let _ = self.capture.ReleaseBuffer(frames);
@@ -166,18 +173,21 @@ pub struct AudioMixer {
     scratch_mic: Vec<f32>,
 }
 
+fn open_stream(
+    enabled: bool,
+    loopback: bool,
+    id: Option<&str>,
+) -> Option<(WasapiStream, VecDeque<f32>)> {
+    enabled
+        .then(|| WasapiStream::open(loopback, id).ok())
+        .flatten()
+        .map(|s| (s, VecDeque::new()))
+}
+
 impl AudioMixer {
-    pub fn open(cfg: AudioConfig) -> Option<Self> {
-        let sys = cfg
-            .system
-            .then(|| WasapiStream::open(true).ok())
-            .flatten()
-            .map(|s| (s, VecDeque::new()));
-        let mic = cfg
-            .mic
-            .then(|| WasapiStream::open(false).ok())
-            .flatten()
-            .map(|s| (s, VecDeque::new()));
+    pub fn open(cfg: AudioConfig, devs: &AudioDeviceSelection) -> Option<Self> {
+        let sys = open_stream(cfg.system, true, devs.system_id.as_deref());
+        let mic = open_stream(cfg.mic, false, devs.mic_id.as_deref());
         if sys.is_none() && mic.is_none() {
             return None;
         }
@@ -191,55 +201,95 @@ impl AudioMixer {
     }
 
     pub fn discard(&mut self) {
-        if let Some((s, q)) = &mut self.sys {
-            s.drain(q);
-            q.clear();
-        }
-        if let Some((s, q)) = &mut self.mic {
-            s.drain(q);
-            q.clear();
+        for slot in [&mut self.sys, &mut self.mic].into_iter().flatten() {
+            slot.0.drain(&mut slot.1);
+            slot.1.clear();
         }
     }
 
-    pub fn drain_chunks(&mut self, active_ns: u128) -> Vec<(Vec<i16>, i64, i64)> {
-        if let Some((s, q)) = &mut self.sys {
-            s.drain(q);
-        }
-        if let Some((s, q)) = &mut self.mic {
-            s.drain(q);
+    pub fn drain_chunks(
+        &mut self,
+        active_ns: u128,
+        mic_muted: bool,
+    ) -> (Vec<(Vec<i16>, i64, i64)>, u16) {
+        for slot in [&mut self.sys, &mut self.mic].into_iter().flatten() {
+            slot.0.drain(&mut slot.1);
         }
         let target_frames = ((active_ns * u128::from(TARGET_RATE)) / 1_000_000_000) as u64;
         let samples_per_chunk = CHUNK_FRAMES * 2;
         let mut out = Vec::new();
+        let mut peak_mic = 0u16;
         let dur_100ns = (CHUNK_FRAMES as i64 * 10_000_000) / i64::from(TARGET_RATE);
 
         while self.emitted_frames + CHUNK_FRAMES as u64 <= target_frames {
-            pop_padded(
-                self.sys.as_mut().map(|(_, q)| q),
-                samples_per_chunk,
-                &mut self.scratch_sys,
-            );
-            pop_padded(
-                self.mic.as_mut().map(|(_, q)| q),
-                samples_per_chunk,
-                &mut self.scratch_mic,
-            );
+            pop_padded(&mut self.sys, samples_per_chunk, &mut self.scratch_sys);
+            pop_padded(&mut self.mic, samples_per_chunk, &mut self.scratch_mic);
             let mut pcm = Vec::new();
-            mix_to_i16(&self.scratch_sys, &self.scratch_mic, &mut pcm);
+            let lvl = mix_chunk_samples(
+                &self.scratch_sys,
+                &mut self.scratch_mic,
+                mic_muted,
+                &mut pcm,
+            );
+            peak_mic = peak_mic.max(lvl);
             let pts_100ns = (self.emitted_frames as i64 * 10_000_000) / i64::from(TARGET_RATE);
             out.push((pcm, pts_100ns, dur_100ns));
             self.emitted_frames += CHUNK_FRAMES as u64;
         }
-        out
+        (out, peak_mic)
     }
 }
 
-fn pop_padded(ring: Option<&mut VecDeque<f32>>, count: usize, dst: &mut Vec<f32>) {
+/// Computes normalized mic RMS activity in `0..=1000`.
+pub fn mic_rms_milli(samples: &[f32]) -> u16 {
+    if samples.is_empty() {
+        return 0;
+    }
+    let sum_sq: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    let rms = (sum_sq / samples.len() as f64).sqrt();
+    (rms * 1000.0).round().clamp(0.0, 1000.0) as u16
+}
+
+fn mix_chunk_samples(sys: &[f32], mic: &mut [f32], mic_muted: bool, pcm: &mut Vec<i16>) -> u16 {
+    let level = if mic_muted {
+        mic.fill(0.0);
+        0
+    } else {
+        mic_rms_milli(mic)
+    };
+    mix_to_i16(sys, mic, pcm);
+    level
+}
+
+fn pop_padded(slot: &mut Option<(WasapiStream, VecDeque<f32>)>, count: usize, dst: &mut Vec<f32>) {
     dst.clear();
-    let Some(q) = ring else { return };
+    let Some((_, q)) = slot else { return };
     let take = q.len().min(count);
     dst.extend(q.drain(..take));
     if take < count {
         dst.resize(count, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rms_and_muted_silence_work_cleanly() {
+        assert_eq!(mic_rms_milli(&[]), 0);
+        assert_eq!(mic_rms_milli(&[0.0; 8]), 0);
+        assert_eq!(mic_rms_milli(&[0.5, -0.5, 0.5, -0.5]), 500);
+        assert_eq!(mic_rms_milli(&[1.5, -1.5]), 1000);
+
+        let sys = [0.25f32, -0.25, 0.25, -0.25];
+        let mut mic = [0.5f32, -0.5, 0.5, -0.5];
+        let mut pcm = Vec::new();
+        let lvl = mix_chunk_samples(&sys, &mut mic, true, &mut pcm);
+        assert_eq!(lvl, 0);
+        assert_eq!(mic, [0.0; 4]);
+        let mut expected = Vec::new();
+        mix_to_i16(&sys, &[0.0; 4], &mut expected);
+        assert_eq!(pcm, expected);
     }
 }

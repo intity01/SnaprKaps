@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use super::super::bar_draw::paint_bar;
-use super::super::bar_layout::hit_test;
+use super::super::bar_layout::{hit_test, BarCmd};
 use super::{BAR, CMD_TICK, TICK_TIMER};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -53,6 +53,8 @@ pub(super) extern "system" fn wndproc(
         }
         WM_LBUTTONDOWN => on_lbutton_down(hwnd, lparam),
         WM_LBUTTONUP => on_lbutton_up(lparam),
+        WM_RBUTTONDOWN => {}
+        WM_RBUTTONUP => on_rbutton_up(lparam),
         WM_TIMER if wparam.0 == TICK_TIMER => {
             let target = BAR.with(|s| {
                 let g = s.borrow();
@@ -163,6 +165,25 @@ fn on_lbutton_up(lparam: LPARAM) {
     });
     if let Some((owner, msg, code)) = fire {
         // SAFETY: posting button command to main UI window after dropping borrow.
+        let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(code), LPARAM(0)) };
+    }
+}
+
+fn on_rbutton_up(lparam: LPARAM) {
+    let (x, y) = pt_in(lparam);
+    let fire = BAR.with(|s| {
+        let g = s.borrow();
+        let st = g.as_ref()?;
+        let idx = hit_test(&st.layout.buttons, x, y)?;
+        let cmd = match st.layout.buttons[idx].cmd {
+            BarCmd::ToggleSystemAudio => BarCmd::CycleSystemDevice,
+            BarCmd::ToggleMicAudio => BarCmd::CycleMicDevice,
+            _ => return None,
+        };
+        Some((st.owner, st.cmd_msg, cmd.encode()))
+    });
+    if let Some((owner, msg, code)) = fire {
+        // SAFETY: posting device-cycle command to main UI window after dropping borrow.
         let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(code), LPARAM(0)) };
     }
 }

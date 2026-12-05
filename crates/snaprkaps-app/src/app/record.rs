@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use snaprkaps_capture::monitors;
 use snaprkaps_core::{Desktop, Point, Rect};
-use snaprkaps_record::{even_dimensions, RecordOutput, RecordTarget};
+use snaprkaps_record::{even_dimensions, AudioDeviceSelection, RecordOutput, RecordTarget};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindow, PostMessageW};
 
@@ -14,6 +14,23 @@ use crate::rec::{window_rect, Action, RecordController, SetupParams};
 use crate::{config, host};
 
 static RECORD_DONE: Mutex<Option<Result<RecordOutput, String>>> = Mutex::new(None);
+static RECORD_AUDIO_DEVS: Mutex<AudioDeviceSelection> = Mutex::new(AudioDeviceSelection {
+    system_id: None,
+    mic_id: None,
+});
+
+fn load_audio_devices() -> AudioDeviceSelection {
+    RECORD_AUDIO_DEVS
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+fn save_audio_devices(devs: AudioDeviceSelection) {
+    if let Ok(mut g) = RECORD_AUDIO_DEVS.lock() {
+        *g = devs;
+    }
+}
 
 fn record_done_hook(owner: HWND) -> impl FnOnce(Result<RecordOutput, String>) + Send + 'static {
     let raw = owner.0 as isize;
@@ -169,6 +186,7 @@ impl App {
             format: self.last_rec_format,
             fps: self.last_rec_fps,
             audio: self.last_rec_audio,
+            audio_devices: load_audio_devices(),
             thai,
             monitor_idx,
             monitor_count,
@@ -193,6 +211,7 @@ impl App {
                     self.last_rec_format = ctrl.current_format();
                     self.last_rec_fps = ctrl.current_fps();
                     self.last_rec_audio = ctrl.current_audio();
+                    save_audio_devices(ctrl.current_audio_devices());
                 }
                 trim_memory();
             }
@@ -201,6 +220,7 @@ impl App {
                     self.last_rec_format = ctrl.current_format();
                     self.last_rec_fps = ctrl.current_fps();
                     self.last_rec_audio = ctrl.current_audio();
+                    save_audio_devices(ctrl.current_audio_devices());
                 }
                 trim_memory();
                 self.begin_record();
@@ -216,6 +236,7 @@ impl App {
 
     fn cancel_recording(&mut self) {
         if let Some(mut ctrl) = self.record.take() {
+            save_audio_devices(ctrl.current_audio_devices());
             ctrl.cancel();
             trim_memory();
         }
@@ -227,6 +248,7 @@ impl App {
             self.last_rec_format = ctrl.current_format();
             self.last_rec_fps = ctrl.current_fps();
             self.last_rec_audio = ctrl.current_audio();
+            save_audio_devices(ctrl.current_audio_devices());
         }
         trim_memory();
         let Some(res) = res else { return };

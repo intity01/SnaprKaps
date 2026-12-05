@@ -68,6 +68,12 @@ impl AudioConfig {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AudioDeviceSelection {
+    pub system_id: Option<String>,
+    pub mic_id: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct RecordConfig {
     pub format: RecordFormat,
@@ -75,6 +81,7 @@ pub struct RecordConfig {
     pub output_dir: PathBuf,
     pub target: RecordTarget,
     pub audio: AudioConfig,
+    pub audio_devices: AudioDeviceSelection,
 }
 
 #[derive(Clone, Debug)]
@@ -91,6 +98,8 @@ pub struct RecordStats {
     pub elapsed_ms: u64,
     pub frames: u64,
     pub paused: bool,
+    pub mic_muted: bool,
+    pub mic_level_milli: u16,
 }
 
 /// Rounds dimensions down to even integers (required by H.264 / NV12), or `None` if `< 16`.

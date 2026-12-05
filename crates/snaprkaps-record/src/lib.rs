@@ -3,6 +3,7 @@
 #![cfg(windows)]
 
 pub mod audio;
+pub mod audio_devices;
 pub mod audio_mix;
 pub mod gif;
 mod gif_lzw;
@@ -16,9 +17,10 @@ pub mod scale;
 pub mod session;
 mod source;
 
+pub use audio_devices::{list_audio_devices, next_device_id, short_device_name, AudioDevice};
 pub use ink::{InkBoard, InkTool, INK_COLORS, LASER_TTL_MS};
 pub use model::{
-    even_dimensions, format_elapsed, h264_bitrate, next_output_path, AudioConfig, RecordConfig,
-    RecordFormat, RecordOutput, RecordStats, RecordTarget,
+    even_dimensions, format_elapsed, h264_bitrate, next_output_path, AudioConfig,
+    AudioDeviceSelection, RecordConfig, RecordFormat, RecordOutput, RecordStats, RecordTarget,
 };
 pub use session::Recorder;

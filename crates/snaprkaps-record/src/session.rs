@@ -1,6 +1,6 @@
 //! Background recording worker thread with atomic pause/stop/cancel, ink compositing & pacing.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -22,10 +22,12 @@ enum ActiveEncoder {
 
 struct Controls {
     paused: AtomicBool,
+    mic_muted: AtomicBool,
     stop: AtomicBool,
     cancel: AtomicBool,
     elapsed_ms: AtomicU64,
     frames: AtomicU64,
+    mic_level_milli: AtomicU16,
 }
 
 pub struct Recorder {
@@ -43,10 +45,12 @@ impl Recorder {
     ) -> Self {
         let ctrl = Arc::new(Controls {
             paused: AtomicBool::new(false),
+            mic_muted: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             elapsed_ms: AtomicU64::new(0),
             frames: AtomicU64::new(0),
+            mic_level_milli: AtomicU16::new(0),
         });
         let c = Arc::clone(&ctrl);
         let board = Arc::clone(&ink);
@@ -72,6 +76,13 @@ impl Recorder {
         self.ctrl.paused.store(paused, Ordering::SeqCst);
     }
 
+    pub fn set_mic_muted(&self, muted: bool) {
+        self.ctrl.mic_muted.store(muted, Ordering::SeqCst);
+        if muted {
+            self.ctrl.mic_level_milli.store(0, Ordering::SeqCst);
+        }
+    }
+
     pub fn stop(&self) {
         self.ctrl.stop.store(true, Ordering::SeqCst);
     }
@@ -89,6 +100,8 @@ impl Recorder {
             elapsed_ms: self.ctrl.elapsed_ms.load(Ordering::SeqCst),
             frames: self.ctrl.frames.load(Ordering::SeqCst),
             paused: self.ctrl.paused.load(Ordering::SeqCst),
+            mic_muted: self.ctrl.mic_muted.load(Ordering::SeqCst),
+            mic_level_milli: self.ctrl.mic_level_milli.load(Ordering::SeqCst),
         }
     }
 
@@ -129,7 +142,7 @@ fn run_worker(
 
     let _com = ComGuard::init()?;
     let mut audio = if cfg.format == RecordFormat::Mp4 && cfg.audio.any() {
-        AudioMixer::open(cfg.audio)
+        AudioMixer::open(cfg.audio, &cfg.audio_devices)
     } else {
         None
     };
@@ -175,6 +188,7 @@ fn run_worker(
             if let Some(a) = &mut audio {
                 a.discard();
             }
+            ctrl.mic_level_milli.store(0, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(40));
             last_tick = Instant::now();
             continue;
@@ -194,7 +208,14 @@ fn run_worker(
             ActiveEncoder::Mp4(m) => {
                 m.write_bgra(send_buf, pts_100ns, frame_dur_100ns)?;
                 if let Some(a) = &mut audio {
-                    for (pcm, a_pts, a_dur) in a.drain_chunks(active_ns) {
+                    let muted = ctrl.mic_muted.load(Ordering::SeqCst);
+                    let (chunks, mic_level) = a.drain_chunks(active_ns, muted);
+                    if muted {
+                        ctrl.mic_level_milli.store(0, Ordering::SeqCst);
+                    } else if !chunks.is_empty() {
+                        ctrl.mic_level_milli.store(mic_level, Ordering::SeqCst);
+                    }
+                    for (pcm, a_pts, a_dur) in chunks {
                         m.write_pcm_i16(&pcm, a_pts, a_dur)?;
                     }
                 }

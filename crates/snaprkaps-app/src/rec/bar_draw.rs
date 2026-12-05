@@ -14,69 +14,60 @@ pub fn paint_bar(hdc: HDC, dpi: u32, state: &BarViewState, layout: &BarLayout) {
     let (w, h) = (layout.width, layout.height);
     // SAFETY: drawing inside active GDI BeginPaint or offscreen DIB DC.
     unsafe {
-        let bg = CreateSolidBrush(COLORREF(BG_SURFACE));
-        FillRect(
-            hdc,
-            &RECT {
-                left: 0,
-                top: 0,
-                right: w,
-                bottom: h,
-            },
-            bg,
-        );
-        let _ = DeleteObject(bg.into());
+        let bg = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        fill_solid(hdc, bg, BG_SURFACE);
 
         // Quiet 2-column vertical grip.
-        let grip = CreateSolidBrush(COLORREF(0x004A_4343));
         for row in 0..3 {
             for col in 0..2 {
                 let (gx, gy) = (s(8) + col * s(4), s(14) + row * s(5));
-                FillRect(
+                fill_solid(
                     hdc,
-                    &RECT {
+                    RECT {
                         left: gx,
                         top: gy,
                         right: gx + s(2),
                         bottom: gy + s(2),
                     },
-                    grip,
+                    0x004A_4343,
                 );
             }
         }
-        let _ = DeleteObject(grip.into());
 
         for &t in &layout.tracks {
             fill_round(hdc, t, BG_TRACK, s(6));
         }
 
-        let div_brush = CreateSolidBrush(COLORREF(LINE_SUBTLE));
         for &dx in &layout.dividers {
-            FillRect(
+            fill_solid(
                 hdc,
-                &RECT {
+                RECT {
                     left: dx,
                     top: s(12),
                     right: dx + 1,
                     bottom: s(28),
                 },
-                div_brush,
+                LINE_SUBTLE,
             );
         }
         if state.phase == BarPhase::Recording && state.draw_on {
             let y = s(40);
-            FillRect(
+            fill_solid(
                 hdc,
-                &RECT {
+                RECT {
                     left: s(8),
                     top: y,
                     right: w - s(8),
                     bottom: y + 1,
                 },
-                div_brush,
+                LINE_SUBTLE,
             );
         }
-        let _ = DeleteObject(div_brush.into());
 
         SetBkMode(hdc, TRANSPARENT);
         match state.phase {
@@ -143,6 +134,62 @@ unsafe fn draw_status(hdc: HDC, dpi: u32, state: &BarViewState) {
     }
 }
 
+fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
+    let hv = |idle| if hovered { BG_HOVER } else { idle };
+    match kind {
+        BtnKind::Target => (Some(hv(BG_TRACK)), TEXT_PRIMARY, false, 400),
+        BtnKind::Segment { active: true } => (Some(BG_SEGMENT), TEXT_PRIMARY, false, 700),
+        BtnKind::Segment { active: false } => {
+            (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400)
+        }
+        BtnKind::Toggle { enabled: false, .. } => (None, TEXT_DISABLED, false, 400),
+        BtnKind::Toggle {
+            active: true,
+            enabled: true,
+        } => (Some(hv(BG_SEGMENT)), TEXT_PRIMARY, true, 400),
+        BtnKind::Toggle {
+            active: false,
+            enabled: true,
+        } => (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400),
+        BtnKind::MicMute { muted: true, .. } => (Some(hv(BG_TRACK)), TEXT_MUTED, false, 400),
+        BtnKind::MicMute { muted: false, .. } => (Some(hv(BG_SEGMENT)), TEXT_PRIMARY, false, 400),
+        BtnKind::Primary => (
+            Some(if hovered { ACCENT_HOVER } else { ACCENT_YELLOW }),
+            TEXT_ON_ACCENT,
+            false,
+            700,
+        ),
+        BtnKind::Stop => (
+            Some(if hovered { STOP_HOVER } else { STOP_CRIMSON }),
+            0x00FF_FFFF,
+            false,
+            700,
+        ),
+        BtnKind::Ghost => (
+            hovered.then_some(BG_HOVER),
+            if hovered { TEXT_PRIMARY } else { TEXT_MUTED },
+            false,
+            400,
+        ),
+        BtnKind::ColorChip { .. } => (None, TEXT_PRIMARY, false, 400),
+    }
+}
+
+unsafe fn stroke_round(hdc: HDC, r: RECT, width: i32, color: u32, radius: i32) {
+    // SAFETY: draws rounded outline with temporary pen and cleans up GDI objects.
+    unsafe {
+        let pen = CreatePen(PS_SOLID, width, COLORREF(color));
+        let (old_p, old_b) = (
+            SelectObject(hdc, pen.into()),
+            SelectObject(hdc, GetStockObject(NULL_BRUSH)),
+        );
+        let _ = RoundRect(hdc, r.left, r.top, r.right, r.bottom, radius, radius);
+        SelectObject(hdc, old_b);
+        SelectObject(hdc, old_p);
+        let _ = DeleteObject(pen.into());
+    }
+}
+
 unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
     let s = |v: i32| scale_px(v, dpi);
     let r = btn.rect;
@@ -154,103 +201,92 @@ unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
         } = btn.kind
         {
             let [cr, cg, cb, _] = INK_COLORS[color_idx % INK_COLORS.len()];
-            let col = u32::from(cr) | (u32::from(cg) << 8) | (u32::from(cb) << 16);
-            fill_round(hdc, r, col, s(3));
+            let rgb = u32::from(cr) | (u32::from(cg) << 8) | (u32::from(cb) << 16);
+            fill_round(hdc, r, rgb, s(3));
             if selected || hovered {
-                let ring_col = if selected { TEXT_PRIMARY } else { TEXT_MUTED };
-                let ring = CreatePen(PS_SOLID, if selected { 2 } else { 1 }, COLORREF(ring_col));
-                let old_p = SelectObject(hdc, ring.into());
-                let old_b = SelectObject(hdc, GetStockObject(NULL_BRUSH));
-                let _ = RoundRect(
-                    hdc,
-                    r.left - s(2),
-                    r.top - s(2),
-                    r.right + s(2),
-                    r.bottom + s(2),
-                    s(4),
-                    s(4),
-                );
-                SelectObject(hdc, old_b);
-                SelectObject(hdc, old_p);
-                let _ = DeleteObject(ring.into());
+                let pad = s(2);
+                let ring = RECT {
+                    left: r.left - pad,
+                    top: r.top - pad,
+                    right: r.right + pad,
+                    bottom: r.bottom + pad,
+                };
+                let col = if selected { TEXT_PRIMARY } else { TEXT_MUTED };
+                stroke_round(hdc, ring, if selected { 2 } else { 1 }, col, s(4));
             }
             return;
         }
-
-        let (fill, fg, underline, weight) = match btn.kind {
-            BtnKind::Target => (
-                Some(if hovered { BG_HOVER } else { BG_TRACK }),
-                TEXT_PRIMARY,
-                false,
-                400,
-            ),
-            BtnKind::Segment { active: true } => (Some(BG_SEGMENT), TEXT_PRIMARY, false, 700),
-            BtnKind::Segment { active: false } => {
-                (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400)
-            }
-            BtnKind::Toggle { enabled: false, .. } => (None, TEXT_DISABLED, false, 400),
-            BtnKind::Toggle {
-                active: true,
-                enabled: true,
-            } => (
-                Some(if hovered { BG_HOVER } else { BG_SEGMENT }),
-                TEXT_PRIMARY,
-                true,
-                400,
-            ),
-            BtnKind::Toggle {
-                active: false,
-                enabled: true,
-            } => (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400),
-            BtnKind::Primary => (
-                Some(if hovered { ACCENT_HOVER } else { ACCENT_YELLOW }),
-                TEXT_ON_ACCENT,
-                false,
-                700,
-            ),
-            BtnKind::Stop => (
-                Some(if hovered { STOP_HOVER } else { STOP_CRIMSON }),
-                0x00FF_FFFF,
-                false,
-                700,
-            ),
-            BtnKind::Ghost => (
-                hovered.then_some(BG_HOVER),
-                if hovered { TEXT_PRIMARY } else { TEXT_MUTED },
-                false,
-                400,
-            ),
-            BtnKind::ColorChip { .. } => (None, TEXT_PRIMARY, false, 400),
-        };
+        let (fill, fg, underline, weight) = button_style(btn.kind, hovered);
         if let Some(col) = fill {
             fill_round(hdc, r, col, s(4));
         }
         if matches!(btn.kind, BtnKind::Target) {
-            let border_col = if hovered { ACCENT_YELLOW } else { LINE_SUBTLE };
-            let pen = CreatePen(PS_SOLID, 1, COLORREF(border_col));
-            let old_p = SelectObject(hdc, pen.into());
-            let old_b = SelectObject(hdc, GetStockObject(NULL_BRUSH));
-            let _ = RoundRect(hdc, r.left, r.top, r.right, r.bottom, s(4), s(4));
-            SelectObject(hdc, old_b);
-            SelectObject(hdc, old_p);
-            let _ = DeleteObject(pen.into());
+            let col = if hovered { ACCENT_YELLOW } else { LINE_SUBTLE };
+            stroke_round(hdc, r, 1, col, s(4));
         }
         if underline {
-            let line = CreateSolidBrush(COLORREF(ACCENT_YELLOW));
-            FillRect(
-                hdc,
-                &RECT {
-                    left: r.left + s(6),
-                    top: r.bottom - s(2),
-                    right: r.right - s(6),
-                    bottom: r.bottom,
-                },
-                line,
-            );
-            let _ = DeleteObject(line.into());
+            let bar = RECT {
+                left: r.left + s(6),
+                top: r.bottom - s(2),
+                right: r.right - s(6),
+                bottom: r.bottom,
+            };
+            fill_solid(hdc, bar, ACCENT_YELLOW);
+        }
+        if let BtnKind::MicMute {
+            muted: false,
+            level_milli,
+        } = btn.kind
+        {
+            draw_mic_meter(hdc, dpi, r, level_milli);
         }
         let mut tr = r;
         draw_text(hdc, &btn.label, &mut tr, s(12), weight, fg, "Segoe UI");
+    }
+}
+
+unsafe fn fill_solid(hdc: HDC, r: RECT, color: u32) {
+    // SAFETY: creates, fills, and deletes solid GDI brush in one call.
+    unsafe {
+        let brush = CreateSolidBrush(COLORREF(color));
+        FillRect(hdc, &r, brush);
+        let _ = DeleteObject(brush.into());
+    }
+}
+
+unsafe fn draw_mic_meter(hdc: HDC, dpi: u32, r: RECT, level_milli: u16) {
+    let s = |v: i32| scale_px(v, dpi);
+    let (left, right, top) = (r.left + s(6), r.right - s(6), r.bottom - s(2));
+    let max_w = right - left;
+    if max_w <= 0 {
+        return;
+    }
+    // SAFETY: live DC inside `paint_bar`.
+    unsafe {
+        fill_solid(
+            hdc,
+            RECT {
+                left,
+                top,
+                right,
+                bottom: r.bottom,
+            },
+            LINE_SUBTLE,
+        );
+        if level_milli > 0 {
+            let ratio = (f32::from(level_milli.min(1000)) / 1000.0).sqrt();
+            let fill_w = ((max_w as f32 * ratio).round() as i32).clamp(s(2), max_w);
+            fill_solid(
+                hdc,
+                RECT {
+                    left,
+                    top,
+                    right: left + fill_w,
+                    bottom: r.bottom,
+                },
+                ACCENT_YELLOW,
+            );
+        }
     }
 }
 

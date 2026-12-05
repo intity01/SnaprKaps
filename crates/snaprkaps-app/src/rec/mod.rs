@@ -21,8 +21,8 @@ use std::time::Instant;
 
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    AudioConfig, InkBoard, InkTool, RecordConfig, RecordFormat, RecordOutput, RecordTarget,
-    Recorder,
+    list_audio_devices, AudioConfig, AudioDeviceSelection, InkBoard, InkTool, RecordConfig,
+    RecordFormat, RecordOutput, RecordTarget, Recorder,
 };
 use windows::Win32::Foundation::HWND;
 
@@ -51,6 +51,7 @@ pub struct SetupParams {
     pub format: RecordFormat,
     pub fps: u32,
     pub audio: AudioConfig,
+    pub audio_devices: AudioDeviceSelection,
     pub thai: bool,
     pub monitor_idx: usize,
     pub monitor_count: usize,
@@ -59,6 +60,7 @@ pub struct SetupParams {
 pub struct RecordController {
     target: RecordTarget,
     output_dir: PathBuf,
+    audio_devices: AudioDeviceSelection,
     view: BarViewState,
     t0: Instant,
     ink: Arc<Mutex<InkBoard>>,
@@ -73,12 +75,14 @@ pub struct RecordController {
 }
 
 impl RecordController {
-    pub fn open_setup(p: SetupParams) -> windows_core::Result<Self> {
+    pub fn open_setup(mut p: SetupParams) -> windows_core::Result<Self> {
         let valid_fps = if p.format.fps_options().contains(&p.fps) {
             p.fps
         } else {
             p.format.default_fps()
         };
+        let system_device = resolve_device_name(true, &mut p.audio_devices.system_id);
+        let mic_device = resolve_device_name(false, &mut p.audio_devices.mic_id);
         let t0 = Instant::now();
         let ink = Arc::new(Mutex::new(InkBoard::new()));
         let monitor_rect = match p.target {
@@ -113,6 +117,10 @@ impl RecordController {
             format: p.format,
             fps: valid_fps,
             audio: p.audio,
+            system_device,
+            mic_device,
+            mic_muted: false,
+            mic_level_milli: 0,
             elapsed_ms: 0,
             paused: false,
             draw_on: false,
@@ -134,6 +142,7 @@ impl RecordController {
         Ok(Self {
             target: p.target,
             output_dir: p.output_dir,
+            audio_devices: p.audio_devices,
             view,
             t0,
             ink,
@@ -164,6 +173,10 @@ impl RecordController {
         self.view.audio
     }
 
+    pub fn current_audio_devices(&self) -> AudioDeviceSelection {
+        self.audio_devices.clone()
+    }
+
     pub fn start(&mut self, on_done: impl FnOnce(Result<RecordOutput, String>) + Send + 'static) {
         if self.view.phase != BarPhase::Setup {
             return;
@@ -179,9 +192,12 @@ impl RecordController {
             } else {
                 AudioConfig::default()
             },
+            audio_devices: self.audio_devices.clone(),
         };
         self.view.phase = BarPhase::Recording;
         self.view.paused = false;
+        self.view.mic_muted = false;
+        self.view.mic_level_milli = 0;
         self.view.elapsed_ms = 0;
         self.recorder = Some(Recorder::start(
             cfg,
@@ -215,4 +231,16 @@ impl RecordController {
             rec.cancel();
         }
     }
+}
+
+fn resolve_device_name(loopback: bool, id: &mut Option<String>) -> Option<String> {
+    let target = id.as_deref()?;
+    let found = list_audio_devices(loopback)
+        .into_iter()
+        .find(|d| d.id == target)
+        .map(|d| d.name);
+    if found.is_none() {
+        *id = None;
+    }
+    found
 }

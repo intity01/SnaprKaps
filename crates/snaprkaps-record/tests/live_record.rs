@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use snaprkaps_capture::monitors;
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    AudioConfig, InkBoard, InkTool, RecordConfig, RecordFormat, RecordTarget, Recorder, INK_COLORS,
+    AudioConfig, AudioDeviceSelection, InkBoard, InkTool, RecordConfig, RecordFormat, RecordTarget,
+    Recorder, INK_COLORS,
 };
 
 fn run_live_capture(format: RecordFormat, fps: u32, dir: &std::path::Path) {
@@ -47,6 +48,7 @@ fn run_live_capture(format: RecordFormat, fps: u32, dir: &std::path::Path) {
             hmonitor: first.handle.0 as isize,
         },
         audio: AudioConfig::default(),
+        audio_devices: AudioDeviceSelection::default(),
     };
     let rec = Recorder::start(cfg, Arc::clone(&ink), Instant::now(), move |res| {
         let _ = tx.send(res);

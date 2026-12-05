@@ -3,7 +3,7 @@
 #[path = "bar_layout_draw.rs"]
 mod draw_row;
 
-use snaprkaps_record::RecordFormat;
+use snaprkaps_record::{short_device_name, RecordFormat};
 use windows::Win32::Foundation::RECT;
 
 pub use super::bar_cmd::{
@@ -124,8 +124,12 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
             } else {
                 ("Desktop", "Mic", "Record")
             };
+            let (sys_lbl, sys_w) =
+                audio_toggle_label(sys_lbl, s(60), state.system_device.as_deref(), dpi);
+            let (mic_lbl, mic_w) =
+                audio_toggle_label(mic_lbl, s(42), state.mic_device.as_deref(), dpi);
             row.push(
-                s(60),
+                sys_w,
                 sys_lbl,
                 BtnKind::Toggle {
                     active: mp4 && state.audio.system,
@@ -134,7 +138,7 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
                 BarCmd::ToggleSystemAudio,
             );
             row.push(
-                s(42),
+                mic_w,
                 mic_lbl,
                 BtnKind::Toggle {
                     active: mp4 && state.audio.mic,
@@ -193,6 +197,23 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
                 },
                 BarCmd::TogglePause,
             );
+            if state.format == RecordFormat::Mp4 && state.audio.mic {
+                let mic_lbl = match (state.mic_muted, state.thai) {
+                    (true, true) => "ปิดไมค์",
+                    (true, false) => "Muted",
+                    (false, true) => "ไมค์",
+                    (false, false) => "Mic",
+                };
+                row.push(
+                    s(52),
+                    mic_lbl,
+                    BtnKind::MicMute {
+                        muted: state.mic_muted,
+                        level_milli: state.mic_level_milli,
+                    },
+                    BarCmd::ToggleMicMute,
+                );
+            }
             row.x += s(2);
             row.push(s(56), stop_lbl, BtnKind::Stop, BarCmd::Stop);
         }
@@ -216,4 +237,16 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
         dividers,
         buttons: row.btns,
     }
+}
+
+fn audio_toggle_label(base: &str, base_w: i32, dev: Option<&str>, dpi: u32) -> (String, i32) {
+    let Some(name) = dev.map(str::trim).filter(|n| !n.is_empty()) else {
+        return (base.into(), base_w);
+    };
+    let tag = short_device_name(name, 8);
+    if tag.is_empty() {
+        return (base.into(), base_w);
+    }
+    let extra = ((tag.chars().count() as i32) * 7 + 18).clamp(28, 78);
+    (format!("{base} · {tag}"), base_w + scale_px(extra, dpi))
 }
