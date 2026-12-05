@@ -214,3 +214,57 @@ fn app_windows_popup_picks_exact_hwnd_and_extra_item_hit_tests() {
         })
     );
 }
+
+#[test]
+fn ocr_extra_item_places_on_bar_and_hit_tests() {
+    let extra = [
+        BarItem {
+            id: 800,
+            icon: BarIcon::Record,
+            label: "Record".into(),
+            monogram: None,
+            exe_name: None,
+            window_count: 0,
+            active: false,
+            separator_before: true,
+            action: BarAction::Custom(800),
+        },
+        BarItem {
+            id: 801,
+            icon: BarIcon::Ocr,
+            label: "Copy text (OCR)".into(),
+            monogram: None,
+            exe_name: None,
+            window_count: 0,
+            active: true,
+            separator_before: false,
+            action: BarAction::Custom(801),
+        },
+    ];
+    let layout = build_bar(
+        &BarInput {
+            monitor: mon(1920, 1080, 96),
+            monitor_count: 1,
+            mode: CaptureMode::Region,
+            apps: &[],
+            thai: false,
+            style: BarStyle::default(),
+            keys: &BarKeyText::default(),
+            extra_items: &extra,
+        },
+        None,
+    );
+    let (item, rect) = layout
+        .items
+        .iter()
+        .find(|(it, _)| it.icon == BarIcon::Ocr)
+        .expect("OCR bar item");
+    assert!(item.active);
+    assert_eq!(
+        hit_test(
+            &layout,
+            Point::new((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
+        ),
+        Some(BarAction::Custom(801))
+    );
+}

@@ -47,6 +47,7 @@ pub enum BarIcon {
     More,
     Close,
     Record,
+    Ocr,
     /// The app's own icon (its first letter until the icon has loaded).
     App,
 }

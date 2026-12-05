@@ -60,6 +60,7 @@ use snaprkaps_settings::{EditorShortcuts, FrameSettings, Saver};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
+pub use ocr::recognize_bgra;
 pub use output::default_name;
 pub use prefs_bridge::{AppCandidate, AppPicture, PrefsHost, PrefsPage, SaveOutcome};
 

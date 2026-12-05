@@ -124,9 +124,9 @@ that monitor for 4 seconds (it stays while the pointer is on it). It never takes
 left out of later captures. **Click** it to open the editor. While the pointer is on it, a
 **✕** in its corner closes it; a **right click** does too.
 
-A window capture by click is what is on screen inside the window's frame: anything covering
-the window is captured too. Rounded Windows 11 corners keep a few pixels of what is behind
-them.
+Clicking a window on the overlay captures that window directly via `Windows.Graphics.Capture`
+(`HWND`) so overlapping windows stay out of the shot (falling back cleanly to the screen-canvas
+crop if the window cannot be grabbed individually).
 
 ### Replace the Windows capture keys
 
@@ -157,6 +157,8 @@ hover:
 - **App buttons** (keys 4–9): pinned apps first, then the others from the front window back. A click captures
   that app's window even when other windows cover it. Right click an app with several windows
   to pick one; apps that do not fit are in the **more** list.
+- **Record MP4 / GIF** (`Ctrl+Alt+V`) and **Copy text (OCR)**: toggle screen recording mode or
+  1-step offline OCR straight to the clipboard from any selected region, window, or app button.
 - **Close**.
 
 **Tab** hides or shows the bar for the current capture. **Settings → Capture Bar** sets the

@@ -26,10 +26,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     clean fallback to the default endpoint if disconnected.
   - Live `Mic` mute toggle with a subtle RMS activity bar during recording while continuing to
     drain WASAPI packets so audio and video remain synchronized.
-- **Offline Windows OCR (`snaprkaps-editor`)**:
-  - Toolbar **OCR** button extracts text 100% offline using `Windows.Media.Ocr` on the current or
-    cropped image and copies recognized text to the clipboard, with non-blocking notices when no
-    text is found or no OCR language pack is installed.
+- **Offline Windows OCR (`snaprkaps-editor` & Capture Bar)**:
+  - Quick **Copy text (OCR)** toggle button on the Capture Bar extracts text in 1 step from any
+    selected region, clicked window, or app button straight to the clipboard (`copy_text`) with a
+    status toast, without opening the editor.
+  - Still-image window clicks on the overlay now lock onto the hovered `HWND` via
+    `Windows.Graphics.Capture` (excluding covering windows) with automatic screen-canvas fallback.
+  - Editor toolbar **OCR** button extracts text 100% offline using `Windows.Media.Ocr` on the
+    current or cropped image (without beautify frame padding) and copies recognized text to the
+    clipboard, with non-blocking notices when no text is found or no OCR language pack is
+    installed.
 - Yellow bear `SnaprKaps` application icon holding an app window with crop marks
   (16–256 px, with pixel-grid drawings at 16–32 px), embedded into `SnaprKaps.exe`, the tray
   icon, editor windows, and the About page.

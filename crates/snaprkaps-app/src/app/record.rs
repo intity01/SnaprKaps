@@ -56,9 +56,8 @@ impl App {
             self.stop_recording();
         } else if self.record.is_some() {
             self.cancel_recording();
-        } else if let Some(s) = self.session.as_mut() {
-            s.record_mode = !s.record_mode;
-            rebuild_and_draw(self);
+        } else if self.session.is_some() {
+            self.toggle_record_mode();
         } else {
             self.begin_record();
         }
@@ -75,6 +74,9 @@ impl App {
     pub(super) fn toggle_record_mode(&mut self) {
         if let Some(s) = self.session.as_mut() {
             s.record_mode = !s.record_mode;
+            if s.record_mode {
+                s.ocr_mode = false;
+            }
             s.bar_popup = None;
         }
         rebuild_and_draw(self);

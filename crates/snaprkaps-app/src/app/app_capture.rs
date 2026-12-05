@@ -70,6 +70,7 @@ pub fn ensure_initial_bar<'a>(
                 None,
                 settings,
                 record_mode,
+                false,
             );
             (mon, monitor_count, mode, record_mode, layout)
         })
@@ -86,7 +87,8 @@ pub fn warm_first_bar(
 ) -> FirstBar {
     let mon = bar_monitor(desktop, None);
     let count = desktop.monitors().len();
-    let layout = super::bar_view::build_layout(mon, count, mode, known, None, settings, false);
+    let layout =
+        super::bar_view::build_layout(mon, count, mode, known, None, settings, false, false);
     let _ = overlay.warm_bar(&layout, mon.dpi);
     (mon, count, mode, false, layout)
 }

@@ -11,7 +11,9 @@ use snaprkaps_settings::Settings;
 use super::Session;
 
 pub const RECORD_BTN_ID: u32 = 800;
+pub const OCR_BTN_ID: u32 = 801;
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_layout(
     monitor: Monitor,
     monitor_count: usize,
@@ -20,6 +22,7 @@ pub fn build_layout(
     popup: Option<&(PopupKind, Rect)>,
     settings: &Settings,
     record_mode: bool,
+    ocr_mode: bool,
 ) -> BarLayout {
     let popup_ref = popup.map(|(k, r)| (k, *r));
     let k = &settings.bar_keys;
@@ -38,7 +41,8 @@ pub fn build_layout(
     let rec_key = settings
         .hotkey_record
         .map_or_else(String::new, |hk| hk.label());
-    let rec_name = if crate::host::thai_ui() {
+    let thai = crate::host::thai_ui();
+    let rec_name = if thai {
         "บันทึกวิดีโอ / GIF"
     } else {
         "Record MP4 / GIF"
@@ -48,24 +52,42 @@ pub fn build_layout(
     } else {
         format!("{rec_name} ({rec_key})")
     };
-    let extra = [BarItem {
-        id: RECORD_BTN_ID,
-        icon: BarIcon::Record,
-        label: rec_label,
-        monogram: None,
-        exe_name: None,
-        window_count: 0,
-        active: record_mode,
-        separator_before: true,
-        action: BarAction::Custom(RECORD_BTN_ID),
-    }];
+    let ocr_label = if thai {
+        "คัดลอกข้อความ (OCR)"
+    } else {
+        "Copy text (OCR)"
+    };
+    let extra = [
+        BarItem {
+            id: RECORD_BTN_ID,
+            icon: BarIcon::Record,
+            label: rec_label,
+            monogram: None,
+            exe_name: None,
+            window_count: 0,
+            active: record_mode,
+            separator_before: true,
+            action: BarAction::Custom(RECORD_BTN_ID),
+        },
+        BarItem {
+            id: OCR_BTN_ID,
+            icon: BarIcon::Ocr,
+            label: ocr_label.to_string(),
+            monogram: None,
+            exe_name: None,
+            window_count: 0,
+            active: ocr_mode,
+            separator_before: false,
+            action: BarAction::Custom(OCR_BTN_ID),
+        },
+    ];
     bar::build_bar(
         &BarInput {
             monitor,
             monitor_count,
             mode,
             apps: groups,
-            thai: crate::host::thai_ui(),
+            thai,
             style: BarStyle {
                 max_apps: usize::from(settings.bar.max_apps),
                 bottom: settings.bar.bottom,
@@ -77,6 +99,25 @@ pub fn build_layout(
         },
         popup_ref,
     )
+}
+
+pub(super) fn app_buttons(layout: &BarLayout) -> usize {
+    layout
+        .items
+        .iter()
+        .filter(|(it, _)| it.exe_name.is_some())
+        .count()
+}
+
+/// Where snaprkaps-bench clicks to capture an app; (0, 0) when the bar has no app button.
+pub(super) fn first_app_button(layout: &BarLayout) -> (i32, i32) {
+    layout
+        .items
+        .iter()
+        .find(|(it, _)| it.exe_name.is_some())
+        .map_or((0, 0), |(_, r)| {
+            ((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+        })
 }
 
 /// The bar to draw, or `None` while a drag is in progress or the user has hidden it.

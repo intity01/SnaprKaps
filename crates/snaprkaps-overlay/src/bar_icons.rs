@@ -178,6 +178,15 @@ pub unsafe fn draw(
                 dc.DrawEllipse(&outer, brush, 1.5 * scale, None);
                 p.dot(9.0, 9.0, 3.2);
             }
+            BarIcon::Ocr => {
+                // Corner scan frame + two text lines inside.
+                p.path(&[(2.0, 5.5), (2.0, 2.0), (5.5, 2.0)]);
+                p.path(&[(12.5, 2.0), (16.0, 2.0), (16.0, 5.5)]);
+                p.path(&[(16.0, 12.5), (16.0, 16.0), (12.5, 16.0)]);
+                p.path(&[(5.5, 16.0), (2.0, 16.0), (2.0, 12.5)]);
+                p.path(&[(5.5, 7.2), (12.5, 7.2)]);
+                p.path(&[(5.5, 10.8), (10.5, 10.8)]);
+            }
             // App icons are bitmaps; `bar_draw` handles them.
             BarIcon::App => {}
         }

@@ -28,6 +28,8 @@ pub(crate) struct Session {
     pub bar_animate: bool,
     /// When true, completing selection opens the screen recording bar instead of copying an image.
     pub record_mode: bool,
+    /// When true, completing selection runs offline OCR and copies recognized text to clipboard.
+    pub ocr_mode: bool,
     pub visible_windows: Vec<VisibleWindow>,
 }
 

@@ -27,6 +27,7 @@ mod bar_view;
 mod capture_keys;
 mod deliver;
 mod editors;
+mod ocr_flow;
 mod record;
 mod session;
 
@@ -210,17 +211,17 @@ impl App {
         let Some(mut s) = self.session.take() else {
             return;
         };
+        let picked_hwnd = match s.selection.last_pick() {
+            Some(snaprkaps_core::PickKind::Window(idx)) => {
+                s.visible_windows.get(idx).map(|w| w.hwnd)
+            }
+            _ => None,
+        };
         if s.record_mode {
             drop(s.job.take());
             drop(s.canvas.take());
             self.overlay.reset();
             if let Some(r) = region {
-                let picked_hwnd = match s.selection.last_pick() {
-                    Some(snaprkaps_core::PickKind::Window(idx)) => {
-                        s.visible_windows.get(idx).map(|w| w.hwnd)
-                    }
-                    _ => None,
-                };
                 if let Some(hwnd) = picked_hwnd {
                     self.open_record_window(hwnd);
                 } else {
@@ -231,20 +232,37 @@ impl App {
             trim_memory();
             return;
         }
+        if s.ocr_mode {
+            self.finish_ocr(
+                region,
+                picked_hwnd,
+                (s.canvas.take(), s.job.take()),
+                &s.desktop,
+            );
+            self.overlay.reset();
+            drop(s);
+            trim_memory();
+            return;
+        }
         let mut copied = None;
+        let mut repeat_region = region;
         if let (Some(r), Some(gpu)) = (region, self.gpu.clone()) {
-            let canvas = match (s.canvas.take(), s.job.take()) {
-                (Some(c), _) => Ok(c),
-                (None, Some(job)) => job.finish(CAPTURE_TIMEOUT),
-                (None, None) => Err(windows_core::Error::empty()),
-            };
-            match canvas.and_then(|c| self.copy(&gpu, &c, &s.desktop, r)) {
-                Ok(mapped) => {
-                    copied = mapped;
+            let res = self.copy_still_selection(
+                &gpu,
+                picked_hwnd,
+                (s.canvas.take(), s.job.take()),
+                &s.desktop,
+                r,
+            );
+            match res {
+                Ok(Some(picked)) => {
+                    copied = Some(picked.copied);
+                    repeat_region = picked.repeat_region;
                     s.timings.copied = true;
-                    s.timings.width = r.width();
-                    s.timings.height = r.height();
+                    s.timings.width = picked.width;
+                    s.timings.height = picked.height;
                 }
+                Ok(None) => {}
                 Err(e) => {
                     let what = crate::host::pick("คัดลอกภาพไม่ได้", "Could not copy the capture");
                     crate::host::warn(&format!("{what}: {e}"))
@@ -253,7 +271,7 @@ impl App {
         }
         s.timings.up_to_clipboard_ms = ms(t_up.elapsed());
         if let Some(copied) = copied {
-            self.after_copy(copied, region);
+            self.after_copy(copied, repeat_region);
             s.timings.up_to_toast_ms = ms(t_up.elapsed());
         }
         s.timings.autosave = self.saver.is_some();

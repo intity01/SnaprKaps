@@ -2,13 +2,13 @@
 
 use snaprkaps_capture::{apps, toplevel, CaptureJob};
 use snaprkaps_core::apps_list;
-use snaprkaps_core::bar::{self, BarAction, BarLayout, PopupKind};
+use snaprkaps_core::bar::{self, BarAction, PopupKind};
 use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
 use snaprkaps_overlay::{BarView, OverlayEvent};
 
 use super::app_capture::{capture_app_window, spawn_icons};
 use super::bar_keys::handle_key;
-use super::bar_view::{bar_view, build_layout, on_bar};
+use super::bar_view::{app_buttons, bar_view, build_layout, first_app_button, on_bar};
 use super::{App, Session};
 
 #[allow(clippy::too_many_arguments)]
@@ -41,6 +41,7 @@ pub fn finish_bar_setup(
         None,
         &app.settings,
         record_mode,
+        false,
     );
     let bar_animate = app.settings.bar.animation && crate::host::system_animations();
     let _ = app.overlay.draw(
@@ -89,27 +90,9 @@ pub fn finish_bar_setup(
         bar_hidden: false,
         bar_animate,
         record_mode,
+        ocr_mode: false,
         visible_windows,
     }
-}
-
-fn app_buttons(layout: &BarLayout) -> usize {
-    layout
-        .items
-        .iter()
-        .filter(|(it, _)| it.exe_name.is_some())
-        .count()
-}
-
-/// Where snaprkaps-bench clicks to capture an app; (0, 0) when the bar has no app button.
-fn first_app_button(layout: &BarLayout) -> (i32, i32) {
-    layout
-        .items
-        .iter()
-        .find(|(it, _)| it.exe_name.is_some())
-        .map_or((0, 0), |(_, r)| {
-            ((r.left + r.right) / 2, (r.top + r.bottom) / 2)
-        })
 }
 
 pub fn rebuild_and_draw(app: &mut App) {
@@ -122,6 +105,7 @@ pub fn rebuild_and_draw(app: &mut App) {
             s.bar_popup.as_ref(),
             &app.settings,
             s.record_mode,
+            s.ocr_mode,
         );
     }
     redraw_active(app);
@@ -266,6 +250,8 @@ pub(super) fn exec_action(app: &mut App, action: BarAction) {
         BarAction::CaptureApp { hwnd, .. } => {
             if app.session.as_ref().is_some_and(|s| s.record_mode) {
                 app.open_record_window(hwnd);
+            } else if app.session.as_ref().is_some_and(|s| s.ocr_mode) {
+                app.ocr_app_window(hwnd);
             } else {
                 capture_app_window(app, hwnd);
             }
@@ -274,6 +260,7 @@ pub(super) fn exec_action(app: &mut App, action: BarAction) {
         BarAction::OpenMonitors => toggle_popup(app, PopupKind::Monitors, &action),
         BarAction::Close => app.finish(None),
         BarAction::Custom(id) if id == super::bar_view::RECORD_BTN_ID => app.toggle_record_mode(),
+        BarAction::Custom(id) if id == super::bar_view::OCR_BTN_ID => app.toggle_ocr_mode(),
         BarAction::Custom(_) => {}
     }
 }
