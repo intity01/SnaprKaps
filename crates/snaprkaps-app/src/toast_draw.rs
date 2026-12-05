@@ -182,7 +182,7 @@ pub fn paint(hwnd: HWND, hdc: HDC, img: &Image, saved: Option<&Path>) {
             text(hdc, &folder, &mut r, s(12), 400, 0x00AE_A3A3);
         }
         // A thin accent border so a white capture still reads as a card.
-        let pen = CreatePen(PS_SOLID, 1, COLORREF(0x00F0_8A3D));
+        let pen = CreatePen(PS_SOLID, 1, COLORREF(0x003C_C9FF));
         let old_pen = SelectObject(hdc, pen.into());
         let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
         let _ = Rectangle(hdc, 0, 0, rc.right, rc.bottom);

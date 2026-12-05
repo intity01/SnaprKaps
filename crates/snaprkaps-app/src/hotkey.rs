@@ -18,6 +18,7 @@ const SLOT_ACTIONS: [HotkeyAction; rebind::SLOTS] = [
     HotkeyAction::Fullscreen,
     HotkeyAction::Repeat,
     HotkeyAction::LastEditor,
+    HotkeyAction::Record,
 ];
 const ID_PROBE: i32 = 98;
 const ID_TRY: i32 = 99;
@@ -28,6 +29,7 @@ pub enum HotkeyAction {
     Fullscreen,
     Repeat,
     LastEditor,
+    Record,
     TryHeard,
 }
 
@@ -40,12 +42,16 @@ struct HotkeyState {
 
 thread_local! {
     static STATE: RefCell<HotkeyState> = const {
-        RefCell::new(HotkeyState { active: [None; 4], try_key: None, suspended: None })
+        RefCell::new(HotkeyState { active: [None; rebind::SLOTS], try_key: None, suspended: None })
     };
 }
 
 pub fn hotkey_label() -> String {
     STATE.with(|s| s.borrow().active[0].map_or_else(String::new, |b| b.key.label()))
+}
+
+pub fn record_hotkey_label() -> String {
+    STATE.with(|s| s.borrow().active[4].map_or_else(String::new, |b| b.key.label()))
 }
 
 pub fn action_for(id: i32) -> Option<HotkeyAction> {
@@ -92,6 +98,7 @@ fn slots_from(s: &Settings) -> [Option<Hotkey>; rebind::SLOTS] {
         s.hotkey_fullscreen,
         s.hotkey_repeat,
         s.hotkey_last_editor,
+        s.hotkey_record,
     ]
 }
 

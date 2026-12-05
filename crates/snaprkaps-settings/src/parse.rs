@@ -9,11 +9,12 @@ use crate::bar_options::parse_bar;
 use crate::parse_sections::{parse_bar_keys, parse_editor_keys, parse_frame};
 use crate::{Hotkey, Settings};
 
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
     "hotkey",
     "hotkey_fullscreen",
     "hotkey_repeat",
     "hotkey_last_editor",
+    "hotkey_record",
     "palette",
     "width",
     "autosave",
@@ -111,6 +112,10 @@ fn parse_top_fields(table: &Table, s: &mut Settings, problems: &mut Vec<String>)
     });
     field("hotkey_last_editor", &mut |v| {
         s.hotkey_last_editor = optional_hotkey(v)?;
+        Ok(())
+    });
+    field("hotkey_record", &mut |v| {
+        s.hotkey_record = optional_hotkey(v)?;
         Ok(())
     });
     field("palette", &mut |v| {

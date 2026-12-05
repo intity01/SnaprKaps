@@ -8,6 +8,7 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "hotkey_fullscreen",
     "hotkey_repeat",
     "hotkey_last_editor",
+    "hotkey_record",
     "palette",
     "width",
     "autosave",

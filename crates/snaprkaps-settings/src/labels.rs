@@ -1,7 +1,7 @@
 //! What the user reads for each setting, so messages never show a key from the file.
 
 /// `(field, English, Thai)`.
-const LABELS: [(&str, &str, &str); 46] = [
+const LABELS: [(&str, &str, &str); 47] = [
     (
         "replace_windows_keys",
         "Replace the Windows capture keys",
@@ -14,6 +14,11 @@ const LABELS: [(&str, &str, &str); 46] = [
         "hotkey_last_editor",
         "Reopen last capture",
         "เปิดภาพล่าสุดใน Editor",
+    ),
+    (
+        "hotkey_record",
+        "Record screen (MP4 / GIF)",
+        "บันทึกหน้าจอ (MP4 / GIF)",
     ),
     ("bar_keys.region", "Region mode", "โหมดลากเลือก"),
     ("bar_keys.window", "Window mode", "โหมดหน้าต่าง"),

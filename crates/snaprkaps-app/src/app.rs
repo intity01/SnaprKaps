@@ -10,11 +10,12 @@ use snaprkaps_capture::{monitors, CaptureJob, Gpu};
 use snaprkaps_core::apps_list::AppGroup;
 use snaprkaps_core::{CaptureMode, Point, Rect, Selection};
 use snaprkaps_overlay::Overlay;
+use snaprkaps_record::{AudioConfig, RecordFormat};
 use snaprkaps_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
-use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use crate::rec::RecordController;
 use crate::toast::Toast;
 use crate::trace::{ms, Trace};
 
@@ -26,9 +27,10 @@ mod bar_view;
 mod capture_keys;
 mod deliver;
 mod editors;
+mod record;
 mod session;
 
-use session::Session;
+use session::{trim_memory, Session};
 
 /// How long to wait for the screen capture before giving up.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -59,6 +61,11 @@ pub struct App {
     /// The apps listed last, which the next first frame draws.
     pub(super) known_apps: Vec<AppGroup>,
     pub(super) initial_bar: Option<app_capture::FirstBar>,
+    pub(super) record: Option<RecordController>,
+    pub(super) last_rec_format: RecordFormat,
+    pub(super) last_rec_fps: u32,
+    pub(super) last_rec_audio: AudioConfig,
+    pub(super) pending_record_mode: bool,
 }
 
 impl App {
@@ -111,6 +118,14 @@ impl App {
             known_apps,
             takeover: None,
             initial_bar: Some(first_bar),
+            record: None,
+            last_rec_format: RecordFormat::Mp4,
+            last_rec_fps: RecordFormat::Mp4.default_fps(),
+            last_rec_audio: AudioConfig {
+                system: true,
+                mic: false,
+            },
+            pending_record_mode: false,
         };
         app.sync_takeover();
         Ok(app)
@@ -118,7 +133,8 @@ impl App {
 
     /// Hotkey pressed: show the overlay + Mode Bar at once and capture behind it.
     pub fn begin(&mut self) {
-        if self.session.is_some() {
+        if self.session.is_some() || self.record.is_some() {
+            self.pending_record_mode = false;
             return;
         }
         self.overlay.take_events();
@@ -144,6 +160,7 @@ impl App {
             bar_monitor,
             desktop.monitors().len(),
             self.mode,
+            self.pending_record_mode,
             &self.known_apps,
             &self.settings,
         );
@@ -181,51 +198,6 @@ impl App {
         Ok(())
     }
 
-    pub fn on_watchdog(&mut self) {
-        crate::host::stop_watchdog(self.owner);
-        if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
-            self.abort();
-            crate::host::warn(crate::host::pick(
-                "การจับภาพหน้าจอไม่ตอบสนอง ลองอีกครั้ง",
-                "Screen capture did not respond. Please try again.",
-            ));
-        }
-    }
-
-    pub fn on_frames(&mut self) {
-        let Some(s) = self.session.as_mut() else {
-            return;
-        };
-        let Some(job) = s.job.as_mut() else { return };
-        match job.poll() {
-            Ok(Some(canvas)) => {
-                crate::host::stop_watchdog(self.owner);
-                s.job = None;
-                s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
-                let rect = s.selection.highlight();
-                let view = bar_view::bar_view(s, &self.settings);
-                let shown = self
-                    .overlay
-                    .set_canvas(&canvas)
-                    .and_then(|_| self.overlay.draw(rect, view));
-                s.canvas = Some(canvas);
-                if self.takeover.is_some() {
-                    crate::win_keys::claim_foreground();
-                }
-                self.overlay.activate();
-                if let Err(e) = shown {
-                    self.abort();
-                    crate::host::capture_failed(&e);
-                }
-            }
-            Ok(None) => {}
-            Err(e) => {
-                self.abort();
-                crate::host::capture_failed(&e);
-            }
-        }
-    }
-
     pub fn pump(&mut self) {
         bar_flow::pump(self);
     }
@@ -238,6 +210,27 @@ impl App {
         let Some(mut s) = self.session.take() else {
             return;
         };
+        if s.record_mode {
+            drop(s.job.take());
+            drop(s.canvas.take());
+            self.overlay.reset();
+            if let Some(r) = region {
+                let picked_hwnd = match s.selection.last_pick() {
+                    Some(snaprkaps_core::PickKind::Window(idx)) => {
+                        s.visible_windows.get(idx).map(|w| w.hwnd)
+                    }
+                    _ => None,
+                };
+                if let Some(hwnd) = picked_hwnd {
+                    self.open_record_window(hwnd);
+                } else {
+                    self.open_record_region(r, &s.desktop);
+                }
+            }
+            drop(s);
+            trim_memory();
+            return;
+        }
         let mut copied = None;
         if let (Some(r), Some(gpu)) = (region, self.gpu.clone()) {
             let canvas = match (s.canvas.take(), s.job.take()) {
@@ -272,18 +265,13 @@ impl App {
         trim_memory();
     }
 
-    fn abort(&mut self) {
+    pub(super) fn abort(&mut self) {
         crate::host::stop_watchdog(self.owner);
         self.overlay.hide();
         self.overlay.reset();
         self.session = None;
+        self.pending_record_mode = false;
         self.gpu = None;
         trim_memory();
     }
-}
-
-/// Hands unused pages back to Windows after a capture, so the idle footprint stays small.
-pub(super) fn trim_memory() {
-    // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
-    let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
 }

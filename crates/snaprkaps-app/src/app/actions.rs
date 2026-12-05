@@ -11,7 +11,8 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use super::deliver::Copied;
-use super::{trim_memory, App, CAPTURE_TIMEOUT};
+use super::{bar_view, trim_memory, App, CAPTURE_TIMEOUT};
+use crate::trace::ms;
 use crate::{config, host, hotkey, prefs_rpc, tray};
 
 impl App {
@@ -126,7 +127,7 @@ impl App {
     }
 
     pub fn begin_fullscreen(&mut self) {
-        if self.session.is_some() {
+        if self.session.is_some() || self.record.is_some() {
             return;
         }
         let (desktop, handles) = monitors::current();
@@ -148,7 +149,7 @@ impl App {
     }
 
     pub fn begin_repeat(&mut self) {
-        if self.session.is_some() {
+        if self.session.is_some() || self.record.is_some() {
             return;
         }
         let Some(r) = self.last_region else {
@@ -198,5 +199,50 @@ impl App {
             Err(e) => host::capture_failed(&e),
         }
         trim_memory();
+    }
+
+    pub fn on_watchdog(&mut self) {
+        host::stop_watchdog(self.owner);
+        if self.session.as_ref().is_some_and(|s| s.job.is_some()) {
+            self.abort();
+            host::warn(host::pick(
+                "การจับภาพหน้าจอไม่ตอบสนอง ลองอีกครั้ง",
+                "Screen capture did not respond. Please try again.",
+            ));
+        }
+    }
+
+    pub fn on_frames(&mut self) {
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        let Some(job) = s.job.as_mut() else { return };
+        match job.poll() {
+            Ok(Some(canvas)) => {
+                host::stop_watchdog(self.owner);
+                s.job = None;
+                s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
+                let rect = s.selection.highlight();
+                let view = bar_view::bar_view(s, &self.settings);
+                let shown = self
+                    .overlay
+                    .set_canvas(&canvas)
+                    .and_then(|_| self.overlay.draw(rect, view));
+                s.canvas = Some(canvas);
+                if self.takeover.is_some() {
+                    crate::win_keys::claim_foreground();
+                }
+                self.overlay.activate();
+                if let Err(e) = shown {
+                    self.abort();
+                    host::capture_failed(&e);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => {
+                self.abort();
+                host::capture_failed(&e);
+            }
+        }
     }
 }

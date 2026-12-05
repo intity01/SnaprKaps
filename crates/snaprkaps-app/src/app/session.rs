@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use snaprkaps_capture::toplevel::VisibleWindow;
 use snaprkaps_capture::{Canvas, CaptureJob};
 use snaprkaps_core::apps_list::AppGroup;
 use snaprkaps_core::bar::{BarLayout, PopupKind};
@@ -25,4 +26,14 @@ pub(crate) struct Session {
     /// Hidden with the bar's hide key until the next capture.
     pub bar_hidden: bool,
     pub bar_animate: bool,
+    /// When true, completing selection opens the screen recording bar instead of copying an image.
+    pub record_mode: bool,
+    pub visible_windows: Vec<VisibleWindow>,
+}
+
+/// Hands unused pages back to Windows after a capture, so the idle footprint stays small.
+pub(super) fn trim_memory() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    // SAFETY: (usize::MAX, usize::MAX) asks Windows to trim this process's working set.
+    let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
 }

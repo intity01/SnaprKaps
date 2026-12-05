@@ -6,6 +6,7 @@
 
 #![cfg(windows)]
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use snaprkaps_core::dib::{dibv5_len, write_dibv5};
@@ -17,7 +18,8 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::System::DataExchange::{GetClipboardData, RegisterClipboardFormatW};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Ole::{CF_DIBV5, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::UI::Shell::DROPFILES;
 use windows_core::{Error, Result};
 
 /// How long to keep retrying when another app holds the clipboard open.
@@ -86,6 +88,39 @@ pub fn copy_text(owner: HWND, text: &str) -> Result<()> {
     unsafe { SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(block.0 .0)))? };
     std::mem::forget(block);
     Ok(())
+}
+
+/// Puts `path` on the clipboard as `CF_HDROP` so Explorer, chat apps and browsers can paste it.
+pub fn copy_file(owner: HWND, path: &Path) -> Result<()> {
+    let payload = build_dropfiles(path);
+    let block = Block::alloc(payload.len())?;
+    block.lock()?.bytes.copy_from_slice(&payload);
+    let _open = OpenGuard::open(owner)?;
+    // SAFETY: the clipboard is open and owned by this thread.
+    unsafe { EmptyClipboard()? };
+    // SAFETY: `block` is an unlocked GMEM_MOVEABLE handle; on success the system owns it.
+    unsafe { SetClipboardData(CF_HDROP.0 as u32, Some(HANDLE(block.0 .0)))? };
+    std::mem::forget(block);
+    Ok(())
+}
+
+/// Builds a `DROPFILES` + double-NUL-terminated UTF-16LE file list payload.
+fn build_dropfiles(path: &Path) -> Vec<u8> {
+    let raw = path.to_string_lossy();
+    let clean = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let header_len = size_of::<DROPFILES>();
+    let wide: Vec<u16> = clean.encode_utf16().chain([0, 0]).collect();
+    let mut out = Vec::with_capacity(header_len + wide.len() * 2);
+    // DROPFILES layout: u32 pFiles, i32 pt.x, i32 pt.y, i32 fNC, i32 fWide (20 bytes).
+    out.extend_from_slice(&(header_len as u32).to_le_bytes());
+    out.extend_from_slice(&0i32.to_le_bytes());
+    out.extend_from_slice(&0i32.to_le_bytes());
+    out.extend_from_slice(&0i32.to_le_bytes());
+    out.extend_from_slice(&1i32.to_le_bytes());
+    for unit in wide {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
 }
 
 /// Reads plain text from the clipboard, if there is any.
@@ -173,5 +208,28 @@ impl Drop for OpenGuard {
     fn drop(&mut self) {
         // SAFETY: the clipboard was opened by `OpenGuard::open` on this thread.
         let _ = unsafe { CloseClipboard() };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_dropfiles;
+    use std::path::Path;
+    use windows::Win32::UI::Shell::DROPFILES;
+
+    #[test]
+    fn dropfiles_header_and_double_nul_utf16_are_valid() {
+        let bytes = build_dropfiles(Path::new(r"\\?\C:\Users\Demo\clip.mp4"));
+        let p_files = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        assert_eq!(p_files as usize, size_of::<DROPFILES>());
+        let f_wide = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        assert_eq!(f_wide, 1);
+        let utf16: Vec<u16> = bytes[p_files as usize..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        assert!(utf16.ends_with(&[0, 0]));
+        let text = String::from_utf16_lossy(&utf16[..utf16.len() - 2]);
+        assert_eq!(text, r"C:\Users\Demo\clip.mp4");
     }
 }

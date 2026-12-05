@@ -9,11 +9,15 @@ mod config;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+mod host_ui;
+#[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
 mod pixels;
 #[cfg(windows)]
 mod prefs_rpc;
+#[cfg(windows)]
+mod rec;
 #[cfg(windows)]
 mod reveal;
 #[cfg(windows)]

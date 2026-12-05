@@ -19,4 +19,4 @@ pub mod window_filter;
 
 pub use geometry::{Point, Rect};
 pub use monitor::{Desktop, Monitor};
-pub use selection::{CaptureMode, Selection, SelectionEvent, SelectionOutcome};
+pub use selection::{CaptureMode, PickKind, Selection, SelectionEvent, SelectionOutcome};

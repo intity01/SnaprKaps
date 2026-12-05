@@ -25,6 +25,7 @@ mod prefs_conflict;
 mod prefs_key_state;
 mod prefs_keys;
 mod prefs_pins;
+mod prefs_slot_rows;
 mod prefs_slots;
 mod prefs_tabs;
 mod prefs_ui;

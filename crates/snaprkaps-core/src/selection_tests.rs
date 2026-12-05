@@ -170,4 +170,42 @@ fn window_mode_disables_drag_and_fullscreen_mode_ignores_windows() {
         s2.handle(Up(Point::new(600, 500))),
         SelectionOutcome::Region(Rect::from_size(0, 0, 1920, 1080))
     );
+    assert_eq!(s2.last_pick(), Some(PickKind::Monitor));
+}
+
+#[test]
+fn last_pick_distinguishes_drag_window_and_monitor() {
+    let mut drag = with_windows();
+    drag.handle(Down(Point::new(150, 150)));
+    drag.handle(Move(Point::new(300, 300)));
+    assert!(matches!(
+        drag.handle(Up(Point::new(300, 300))),
+        SelectionOutcome::Region(_)
+    ));
+    assert_eq!(drag.last_pick(), Some(PickKind::Dragged));
+
+    let mut win_click = with_windows();
+    win_click.handle(Down(Point::new(200, 200)));
+    assert!(matches!(
+        win_click.handle(Up(Point::new(200, 200))),
+        SelectionOutcome::Region(_)
+    ));
+    assert_eq!(win_click.last_pick(), Some(PickKind::Window(0)));
+
+    let mut second_win = with_windows();
+    second_win.set_mode(CaptureMode::Window);
+    second_win.handle(Down(Point::new(800, 600)));
+    assert!(matches!(
+        second_win.handle(Up(Point::new(800, 600))),
+        SelectionOutcome::Region(_)
+    ));
+    assert_eq!(second_win.last_pick(), Some(PickKind::Window(1)));
+
+    let mut empty = with_windows();
+    empty.handle(Down(Point::new(3000, 1500)));
+    assert!(matches!(
+        empty.handle(Up(Point::new(3000, 1500))),
+        SelectionOutcome::Region(_)
+    ));
+    assert_eq!(empty.last_pick(), Some(PickKind::Monitor));
 }

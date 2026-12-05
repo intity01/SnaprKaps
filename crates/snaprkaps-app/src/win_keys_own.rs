@@ -4,14 +4,15 @@
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use snaprkaps_core::capture_keys::{Chord, Modifiers};
+use snaprkaps_settings::rebind::SLOTS;
 
 /// `pack`ed keys, 0 = empty.
-static KEYS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static KEYS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 /// The hotkey id registered for each key.
-static IDS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+static IDS: [AtomicUsize; SLOTS] = [const { AtomicUsize::new(0) }; SLOTS];
 
 /// Takes the registered shortcuts, each with its hotkey id.
-pub fn set(keys: [Option<(i32, Chord)>; 4]) {
+pub fn set(keys: [Option<(i32, Chord)>; SLOTS]) {
     for (i, key) in keys.into_iter().enumerate() {
         let (id, packed) = key.map_or((0, 0), |(id, c)| (id as usize, pack(c)));
         IDS[i].store(id, Ordering::SeqCst);
@@ -19,7 +20,7 @@ pub fn set(keys: [Option<(i32, Chord)>; 4]) {
     }
 }
 
-pub(super) fn chords() -> [Chord; 4] {
+pub(super) fn chords() -> [Chord; SLOTS] {
     std::array::from_fn(|i| unpack(KEYS[i].load(Ordering::SeqCst)))
 }
 

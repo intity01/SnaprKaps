@@ -20,6 +20,7 @@ snaprkaps-overlay.workspace = true
 snaprkaps-annotate.workspace = true
 snaprkaps-editor.workspace = true
 snaprkaps-settings.workspace = true
+snaprkaps-record.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 

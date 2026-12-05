@@ -25,12 +25,14 @@ pub fn finish_bar_setup(
 ) -> Session {
     let pid = std::process::id();
     selection.set_mode(app.mode);
-    selection.set_windows(toplevel::visible_windows(pid));
+    let visible_windows = toplevel::visible_windows_with_hwnd(pid);
+    selection.set_windows(visible_windows.iter().map(|w| w.rect).collect());
     if let Some(p) = bar_hover {
         selection.handle(SelectionEvent::Move(p));
     }
     let (open_apps, core_wins) = apps::open_app_windows(pid);
     let groups = apps_list::group_and_order(core_wins, &app.settings.pinned_apps);
+    let record_mode = std::mem::take(&mut app.pending_record_mode);
     let bar_layout = build_layout(
         bar_monitor,
         desktop.monitors().len(),
@@ -38,6 +40,7 @@ pub fn finish_bar_setup(
         &groups,
         None,
         &app.settings,
+        record_mode,
     );
     let bar_animate = app.settings.bar.animation && crate::host::system_animations();
     let _ = app.overlay.draw(
@@ -85,6 +88,8 @@ pub fn finish_bar_setup(
         bar_click: false,
         bar_hidden: false,
         bar_animate,
+        record_mode,
+        visible_windows,
     }
 }
 
@@ -116,6 +121,7 @@ pub fn rebuild_and_draw(app: &mut App) {
             &s.groups,
             s.bar_popup.as_ref(),
             &app.settings,
+            s.record_mode,
         );
     }
     redraw_active(app);
@@ -248,13 +254,26 @@ pub(super) fn exec_action(app: &mut App, action: BarAction) {
             app.finish(rect);
         }
         BarAction::CaptureAllMonitors => {
-            let rect = app.session.as_ref().map(|s| s.desktop.bounds());
+            let rect = app.session.as_ref().map(|s| {
+                if s.record_mode {
+                    s.bar_monitor.rect
+                } else {
+                    s.desktop.bounds()
+                }
+            });
             app.finish(rect);
         }
-        BarAction::CaptureApp { hwnd, .. } => capture_app_window(app, hwnd),
+        BarAction::CaptureApp { hwnd, .. } => {
+            if app.session.as_ref().is_some_and(|s| s.record_mode) {
+                app.open_record_window(hwnd);
+            } else {
+                capture_app_window(app, hwnd);
+            }
+        }
         BarAction::OpenOverflow => toggle_popup(app, PopupKind::Overflow, &action),
         BarAction::OpenMonitors => toggle_popup(app, PopupKind::Monitors, &action),
         BarAction::Close => app.finish(None),
+        BarAction::Custom(id) if id == super::bar_view::RECORD_BTN_ID => app.toggle_record_mode(),
         BarAction::Custom(_) => {}
     }
 }

@@ -32,6 +32,7 @@ pub fn commented_defaults_toml() -> String {
          # hotkey_fullscreen = \"{}\"\n\
          # hotkey_repeat = \"{}\"\n\
          # hotkey_last_editor = \"{}\"\n\
+         # hotkey_record = \"{}\"\n\
          # palette = [{palette}]\n\
          # width = {}\n\
          # autosave = {}\n\
@@ -58,6 +59,7 @@ pub fn commented_defaults_toml() -> String {
         d.hotkey_fullscreen.map_or_else(String::new, |k| k.label()),
         d.hotkey_repeat.map_or_else(String::new, |k| k.label()),
         d.hotkey_last_editor.map_or_else(String::new, |k| k.label()),
+        d.hotkey_record.map_or_else(String::new, |k| k.label()),
         d.width,
         d.autosave,
         d.replace_windows_keys,

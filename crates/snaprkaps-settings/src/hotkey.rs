@@ -42,6 +42,7 @@ pub const VK_OEM_MINUS: u32 = 0xBD;
 pub const DEFAULT_FULLSCREEN: Hotkey = Hotkey::ctrl_alt(b'F');
 pub const DEFAULT_REPEAT: Hotkey = Hotkey::ctrl_alt(b'R');
 pub const DEFAULT_LAST_EDITOR: Hotkey = Hotkey::ctrl_alt(b'E');
+pub const DEFAULT_RECORD: Hotkey = Hotkey::ctrl_alt(b'V');
 
 /// Named keys besides letters, digits and F1–F24.
 const NAMED: [(&str, u32); 15] = [

@@ -74,6 +74,9 @@ pub fn global_entries(s: &Settings) -> Vec<(&'static str, Hotkey)> {
     if let Some(k) = s.hotkey_last_editor {
         out.push(("hotkey_last_editor", k));
     }
+    if let Some(k) = s.hotkey_record {
+        out.push(("hotkey_record", k));
+    }
     out
 }
 

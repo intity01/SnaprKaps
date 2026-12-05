@@ -19,6 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 pub const MENU_CAPTURE: u32 = 1;
 pub const MENU_SETTINGS: u32 = 2;
 pub const MENU_EXIT: u32 = 3;
+pub const MENU_RECORD: u32 = 4;
+pub const MENU_STOP_RECORD: u32 = 5;
 
 fn stock_icon() -> HICON {
     // SAFETY: loading the stock application icon.
@@ -99,7 +101,7 @@ pub fn remove(hwnd: HWND, callback_msg: u32) {
     }
 }
 
-pub fn show_menu(hwnd: HWND, label: &str, thai: bool) -> u32 {
+pub fn show_menu(hwnd: HWND, label: &str, rec_label: &str, recording: bool, thai: bool) -> u32 {
     // SAFETY: creating, tracking, and destroying a popup menu on the tray owner thread.
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
@@ -112,13 +114,35 @@ pub fn show_menu(hwnd: HWND, label: &str, thai: bool) -> u32 {
             (false, false) => format!("Capture\t{label}"),
         };
         let cap = HSTRING::from(cap_text);
+        let _ = AppendMenuW(menu, MF_STRING, MENU_CAPTURE as usize, PCWSTR(cap.as_ptr()));
+        if recording {
+            let stop = HSTRING::from(if thai {
+                "หยุดบันทึกหน้าจอ"
+            } else {
+                "Stop recording"
+            });
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING,
+                MENU_STOP_RECORD as usize,
+                PCWSTR(stop.as_ptr()),
+            );
+        } else {
+            let rec_text = match (rec_label.is_empty(), thai) {
+                (true, true) => "บันทึกหน้าจอ (MP4 / GIF)".to_string(),
+                (true, false) => "Record screen (MP4 / GIF)".to_string(),
+                (false, true) => format!("บันทึกหน้าจอ\t{rec_label}"),
+                (false, false) => format!("Record screen\t{rec_label}"),
+            };
+            let rec = HSTRING::from(rec_text);
+            let _ = AppendMenuW(menu, MF_STRING, MENU_RECORD as usize, PCWSTR(rec.as_ptr()));
+        }
         let cfg = HSTRING::from(if thai {
             "ตั้งค่า…"
         } else {
             "Settings…"
         });
         let exit = HSTRING::from(if thai { "ออก" } else { "Exit" });
-        let _ = AppendMenuW(menu, MF_STRING, MENU_CAPTURE as usize, PCWSTR(cap.as_ptr()));
         let _ = AppendMenuW(
             menu,
             MF_STRING,

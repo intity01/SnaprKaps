@@ -27,7 +27,9 @@ pub use autosave::{unique_name, Saver};
 pub use bar_options::{BarOptions, BAR_APP_CHOICES};
 pub use defaults::{commented_defaults_toml, write_commented_defaults_if_missing};
 pub use files::write_atomic;
-pub use hotkey::{Hotkey, KeyScope, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_REPEAT};
+pub use hotkey::{
+    Hotkey, KeyScope, DEFAULT_FULLSCREEN, DEFAULT_LAST_EDITOR, DEFAULT_RECORD, DEFAULT_REPEAT,
+};
 pub use labels::{field_label, qualified_label};
 pub use parse::{load, parse};
 pub use schema::{
@@ -69,6 +71,7 @@ pub struct Settings {
     pub hotkey_fullscreen: Option<Hotkey>,
     pub hotkey_repeat: Option<Hotkey>,
     pub hotkey_last_editor: Option<Hotkey>,
+    pub hotkey_record: Option<Hotkey>,
     /// Editor colours, RGBA; the first one is selected when an editor opens.
     pub palette: Vec<[u8; 4]>,
     /// Starting stroke width in image pixels.
@@ -93,6 +96,7 @@ impl Default for Settings {
             hotkey_fullscreen: Some(DEFAULT_FULLSCREEN),
             hotkey_repeat: Some(DEFAULT_REPEAT),
             hotkey_last_editor: Some(DEFAULT_LAST_EDITOR),
+            hotkey_record: Some(DEFAULT_RECORD),
             palette: DEFAULT_PALETTE.to_vec(),
             width: DEFAULT_WIDTH,
             autosave: false,

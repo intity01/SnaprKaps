@@ -1,0 +1,20 @@
+[package]
+name = "snaprkaps-record"
+description = "Streaming MP4 (Media Foundation H.264) and GIF89a screen recording with live annotations for SnaprKaps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+snaprkaps-core.workspace = true
+snaprkaps-capture.workspace = true
+snaprkaps-annotate.workspace = true
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+windows.workspace = true
+windows-core.workspace = true
+
+[lints]
+workspace = true

@@ -4,8 +4,8 @@
 
 use crate::hotkey::Hotkey;
 
-/// Capture, whole screen, same region again, last capture in the editor.
-pub const SLOTS: usize = 4;
+/// Capture, whole screen, same region again, last capture in the editor, record screen.
+pub const SLOTS: usize = 5;
 /// Ids handed out go from 1 to this: old and new bindings are held together while staged.
 const MAX_ID: i32 = SLOTS as i32 * 2;
 

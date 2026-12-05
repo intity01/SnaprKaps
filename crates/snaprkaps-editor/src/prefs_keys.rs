@@ -56,6 +56,7 @@ pub fn show_shortcuts_tab(
                 settings.hotkey_fullscreen = d.hotkey_fullscreen;
                 settings.hotkey_repeat = d.hotkey_repeat;
                 settings.hotkey_last_editor = d.hotkey_last_editor;
+                settings.hotkey_record = d.hotkey_record;
                 settings.bar_keys = d.bar_keys;
                 settings.editor_keys = d.editor_keys;
                 km.recording = None;

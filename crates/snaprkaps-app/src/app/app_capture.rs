@@ -34,7 +34,7 @@ pub fn bar_monitor(desktop: &Desktop, cursor: Option<Point>) -> Monitor {
 }
 
 /// The bar of the next first frame, with what it was built for.
-pub type FirstBar = (Monitor, usize, CaptureMode, BarLayout);
+pub type FirstBar = (Monitor, usize, CaptureMode, bool, BarLayout);
 
 /// The open apps in the bar's order.
 pub fn listed_apps(settings: &Settings) -> Vec<AppGroup> {
@@ -44,27 +44,36 @@ pub fn listed_apps(settings: &Settings) -> Vec<AppGroup> {
 
 /// The first frame draws `known`, the apps listed last time: listing them again would delay the
 /// overlay. The fresh list replaces it right after that frame.
+#[allow(clippy::too_many_arguments)]
 pub fn ensure_initial_bar<'a>(
     cache: &'a mut Option<FirstBar>,
     mon: Monitor,
     monitor_count: usize,
     mode: CaptureMode,
+    record_mode: bool,
     known: &[AppGroup],
     settings: &Settings,
 ) -> &'a BarLayout {
-    let hit = cache
-        .as_ref()
-        .is_some_and(|(m, n, md, _)| *m == mon && *n == monitor_count && *md == mode);
+    let hit = cache.as_ref().is_some_and(|(m, n, md, rm, _)| {
+        *m == mon && *n == monitor_count && *md == mode && *rm == record_mode
+    });
     if !hit {
         *cache = None;
     }
     &cache
         .get_or_insert_with(|| {
-            let layout =
-                super::bar_view::build_layout(mon, monitor_count, mode, known, None, settings);
-            (mon, monitor_count, mode, layout)
+            let layout = super::bar_view::build_layout(
+                mon,
+                monitor_count,
+                mode,
+                known,
+                None,
+                settings,
+                record_mode,
+            );
+            (mon, monitor_count, mode, record_mode, layout)
         })
-        .3
+        .4
 }
 
 /// Lays out and pre-draws the next first frame's bar, away from the hotkey path.
@@ -77,9 +86,9 @@ pub fn warm_first_bar(
 ) -> FirstBar {
     let mon = bar_monitor(desktop, None);
     let count = desktop.monitors().len();
-    let layout = super::bar_view::build_layout(mon, count, mode, known, None, settings);
+    let layout = super::bar_view::build_layout(mon, count, mode, known, None, settings, false);
     let _ = overlay.warm_bar(&layout, mon.dpi);
-    (mon, count, mode, layout)
+    (mon, count, mode, false, layout)
 }
 
 pub fn spawn_icons(owner: HWND, open_apps: &[OpenApp], groups: &[AppGroup], overlay: &Overlay) {

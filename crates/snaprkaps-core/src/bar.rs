@@ -46,6 +46,7 @@ pub enum BarIcon {
     ScreenMenu,
     More,
     Close,
+    Record,
     /// The app's own icon (its first letter until the icon has loaded).
     App,
 }

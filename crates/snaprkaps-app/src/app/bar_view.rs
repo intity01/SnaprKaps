@@ -1,12 +1,16 @@
 //! What the bar shows: its layout from the settings, and the view handed to the overlay.
 
 use snaprkaps_core::apps_list::AppGroup;
-use snaprkaps_core::bar::{self, BarInput, BarKeyText, BarLayout, BarStyle, PopupKind};
+use snaprkaps_core::bar::{
+    self, BarAction, BarIcon, BarInput, BarItem, BarKeyText, BarLayout, BarStyle, PopupKind,
+};
 use snaprkaps_core::{CaptureMode, Monitor, Point, Rect};
 use snaprkaps_overlay::BarView;
 use snaprkaps_settings::Settings;
 
 use super::Session;
+
+pub const RECORD_BTN_ID: u32 = 800;
 
 pub fn build_layout(
     monitor: Monitor,
@@ -15,6 +19,7 @@ pub fn build_layout(
     groups: &[AppGroup],
     popup: Option<&(PopupKind, Rect)>,
     settings: &Settings,
+    record_mode: bool,
 ) -> BarLayout {
     let popup_ref = popup.map(|(k, r)| (k, *r));
     let k = &settings.bar_keys;
@@ -30,6 +35,30 @@ pub fn build_layout(
         cancel: k.cancel.label(),
         hide: k.hide.label(),
     };
+    let rec_key = settings
+        .hotkey_record
+        .map_or_else(String::new, |hk| hk.label());
+    let rec_name = if crate::host::thai_ui() {
+        "บันทึกวิดีโอ / GIF"
+    } else {
+        "Record MP4 / GIF"
+    };
+    let rec_label = if rec_key.is_empty() {
+        rec_name.to_string()
+    } else {
+        format!("{rec_name} ({rec_key})")
+    };
+    let extra = [BarItem {
+        id: RECORD_BTN_ID,
+        icon: BarIcon::Record,
+        label: rec_label,
+        monogram: None,
+        exe_name: None,
+        window_count: 0,
+        active: record_mode,
+        separator_before: true,
+        action: BarAction::Custom(RECORD_BTN_ID),
+    }];
     bar::build_bar(
         &BarInput {
             monitor,
@@ -44,7 +73,7 @@ pub fn build_layout(
                 hint: settings.bar.hint,
             },
             keys: &keys,
-            extra_items: &[],
+            extra_items: &extra,
         },
         popup_ref,
     )

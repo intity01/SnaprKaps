@@ -14,15 +14,21 @@ use windows_core::BOOL;
 /// Desktop background windows: pointing at them should pick the monitor, not a window.
 const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VisibleWindow {
+    pub hwnd: isize,
+    pub rect: Rect,
+}
+
 struct Walk {
     skip_pid: u32,
-    out: Vec<Rect>,
+    out: Vec<VisibleWindow>,
 }
 
 /// Visible, non-minimised, non-cloaked top-level windows in z-order (topmost first), except
 /// those of process `skip_pid` (SnaprKaps itself), click-through windows and the desktop.
 /// Bounds are the DWM extended frame (the visible frame, without the drop shadow).
-pub fn visible_windows(skip_pid: u32) -> Vec<Rect> {
+pub fn visible_windows_with_hwnd(skip_pid: u32) -> Vec<VisibleWindow> {
     let mut walk = Walk {
         skip_pid,
         out: Vec::new(),
@@ -34,16 +40,24 @@ pub fn visible_windows(skip_pid: u32) -> Vec<Rect> {
     walk.out
 }
 
+/// Bounds of [`visible_windows_with_hwnd`] in z-order.
+pub fn visible_windows(skip_pid: u32) -> Vec<Rect> {
+    visible_windows_with_hwnd(skip_pid)
+        .into_iter()
+        .map(|w| w.rect)
+        .collect()
+}
+
 unsafe extern "system" fn on_window(hwnd: HWND, data: LPARAM) -> BOOL {
-    // SAFETY: `data` is the `&mut Walk` passed by `visible_windows`, alive for the enumeration.
+    // SAFETY: `data` is the `&mut Walk` passed by `visible_windows_with_hwnd`, alive for the enumeration.
     let walk = unsafe { &mut *(data.0 as *mut Walk) };
-    if let Some(r) = pickable(hwnd, walk.skip_pid) {
-        walk.out.push(r);
+    if let Some(win) = pickable(hwnd, walk.skip_pid) {
+        walk.out.push(win);
     }
     true.into()
 }
 
-fn pickable(hwnd: HWND, skip_pid: u32) -> Option<Rect> {
+fn pickable(hwnd: HWND, skip_pid: u32) -> Option<VisibleWindow> {
     // SAFETY: plain queries on a window handle from EnumWindows; out pointers are live locals
     // of the right size.
     unsafe {
@@ -85,6 +99,9 @@ fn pickable(hwnd: HWND, skip_pid: u32) -> Option<Rect> {
         if dwm.is_err() && GetWindowRect(hwnd, &mut r).is_err() {
             return None;
         }
-        (r.right > r.left && r.bottom > r.top).then(|| Rect::new(r.left, r.top, r.right, r.bottom))
+        (r.right > r.left && r.bottom > r.top).then(|| VisibleWindow {
+            hwnd: hwnd.0 as isize,
+            rect: Rect::new(r.left, r.top, r.right, r.bottom),
+        })
     }
 }

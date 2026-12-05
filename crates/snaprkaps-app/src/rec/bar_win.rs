@@ -1,0 +1,183 @@
+//! Draggable floating control pill for screen recording (`WDA_EXCLUDEFROMCAPTURE`).
+
+use std::cell::RefCell;
+use std::sync::Once;
+
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWM_WINDOW_CORNER_PREFERENCE,
+};
+use windows::Win32::Graphics::Gdi::InvalidateRect;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows_core::w;
+
+#[path = "bar_proc.rs"]
+mod proc;
+use proc::wndproc;
+
+use super::bar_layout::{layout_bar, BarLayout, BarViewState};
+use super::win_util::work_area_for_hwnd;
+
+pub const CMD_TICK: usize = 999;
+pub const CMD_FRAME_CHANGED: usize = 998;
+const TICK_TIMER: usize = 1;
+
+pub(super) struct WinState {
+    pub owner: HWND,
+    pub cmd_msg: u32,
+    pub dpi: u32,
+    pub view: BarViewState,
+    pub layout: BarLayout,
+    pub pressed_idx: Option<usize>,
+    pub dragging: bool,
+    pub drag_dx: i32,
+    pub drag_dy: i32,
+    pub tracking_leave: bool,
+}
+
+thread_local! {
+    pub(super) static BAR: RefCell<Option<WinState>> = const { RefCell::new(None) };
+}
+
+fn ensure_class() -> windows_core::Result<()> {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: static class registration for floating recording bar.
+        unsafe {
+            if let Ok(inst) = GetModuleHandleW(None) {
+                let wc = WNDCLASSEXW {
+                    cbSize: size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(wndproc),
+                    hInstance: inst.into(),
+                    hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+                    lpszClassName: w!("SnaprKaps.rec.bar"),
+                    ..Default::default()
+                };
+                RegisterClassExW(&wc);
+            }
+        }
+    });
+    Ok(())
+}
+
+pub struct RecBarWin {
+    hwnd: HWND,
+}
+
+impl RecBarWin {
+    pub fn create(
+        owner: HWND,
+        cmd_msg: u32,
+        x: i32,
+        y: i32,
+        dpi: u32,
+        view: BarViewState,
+    ) -> windows_core::Result<Self> {
+        ensure_class()?;
+        let layout = layout_bar(&view, dpi);
+        // SAFETY: creating our own non-activating topmost tool window.
+        let hwnd = unsafe {
+            let inst = GetModuleHandleW(None)?.into();
+            CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("SnaprKaps.rec.bar"),
+                w!("SnaprKaps Recorder"),
+                WS_POPUP,
+                x,
+                y,
+                layout.width,
+                layout.height,
+                None,
+                None,
+                Some(inst),
+                None,
+            )?
+        };
+        let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
+        // SAFETY: excludes control bar from recordings and requests Win11 rounded corners.
+        unsafe {
+            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&corner as *const DWM_WINDOW_CORNER_PREFERENCE).cast(),
+                size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+            );
+        }
+        BAR.with(|s| {
+            *s.borrow_mut() = Some(WinState {
+                owner,
+                cmd_msg,
+                dpi,
+                view,
+                layout,
+                pressed_idx: None,
+                dragging: false,
+                drag_dx: 0,
+                drag_dy: 0,
+                tracking_leave: false,
+            });
+        });
+        // SAFETY: shows the window without stealing focus and starts 250 ms UI timer.
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            SetTimer(Some(hwnd), TICK_TIMER, 250, None);
+        }
+        Ok(Self { hwnd })
+    }
+
+    pub fn update(&self, mut view: BarViewState) {
+        let resized = BAR.with(|s| {
+            let mut guard = s.borrow_mut();
+            let st = guard.as_mut()?;
+            // SAFETY: query current DPI on our own live window.
+            let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) };
+            let layout = layout_bar(&view, dpi);
+            // Preserve active button hover highlight across timer updates.
+            view.hover_idx = st.view.hover_idx.filter(|&i| i < layout.buttons.len());
+            let old = (st.layout.width, st.layout.height);
+            let next_sz = (layout.width, layout.height);
+            st.dpi = dpi;
+            st.view = view;
+            st.layout = layout;
+            (old != next_sz).then_some(next_sz)
+        });
+        // SAFETY: resize/reposition/repaint our own live window without activating it.
+        unsafe {
+            if let Some((nw, nh)) = resized {
+                let mut rc = RECT::default();
+                let _ = GetWindowRect(self.hwnd, &mut rc);
+                let work = work_area_for_hwnd(self.hwnd);
+                // Fix B: keep expanded Draw row inside the monitor work area (above taskbar).
+                let x = rc.left.clamp(work.left, (work.right - nw).max(work.left));
+                let y = rc.top.clamp(work.top, (work.bottom - nh).max(work.top));
+                let flags = if (x, y) == (rc.left, rc.top) {
+                    SWP_NOMOVE | SWP_NOACTIVATE
+                } else {
+                    SWP_NOACTIVATE
+                };
+                let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), x, y, nw, nh, flags);
+            }
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+        }
+    }
+
+    pub fn hide(&self) {
+        // SAFETY: hides our own window cleanly.
+        let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
+    }
+}
+
+impl Drop for RecBarWin {
+    fn drop(&mut self) {
+        // SAFETY: stops timer and destroys our own window.
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), TICK_TIMER);
+            let _ = DestroyWindow(self.hwnd);
+        }
+        BAR.with(|s| *s.borrow_mut() = None);
+    }
+}

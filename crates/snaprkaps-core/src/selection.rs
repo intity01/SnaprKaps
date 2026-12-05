@@ -36,6 +36,13 @@ pub enum SelectionOutcome {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickKind {
+    Dragged,
+    Window(usize),
+    Monitor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     /// Not pressed; `hover` is the last pointer position seen, if any.
     Idle {
@@ -58,6 +65,7 @@ pub struct Selection {
     /// Visible top-level windows, topmost first, in physical pixels.
     windows: Vec<Rect>,
     state: State,
+    last_pick: Option<PickKind>,
 }
 
 impl Selection {
@@ -70,7 +78,12 @@ impl Selection {
             mode: CaptureMode::Region,
             windows: Vec::new(),
             state: State::Idle { hover: None },
+            last_pick: None,
         }
+    }
+
+    pub fn last_pick(&self) -> Option<PickKind> {
+        self.last_pick
     }
 
     pub fn mode(&self) -> CaptureMode {
@@ -107,15 +120,27 @@ impl Selection {
     /// What a click at `p` would capture: the topmost window there (clipped to the desktop),
     /// else the monitor under `p`.
     pub fn target_at(&self, p: Point) -> Option<Rect> {
+        self.target_with_kind(p).map(|(r, _)| r)
+    }
+
+    fn target_with_kind(&self, p: Point) -> Option<(Rect, PickKind)> {
         if self.mode == CaptureMode::Fullscreen {
-            return self.desktop.nearest_monitor(p).map(|m| m.rect);
+            return self
+                .desktop
+                .nearest_monitor(p)
+                .map(|m| (m.rect, PickKind::Monitor));
         }
         let bounds = self.desktop.bounds();
         self.windows
             .iter()
-            .find(|w| w.contains(p))
-            .and_then(|w| w.intersect(&bounds))
-            .or_else(|| self.desktop.nearest_monitor(p).map(|m| m.rect))
+            .enumerate()
+            .find(|(_, w)| w.contains(p))
+            .and_then(|(idx, w)| w.intersect(&bounds).map(|r| (r, PickKind::Window(idx))))
+            .or_else(|| {
+                self.desktop
+                    .nearest_monitor(p)
+                    .map(|m| (m.rect, PickKind::Monitor))
+            })
     }
 
     /// The rectangle to highlight now: the drag in progress, or else what a click would pick.
@@ -187,21 +212,22 @@ impl Selection {
                 SelectionEvent::Up(p),
             ) => {
                 let p = self.on_screen(p);
-                let region = if self.mode == CaptureMode::Region
+                let (region, kind) = if self.mode == CaptureMode::Region
                     && (dragged || self.far_enough(anchor, p))
                 {
-                    self.clip(anchor, p)
+                    (self.clip(anchor, p), PickKind::Dragged)
                 } else {
                     let pick = if self.mode == CaptureMode::Region {
                         anchor
                     } else {
                         p
                     };
-                    match self.target_at(pick) {
-                        Some(r) => r,
+                    match self.target_with_kind(pick) {
+                        Some(pair) => pair,
                         None => return self.finish(SelectionOutcome::Cancelled),
                     }
                 };
+                self.last_pick = Some(kind);
                 self.finish(SelectionOutcome::Region(region))
             }
             _ => SelectionOutcome::Pending,

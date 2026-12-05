@@ -144,6 +144,7 @@ fn write_top_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
         old.hotkey_last_editor,
         new.hotkey_last_editor,
     );
+    set_opt_hotkey(doc, "hotkey_record", old.hotkey_record, new.hotkey_record);
     if new.palette != old.palette {
         let mut arr = Array::new();
         for [r, g, b, a] in &new.palette {

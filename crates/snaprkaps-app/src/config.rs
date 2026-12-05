@@ -73,10 +73,7 @@ pub fn settings_path() -> Option<PathBuf> {
 
 pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<Saver> {
     settings.autosave.then(|| {
-        let folder = settings
-            .autosave_folder
-            .clone()
-            .unwrap_or_else(|| pictures().join("SnaprKaps"));
+        let folder = recordings_folder(settings);
         let raw = owner.0 as isize;
         Saver::start(folder, move |msg| {
             if let Ok(mut f) = FAILURES.lock() {
@@ -87,6 +84,14 @@ pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<S
             let _ = unsafe { PostMessageW(Some(hwnd), failed_msg, WPARAM(0), LPARAM(0)) };
         })
     })
+}
+
+/// Destination folder for auto-saved captures and screen recordings.
+pub fn recordings_folder(settings: &Settings) -> PathBuf {
+    settings
+        .autosave_folder
+        .clone()
+        .unwrap_or_else(|| pictures().join("SnaprKaps"))
 }
 
 /// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued

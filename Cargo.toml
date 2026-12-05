@@ -19,6 +19,7 @@ snaprkaps-overlay = { path = "crates/snaprkaps-overlay" }
 snaprkaps-annotate = { path = "crates/snaprkaps-annotate" }
 snaprkaps-editor = { path = "crates/snaprkaps-editor" }
 snaprkaps-settings = { path = "crates/snaprkaps-settings" }
+snaprkaps-record = { path = "crates/snaprkaps-record" }
 windows-core = "0.62"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
@@ -41,10 +42,13 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_MediaFoundation",
   "Win32_Security",
   "Win32_Storage_FileSystem",
   "Win32_Storage_Packaging_Appx",
   "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
@@ -54,6 +58,7 @@ windows = { version = "0.62", features = [
   "Win32_System_ProcessStatus",
   "Win32_System_Registry",
   "Win32_System_Threading",
+  "Win32_System_Variant",
   "Win32_System_WinRT",
   "Win32_System_WinRT_Direct3D11",
   "Win32_System_WinRT_Graphics_Capture",

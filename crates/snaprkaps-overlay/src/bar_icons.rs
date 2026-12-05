@@ -169,6 +169,15 @@ pub unsafe fn draw(
                 p.path(&[(4.5, 4.5), (13.5, 13.5)]);
                 p.path(&[(13.5, 4.5), (4.5, 13.5)]);
             }
+            BarIcon::Record => {
+                let outer = D2D1_ELLIPSE {
+                    point: p.point(9.0, 9.0),
+                    radiusX: 6.5 * scale,
+                    radiusY: 6.5 * scale,
+                };
+                dc.DrawEllipse(&outer, brush, 1.5 * scale, None);
+                p.dot(9.0, 9.0, 3.2);
+            }
             // App icons are bitmaps; `bar_draw` handles them.
             BarIcon::App => {}
         }

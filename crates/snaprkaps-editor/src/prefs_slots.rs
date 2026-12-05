@@ -2,12 +2,15 @@
 
 use snaprkaps_settings::{Hotkey, KeyScope, Settings};
 
+pub use crate::prefs_slot_rows::{BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeySlot {
     Hotkey,
     HotkeyFullscreen,
     HotkeyRepeat,
     HotkeyLastEditor,
+    HotkeyRecord,
     BarRegion,
     BarWindow,
     BarFullscreen,
@@ -51,6 +54,7 @@ impl KeySlot {
             Self::HotkeyFullscreen => "hotkey_fullscreen",
             Self::HotkeyRepeat => "hotkey_repeat",
             Self::HotkeyLastEditor => "hotkey_last_editor",
+            Self::HotkeyRecord => "hotkey_record",
             Self::BarRegion => "bar_keys.region",
             Self::BarWindow => "bar_keys.window",
             Self::BarFullscreen => "bar_keys.fullscreen",
@@ -90,9 +94,11 @@ impl KeySlot {
 
     pub fn scope(self) -> KeyScope {
         match self {
-            Self::Hotkey | Self::HotkeyFullscreen | Self::HotkeyRepeat | Self::HotkeyLastEditor => {
-                KeyScope::Global
-            }
+            Self::Hotkey
+            | Self::HotkeyFullscreen
+            | Self::HotkeyRepeat
+            | Self::HotkeyLastEditor
+            | Self::HotkeyRecord => KeyScope::Global,
             Self::BarRegion
             | Self::BarWindow
             | Self::BarFullscreen
@@ -119,6 +125,7 @@ impl KeySlot {
             Self::HotkeyFullscreen
                 | Self::HotkeyRepeat
                 | Self::HotkeyLastEditor
+                | Self::HotkeyRecord
                 | Self::BarScreen1
                 | Self::BarScreen2
                 | Self::BarScreen3
@@ -134,6 +141,7 @@ pub fn get_slot(s: &Settings, slot: KeySlot) -> Option<Hotkey> {
         KeySlot::HotkeyFullscreen => s.hotkey_fullscreen,
         KeySlot::HotkeyRepeat => s.hotkey_repeat,
         KeySlot::HotkeyLastEditor => s.hotkey_last_editor,
+        KeySlot::HotkeyRecord => s.hotkey_record,
         KeySlot::BarRegion => Some(s.bar_keys.region),
         KeySlot::BarWindow => Some(s.bar_keys.window),
         KeySlot::BarFullscreen => Some(s.bar_keys.fullscreen),
@@ -177,6 +185,7 @@ pub fn set_slot(s: &mut Settings, slot: KeySlot, hk: Hotkey) {
         KeySlot::HotkeyFullscreen => s.hotkey_fullscreen = Some(hk),
         KeySlot::HotkeyRepeat => s.hotkey_repeat = Some(hk),
         KeySlot::HotkeyLastEditor => s.hotkey_last_editor = Some(hk),
+        KeySlot::HotkeyRecord => s.hotkey_record = Some(hk),
         KeySlot::BarRegion => s.bar_keys.region = hk,
         KeySlot::BarWindow => s.bar_keys.window = hk,
         KeySlot::BarFullscreen => s.bar_keys.fullscreen = hk,
@@ -219,6 +228,7 @@ pub fn clear_slot(s: &mut Settings, slot: KeySlot) {
         KeySlot::HotkeyFullscreen => s.hotkey_fullscreen = None,
         KeySlot::HotkeyRepeat => s.hotkey_repeat = None,
         KeySlot::HotkeyLastEditor => s.hotkey_last_editor = None,
+        KeySlot::HotkeyRecord => s.hotkey_record = None,
         KeySlot::BarScreen1 => s.bar_keys.screens[0] = None,
         KeySlot::BarScreen2 => s.bar_keys.screens[1] = None,
         KeySlot::BarScreen3 => s.bar_keys.screens[2] = None,
@@ -232,50 +242,3 @@ pub fn clear_slot(s: &mut Settings, slot: KeySlot) {
 pub fn default_slot(slot: KeySlot) -> Option<Hotkey> {
     get_slot(&Settings::default(), slot)
 }
-
-pub const GLOBAL_ROWS: &[KeySlot] = &[
-    KeySlot::Hotkey,
-    KeySlot::HotkeyFullscreen,
-    KeySlot::HotkeyRepeat,
-    KeySlot::HotkeyLastEditor,
-];
-
-pub const BAR_ROWS: &[KeySlot] = &[
-    KeySlot::BarRegion,
-    KeySlot::BarWindow,
-    KeySlot::BarFullscreen,
-    KeySlot::BarApp1,
-    KeySlot::BarApp2,
-    KeySlot::BarApp3,
-    KeySlot::BarApp4,
-    KeySlot::BarApp5,
-    KeySlot::BarApp6,
-    KeySlot::BarScreen1,
-    KeySlot::BarScreen2,
-    KeySlot::BarScreen3,
-    KeySlot::BarScreen4,
-    KeySlot::BarAllScreens,
-    KeySlot::BarCancel,
-    KeySlot::BarHide,
-];
-
-pub const EDITOR_ROWS: &[KeySlot] = &[
-    KeySlot::EdSelect,
-    KeySlot::EdArrow,
-    KeySlot::EdRect,
-    KeySlot::EdPen,
-    KeySlot::EdHighlighter,
-    KeySlot::EdText,
-    KeySlot::EdStep,
-    KeySlot::EdBlur,
-    KeySlot::EdPixelate,
-    KeySlot::EdCrop,
-    KeySlot::EdUndo,
-    KeySlot::EdRedo,
-    KeySlot::EdCopy,
-    KeySlot::EdSave,
-    KeySlot::EdZoomFit,
-    KeySlot::EdZoomActual,
-    KeySlot::EdDelete,
-    KeySlot::EdDeselect,
-];

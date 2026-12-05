@@ -491,6 +491,7 @@ dependencies = [
  "snaprkaps-core",
  "snaprkaps-editor",
  "snaprkaps-overlay",
+ "snaprkaps-record",
  "snaprkaps-settings",
  "windows 0.62.2",
  "windows-core 0.62.2",
@@ -553,6 +554,18 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
+]
+
+[[package]]
+name = "snaprkaps-record"
+version = "0.1.0"
+dependencies = [
+ "snaprkaps-annotate",
+ "snaprkaps-capture",
+ "snaprkaps-core",
+ "tiny-skia",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
