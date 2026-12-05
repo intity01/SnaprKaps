@@ -9,7 +9,7 @@ pub enum Group {
     Style,
     History,
     Zoom,
-    /// Copy and Save, kept at the right of the first row when there is room.
+    /// OCR, Save and Copy, kept at the right of the first row when there is room.
     Output,
 }
 
@@ -24,6 +24,7 @@ pub const ICON: f32 = 32.0;
 pub const DOT: f32 = 20.0;
 pub const WIDTH_BTN: f32 = 24.0;
 pub const PERCENT: f32 = 52.0;
+pub const OCR: f32 = 38.0;
 pub const COPY: f32 = 118.0;
 pub const SAVE: f32 = 104.0;
 /// The narrowest window, in points: the tools fit on one row as icons.
@@ -50,7 +51,7 @@ pub fn width(g: Group, labels: bool, colors: usize) -> f32 {
         // Undo, redo, uncrop.
         Group::History => run(3, b),
         Group::Zoom => 2.0 * ICON + PERCENT + 2.0 * GAP,
-        Group::Output => COPY + GAP + SAVE,
+        Group::Output => OCR + GAP + SAVE + GAP + COPY,
     }
 }
 
@@ -255,5 +256,10 @@ mod tests {
     fn names_follow_the_language() {
         assert_eq!(Names { thai: false }.tool(Tool::Pen), "Pen");
         assert_eq!(Names { thai: true }.tool(Tool::Pen), "ปากกา");
+    }
+
+    #[test]
+    fn output_width_includes_ocr_save_and_copy() {
+        assert_eq!(width(Group::Output, true, 8), OCR + GAP + SAVE + GAP + COPY);
     }
 }

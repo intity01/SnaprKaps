@@ -15,6 +15,7 @@ mod frame_preview;
 mod gfx;
 mod keys;
 mod nav;
+mod ocr;
 mod output;
 mod paint;
 mod place;

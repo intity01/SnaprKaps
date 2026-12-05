@@ -10,7 +10,7 @@ use crate::bar::{self, Group, Names};
 pub use crate::bar::{height, MIN_WIDTH};
 use crate::canvas::commit_text;
 use crate::shortcuts::tool_key;
-use crate::tokens::{ACCENT, GROUND, LINE, MUTED, ON_ACCENT, RAISED, TEXT};
+use crate::tokens::{ACCENT, GROUND, LINE, MUTED, ON_ACCENT, PLATE, RAISED, TEXT};
 use crate::toolbar_action::action;
 use crate::view::View;
 use crate::{paint, place, ui};
@@ -252,7 +252,7 @@ fn zoom(v: &mut View, ui: &mut Ui) {
     }
 }
 
-/// Copy (prominent, rightmost) and Save, each with its shortcut.
+/// Copy (prominent, rightmost), Save, and OCR.
 fn output(v: &mut View, ui: &mut Ui) {
     let n = names();
     let (c, s) = (v.keys.copy.label(), v.keys.save.label());
@@ -262,4 +262,25 @@ fn output(v: &mut View, ui: &mut Ui) {
     if action(ui, bar::SAVE, n.pick("Save", "บันทึก"), &s, false).clicked() {
         ui::save(v);
     }
+    let tip = n.pick("Copy text from image (OCR)", "คัดลอกข้อความจากภาพ (OCR)");
+    if ocr_button(ui, bar::OCR, n.pick("OCR", "OCR"))
+        .on_hover_text(tip)
+        .clicked()
+    {
+        ui::ocr(v);
+    }
+}
+
+fn ocr_button(ui: &mut Ui, w: f32, label: &str) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, bar::ICON), Sense::click());
+    let bg = if resp.hovered() { PLATE } else { RAISED };
+    ui.painter().rect_filled(r, 8.0, bg);
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(13.0),
+        TEXT,
+    );
+    resp
 }

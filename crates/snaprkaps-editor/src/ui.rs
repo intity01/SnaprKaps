@@ -107,6 +107,21 @@ pub fn copy(v: &mut View) {
     v.note = Some((msg, Instant::now() + Duration::from_millis(1500)));
 }
 
+/// Recognizes text from the annotated/cropped canvas (without frame padding) and copies it.
+pub fn ocr(v: &mut View) {
+    crate::canvas::commit_text(v);
+    let img = snaprkaps_annotate::export::export(&v.base, &v.ed.doc, v.fonts.as_deref());
+    let n = toolbar::names();
+    let (msg, ms) = match output::ocr(v.hwnd, &img) {
+        Ok(output::OcrOutcome::Copied) => {
+            (n.pick("Copied text", "คัดลอกข้อความแล้ว").to_string(), 1500)
+        }
+        Ok(output::OcrOutcome::Empty) => (n.pick("No text found", "ไม่พบข้อความ").to_string(), 2000),
+        Err(e) => (format!("{}: {e}", n.pick("OCR failed", "OCR ล้มเหลว")), 4000),
+    };
+    v.note = Some((msg, Instant::now() + Duration::from_millis(ms)));
+}
+
 /// Saves through the dialog. Saved: hands the file to SnaprKaps (for its toast) and closes the
 /// window. Failed: the window stays and says why.
 pub fn save(v: &mut View) {

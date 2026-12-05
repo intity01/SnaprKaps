@@ -35,6 +35,21 @@ pub fn copy(owner: HWND, img: &Image) -> std::result::Result<(), String> {
     snaprkaps_clipboard::copy_image_with_png(owner, v, r, &png).map_err(|e| e.message())
 }
 
+pub enum OcrOutcome {
+    Copied,
+    Empty,
+}
+
+/// Runs offline Windows OCR on `img` (already top-down BGRA) and copies non-empty text.
+pub fn ocr(owner: HWND, img: &Image) -> std::result::Result<OcrOutcome, String> {
+    let text = crate::ocr::recognize_bgra(img.width, img.height, &img.data)?;
+    if text.is_empty() {
+        return Ok(OcrOutcome::Empty);
+    }
+    snaprkaps_clipboard::copy_text(owner, &text).map_err(|e| e.message())?;
+    Ok(OcrOutcome::Copied)
+}
+
 /// `snapr_YYYY-MM-DD_HH-MM-SS.png` in local time.
 pub fn default_name(suffix: &str) -> String {
     // SAFETY: plain query.
