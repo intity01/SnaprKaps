@@ -10,10 +10,10 @@ use crate::bar::{self, Group, Names};
 pub use crate::bar::{height, MIN_WIDTH};
 use crate::canvas::commit_text;
 use crate::shortcuts::tool_key;
-use crate::tokens::{ACCENT, GROUND, LINE, MUTED, ON_ACCENT, PLATE, RAISED, TEXT};
-use crate::toolbar_action::action;
+use crate::tokens::{ACCENT, GROUND, LINE, MUTED, ON_ACCENT, RAISED, TEXT};
+use crate::toolbar_action::copy_button;
 use crate::view::View;
-use crate::{paint, place, ui};
+use crate::{icons, paint, place, ui};
 
 pub fn names() -> &'static Names {
     static N: OnceLock<Names> = OnceLock::new();
@@ -32,7 +32,7 @@ pub fn show(v: &mut View, ctx: &egui::Context) {
         .show_separator_line(false)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(bar::GAP, bar::ROW_GAP);
-            let row_h = bar::button(plan.labels);
+            let row_h = bar::ICON;
             for row in &plan.rows {
                 let size = egui::vec2(ui.available_width(), row_h);
                 ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
@@ -46,7 +46,7 @@ pub fn show(v: &mut View, ctx: &egui::Context) {
                         if i > 0 {
                             separator(ui, row_h);
                         }
-                        group(v, ui, *g, plan.labels);
+                        group(v, ui, *g);
                     }
                 });
             }
@@ -62,18 +62,15 @@ fn separator(ui: &mut Ui, h: f32) {
     );
 }
 
-fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
+fn group(v: &mut View, ui: &mut Ui, g: Group) {
     let n = names();
     match g {
         Group::Tools => {
             for t in Tool::ALL {
                 let key = tool_key(&v.keys, t).label();
                 let tip = format!("{} ({key})", n.tool(t));
-                let label = labels.then(|| n.tool(t));
                 let on = v.ed.tool == t;
-                let resp = button(ui, labels, on, true, label, |p, r, c| {
-                    paint::tool_icon(p, r, t, c)
-                });
+                let resp = button(ui, on, true, |p, r, c| paint::tool_icon(p, r, t, c));
                 if resp.on_hover_text(tip).clicked() {
                     commit_text(v);
                     v.framing.exit_preview();
@@ -84,7 +81,7 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
         Group::History => {
             let undo = n.pick("Undo", "ย้อน");
             let can = v.ed.history.can_undo();
-            let r = button(ui, labels, false, can, labels.then_some(undo), |p, r, c| {
+            let r = button(ui, false, can, |p, r, c| {
                 paint::history_icon(p, r, false, c)
             });
             let key = v.keys.undo.label();
@@ -93,23 +90,16 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
             }
             let redo = n.pick("Redo", "ทำซ้ำ");
             let can = v.ed.history.can_redo();
-            let r = button(ui, labels, false, can, labels.then_some(redo), |p, r, c| {
-                paint::history_icon(p, r, true, c)
-            });
+            let r = button(ui, false, can, |p, r, c| paint::history_icon(p, r, true, c));
             let key = v.keys.redo.label();
             if r.on_hover_text(format!("{redo} ({key})")).clicked() {
                 v.ed.redo();
             }
             let uncrop = n.pick("Uncrop", "เลิกครอป");
             let can = v.ed.doc.crop.is_some();
-            let r = button(
-                ui,
-                labels,
-                false,
-                can,
-                labels.then_some(uncrop),
-                |p, r, c| paint::tool_icon(p, r, Tool::Crop, c),
-            );
+            let r = button(ui, false, can, |p, r, c| {
+                paint::tool_icon(p, r, Tool::Crop, c)
+            });
             if r.on_hover_text(uncrop).clicked() {
                 v.ed.clear_crop();
             }
@@ -120,22 +110,19 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
     }
 }
 
-/// A square button with an icon and, when `label` is set, a name under it.
+/// Square icon button without inline labels (tooltips carry names and shortcuts).
 fn button(
     ui: &mut Ui,
-    labels: bool,
     on: bool,
     enabled: bool,
-    label: Option<&str>,
     icon: impl FnOnce(&egui::Painter, Rect, Color32),
 ) -> egui::Response {
-    let side = bar::button(labels);
     let sense = if enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(side, side), sense);
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(bar::ICON, bar::ICON), sense);
     let bg = if on {
         ACCENT
     } else if enabled && resp.hovered() {
@@ -149,29 +136,7 @@ fn button(
         (false, true) => TEXT,
         (false, false) => MUTED,
     };
-    let icon_rect = match label {
-        Some(_) => Rect::from_center_size(
-            r.center_top() + egui::vec2(0.0, 17.0),
-            egui::vec2(26.0, 26.0),
-        ),
-        None => r,
-    };
-    icon(ui.painter(), icon_rect, fg);
-    if let Some(text) = label {
-        let at = r.center_bottom() - egui::vec2(0.0, 9.0);
-        let c = if on {
-            ON_ACCENT
-        } else {
-            fg.gamma_multiply(0.85)
-        };
-        ui.painter().text(
-            at,
-            egui::Align2::CENTER_CENTER,
-            text,
-            FontId::proportional(11.0),
-            c,
-        );
-    }
+    icon(ui.painter(), r, fg);
     resp
 }
 
@@ -254,35 +219,31 @@ fn zoom(v: &mut View, ui: &mut Ui) {
     }
 }
 
-/// Copy (prominent, rightmost), Save, and OCR.
+/// Copy (primary yellow CTA, rightmost), Save icon, and OCR icon.
 fn output(v: &mut View, ui: &mut Ui) {
     let n = names();
     let (c, s) = (v.keys.copy.label(), v.keys.save.label());
-    if action(ui, bar::COPY, n.pick("Copy", "คัดลอก"), &c, true).clicked() {
+    let copy_lbl = n.pick("Copy", "คัดลอก");
+    if copy_button(ui, bar::COPY, copy_lbl)
+        .on_hover_text(format!("{copy_lbl} ({c})"))
+        .clicked()
+    {
         ui::copy(v);
     }
-    if action(ui, bar::SAVE, n.pick("Save", "บันทึก"), &s, false).clicked() {
+    let save_sz = egui::vec2(bar::SAVE, bar::ICON);
+    let save_tip = format!("{} ({s})", n.pick("Save", "บันทึก"));
+    if icons::icon_button(ui, save_sz, false, icons::save)
+        .on_hover_text(save_tip)
+        .clicked()
+    {
         ui::save(v);
     }
-    let tip = n.pick("Copy text from image (OCR)", "คัดลอกข้อความจากภาพ (OCR)");
-    if ocr_button(ui, bar::OCR, n.pick("OCR", "OCR"))
-        .on_hover_text(tip)
+    let ocr_sz = egui::vec2(bar::OCR, bar::ICON);
+    let ocr_tip = n.pick("Copy text from image (OCR)", "คัดลอกข้อความจากภาพ (OCR)");
+    if icons::icon_button(ui, ocr_sz, false, icons::ocr)
+        .on_hover_text(ocr_tip)
         .clicked()
     {
         ui::ocr(v);
     }
-}
-
-fn ocr_button(ui: &mut Ui, w: f32, label: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, bar::ICON), Sense::click());
-    let bg = if resp.hovered() { PLATE } else { RAISED };
-    ui.painter().rect_filled(r, 8.0, bg);
-    ui.painter().text(
-        r.center(),
-        egui::Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(13.0),
-        TEXT,
-    );
-    resp
 }

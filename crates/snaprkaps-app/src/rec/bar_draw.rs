@@ -1,10 +1,11 @@
 //! Quiet craft GDI rendering for the recording control bar (zero blinking, zero slop).
 
 use snaprkaps_record::INK_COLORS;
-use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::*;
 
 use super::bar_gdi::*;
+use super::bar_icons::draw_icon;
 use super::bar_layout::{
     scale_px, timer_text, BarButton, BarLayout, BarPhase, BarViewState, BtnKind,
 };
@@ -175,21 +176,6 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
     }
 }
 
-unsafe fn stroke_round(hdc: HDC, r: RECT, width: i32, color: u32, radius: i32) {
-    // SAFETY: draws rounded outline with temporary pen and cleans up GDI objects.
-    unsafe {
-        let pen = CreatePen(PS_SOLID, width, COLORREF(color));
-        let (old_p, old_b) = (
-            SelectObject(hdc, pen.into()),
-            SelectObject(hdc, GetStockObject(NULL_BRUSH)),
-        );
-        let _ = RoundRect(hdc, r.left, r.top, r.right, r.bottom, radius, radius);
-        SelectObject(hdc, old_b);
-        SelectObject(hdc, old_p);
-        let _ = DeleteObject(pen.into());
-    }
-}
-
 unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
     let s = |v: i32| scale_px(v, dpi);
     let r = btn.rect;
@@ -240,17 +226,29 @@ unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
         {
             draw_mic_meter(hdc, dpi, r, level_milli);
         }
-        let mut tr = r;
-        draw_text(hdc, &btn.label, &mut tr, s(12), weight, fg, "Segoe UI");
-    }
-}
-
-unsafe fn fill_solid(hdc: HDC, r: RECT, color: u32) {
-    // SAFETY: creates, fills, and deletes solid GDI brush in one call.
-    unsafe {
-        let brush = CreateSolidBrush(COLORREF(color));
-        FillRect(hdc, &r, brush);
-        let _ = DeleteObject(brush.into());
+        if let Some(icon) = btn.icon {
+            if btn.label.is_empty() {
+                draw_icon(hdc, r, dpi, icon, fg);
+            } else {
+                let icon_box = RECT {
+                    left: r.left + s(3),
+                    top: r.top,
+                    right: r.left + s(25),
+                    bottom: r.bottom,
+                };
+                draw_icon(hdc, icon_box, dpi, icon, fg);
+                let mut tr = RECT {
+                    left: r.left + s(24),
+                    top: r.top,
+                    right: r.right - s(4),
+                    bottom: r.bottom,
+                };
+                draw_text(hdc, &btn.label, &mut tr, s(12), weight, fg, "Segoe UI");
+            }
+        } else {
+            let mut tr = r;
+            draw_text(hdc, &btn.label, &mut tr, s(12), weight, fg, "Segoe UI");
+        }
     }
 }
 

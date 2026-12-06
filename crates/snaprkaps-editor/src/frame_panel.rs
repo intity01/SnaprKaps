@@ -7,7 +7,7 @@ use snaprkaps_annotate::{export, Image};
 
 use crate::output_preview::{self, OutputPreview};
 use crate::view::View;
-use crate::{frame_preview, prefs_widgets, tokens, toolbar};
+use crate::{frame_preview, icons, prefs_widgets, tokens, toolbar};
 
 pub const WIDTH: f32 = 300.0;
 /// The preview is rendered from the full picture, then shrunk to about this many pixels.
@@ -76,39 +76,75 @@ pub fn show(v: &mut View, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     ui.strong(if thai { "กรอบ" } else { "Frame" });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("×").clicked() {
+                        let tip = if thai { "ปิด" } else { "Close" };
+                        if icons::icon_button(ui, egui::vec2(24.0, 24.0), false, icons::close)
+                            .on_hover_text(tip)
+                            .clicked()
+                        {
                             v.framing.open = false;
                         }
                     });
                 });
-                prefs_widgets::frame_controls(ui, Some(v.hwnd), &mut v.framing.style, true, thai);
+                prefs_widgets::frame_controls(
+                    ui,
+                    Some(v.hwnd),
+                    &mut v.framing.style,
+                    true,
+                    true,
+                    thai,
+                );
                 ui.add_space(8.0);
                 preview(v, ui, thai);
-                ui.add_space(4.0);
-                let note = if thai {
-                    "มีผลกับภาพนี้เท่านั้น ใส่กรอบตอนคัดลอกหรือบันทึก"
-                } else {
-                    "For this picture only. The frame is added at Copy and Save."
-                };
-                ui.label(RichText::new(note).color(tokens::MUTED));
             });
         });
 }
 
 fn preview(v: &mut View, ui: &mut egui::Ui, thai: bool) {
     let (out_w, out_h) = output_preview::output_dimensions(&v.ed.doc, &v.framing.style);
-    ui.horizontal(|ui| {
-        ui.strong(if thai {
-            "ตัวอย่างผลลัพธ์ (Output)"
+    let active = v.framing.is_inspecting();
+    let tip = if active {
+        if thai {
+            "กลับไปแก้ไข (Esc)"
         } else {
-            "Output"
-        });
+            "Back to edit (Esc)"
+        }
+    } else if thai {
+        "ดูภาพผลลัพธ์ขนาดเต็ม"
+    } else {
+        "Inspect full-size output"
+    };
+    ui.horizontal(|ui| {
+        let (icon_r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        icons::eye(
+            ui.painter(),
+            icon_r,
+            if active {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            },
+        );
+        ui.label(
+            RichText::new(format!("{out_w} × {out_h} px"))
+                .monospace()
+                .color(tokens::TEXT_2),
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                RichText::new(format!("{out_w} × {out_h} px"))
-                    .monospace()
-                    .color(tokens::TEXT_2),
-            );
+            let clicked = if active {
+                icons::icon_button(ui, egui::vec2(24.0, 24.0), true, icons::back)
+            } else {
+                icons::icon_button(ui, egui::vec2(24.0, 24.0), false, icons::expand)
+            }
+            .on_hover_text(tip)
+            .clicked();
+            if clicked {
+                if active {
+                    v.framing.exit_preview();
+                } else {
+                    output_preview::enter(v);
+                }
+                ui.ctx().request_repaint();
+            }
         });
     });
     let drawing = ui.input(|i| {
@@ -117,21 +153,8 @@ fn preview(v: &mut View, ui: &mut egui::Ui, thai: bool) {
                 .press_origin()
                 .is_some_and(|p| !ui.clip_rect().contains(p))
     });
-    let need_full = v.framing.is_inspecting();
-    ensure_rendered(v, ui.ctx(), drawing, true, need_full);
-    let active = v.framing.is_inspecting();
+    ensure_rendered(v, ui.ctx(), drawing, true, active);
     if let Some((_, _, texture)) = &v.framing.shown {
-        let tip = if active {
-            if thai {
-                "คลิกเพื่อกลับไปแก้ไข"
-            } else {
-                "Click to return to editing"
-            }
-        } else if thai {
-            "คลิกเพื่อดูภาพผลลัพธ์ขนาดเต็มก่อนส่งออก"
-        } else {
-            "Click to inspect full-size output before exporting"
-        };
         if frame_preview::show_fitted_clickable(ui, texture, active)
             .on_hover_text(tip)
             .clicked()
@@ -143,32 +166,6 @@ fn preview(v: &mut View, ui: &mut egui::Ui, thai: bool) {
             }
             ui.ctx().request_repaint();
         }
-    }
-    ui.add_space(6.0);
-    let w = ui.available_width();
-    let clicked = if active {
-        let lbl = if thai {
-            "← กลับไปแก้ไข (Esc)"
-        } else {
-            "← Back to edit (Esc)"
-        };
-        ui.add_sized([w, 28.0], tokens::accent_button(lbl))
-            .clicked()
-    } else {
-        let lbl = if thai {
-            "ดูผลลัพธ์ขนาดเต็ม"
-        } else {
-            "Inspect output"
-        };
-        ui.add_sized([w, 28.0], egui::Button::new(lbl)).clicked()
-    };
-    if clicked {
-        if active {
-            v.framing.exit_preview();
-        } else {
-            output_preview::enter(v);
-        }
-        ui.ctx().request_repaint();
     }
 }
 
@@ -203,47 +200,38 @@ pub fn ensure_rendered(
     }
 }
 
-/// Buttons in the canvas's top-right corner to inspect Output or open the Frame panel.
+/// Compact icon buttons in the canvas's top-right corner to inspect Output or open the Frame panel.
 pub fn open_button(v: &mut View, ui: &mut egui::Ui) {
     if v.framing.open || v.framing.is_inspecting() {
         return;
     }
     let thai = toolbar::names().thai;
-    let frame_lbl = if thai { "กรอบ" } else { "Frame" };
-    let frame_size = egui::vec2(72.0, 28.0);
-    let frame_corner = ui.max_rect().right_top() + egui::vec2(-frame_size.x - 10.0, 10.0);
-    let out_lbl = if thai {
-        "ผลลัพธ์"
-    } else {
-        "Output"
-    };
-    let out_size = egui::vec2(78.0, 28.0);
-    let out_corner = frame_corner + egui::vec2(-out_size.x - 6.0, 0.0);
+    let btn_sz = egui::vec2(32.0, 32.0);
+    let frame_corner = ui.max_rect().right_top() + egui::vec2(-btn_sz.x - 10.0, 10.0);
+    let out_corner = frame_corner + egui::vec2(-btn_sz.x - 6.0, 0.0);
     let out_tip = if thai {
-        "ดูภาพผลลัพธ์ขนาดเต็มก่อนส่งออก"
+        "ดูภาพผลลัพธ์ขนาดเต็ม"
     } else {
-        "Inspect full-size output before exporting"
+        "Output preview"
     };
-    if ui
-        .put(
-            egui::Rect::from_min_size(out_corner, out_size),
-            egui::Button::new(out_lbl),
+    let out_resp = ui
+        .allocate_new_ui(
+            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(out_corner, btn_sz)),
+            |ui| icons::icon_button(ui, btn_sz, false, icons::eye),
         )
-        .on_hover_text(out_tip)
-        .clicked()
-    {
+        .inner;
+    if out_resp.on_hover_text(out_tip).clicked() {
         output_preview::enter(v);
         ui.ctx().request_repaint();
     }
-    let button = if v.framing.style.enabled {
-        tokens::accent_button(frame_lbl)
-    } else {
-        egui::Button::new(frame_lbl)
-    };
-    if ui
-        .put(egui::Rect::from_min_size(frame_corner, frame_size), button)
-        .clicked()
-    {
+    let frame_tip = if thai { "กรอบ" } else { "Frame" };
+    let frame_resp = ui
+        .allocate_new_ui(
+            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(frame_corner, btn_sz)),
+            |ui| icons::icon_button(ui, btn_sz, v.framing.style.enabled, icons::frame),
+        )
+        .inner;
+    if frame_resp.on_hover_text(frame_tip).clicked() {
         v.framing.open = true;
         ui.ctx().request_repaint();
     }

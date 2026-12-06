@@ -2,14 +2,18 @@
 
 #[path = "bar_layout_draw.rs"]
 mod draw_row;
+#[path = "bar_layout_setup.rs"]
+mod setup_row;
 
-use snaprkaps_record::{short_device_name, RecordFormat};
+use snaprkaps_record::RecordFormat;
 use windows::Win32::Foundation::RECT;
 
 pub use super::bar_cmd::{
-    dock_bar, hit_test, timer_text, BarButton, BarCmd, BarLayout, BarPhase, BarViewState, BtnKind,
+    dock_bar, hit_test, timer_text, BarButton, BarCmd, BarIcon, BarLayout, BarPhase, BarViewState,
+    BtnKind,
 };
 use draw_row::append_draw_row;
+use setup_row::append_setup_row;
 
 pub fn scale_px(logical: i32, dpi: u32) -> i32 {
     (logical * dpi.max(96) as i32 + 48) / 96
@@ -24,7 +28,38 @@ pub(super) struct Row {
 }
 
 impl Row {
-    pub fn push(&mut self, w: i32, label: impl Into<String>, kind: BtnKind, cmd: BarCmd) {
+    pub fn push(
+        &mut self,
+        w: i32,
+        label: impl Into<String>,
+        tooltip: impl Into<String>,
+        kind: BtnKind,
+        cmd: BarCmd,
+    ) {
+        self.push_full(w, label.into(), None, tooltip.into(), kind, cmd);
+    }
+
+    pub fn push_icon(
+        &mut self,
+        w: i32,
+        icon: BarIcon,
+        label: impl Into<String>,
+        tooltip: impl Into<String>,
+        kind: BtnKind,
+        cmd: BarCmd,
+    ) {
+        self.push_full(w, label.into(), Some(icon), tooltip.into(), kind, cmd);
+    }
+
+    fn push_full(
+        &mut self,
+        w: i32,
+        label: String,
+        icon: Option<BarIcon>,
+        tooltip: String,
+        kind: BtnKind,
+        cmd: BarCmd,
+    ) {
         let rect = RECT {
             left: self.x,
             top: self.y,
@@ -33,7 +68,9 @@ impl Row {
         };
         self.btns.push(BarButton {
             rect,
-            label: label.into(),
+            label,
+            icon,
+            tooltip,
             kind,
             cmd,
         });
@@ -76,80 +113,7 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
 
     match state.phase {
         BarPhase::Setup => {
-            if !state.target_label.is_empty() {
-                let chars = state.target_label.chars().count() as i32;
-                let tw = s((chars * 7 + 20).clamp(68, 152));
-                row.push(
-                    tw,
-                    state.target_label.clone(),
-                    BtnKind::Target,
-                    BarCmd::Reselect,
-                );
-                dividers.push(row.x + s(2));
-                row.x += s(8);
-            }
-            tracks.push(row.track(s(2), |r| {
-                for (fmt, lbl, w) in [
-                    (RecordFormat::Mp4, "MP4", s(42)),
-                    (RecordFormat::Gif, "GIF", s(40)),
-                ] {
-                    r.push(
-                        w,
-                        lbl,
-                        BtnKind::Segment {
-                            active: state.format == fmt,
-                        },
-                        BarCmd::SelectFormat(fmt),
-                    );
-                }
-            }));
-            row.x += s(6);
-            tracks.push(row.track(s(2), |r| {
-                for fps in state.format.fps_options() {
-                    r.push(
-                        s(34),
-                        format!("{fps}"),
-                        BtnKind::Segment {
-                            active: state.fps == fps,
-                        },
-                        BarCmd::SelectFps(fps),
-                    );
-                }
-            }));
-            dividers.push(row.x + s(6));
-            row.x += s(12);
-            let mp4 = state.format == RecordFormat::Mp4;
-            let (sys_lbl, mic_lbl, rec_lbl) = if state.thai {
-                ("เสียงจอ", "ไมค์", "เริ่มอัด")
-            } else {
-                ("Desktop", "Mic", "Record")
-            };
-            let (sys_lbl, sys_w) =
-                audio_toggle_label(sys_lbl, s(60), state.system_device.as_deref(), dpi);
-            let (mic_lbl, mic_w) =
-                audio_toggle_label(mic_lbl, s(42), state.mic_device.as_deref(), dpi);
-            row.push(
-                sys_w,
-                sys_lbl,
-                BtnKind::Toggle {
-                    active: mp4 && state.audio.system,
-                    enabled: mp4,
-                },
-                BarCmd::ToggleSystemAudio,
-            );
-            row.push(
-                mic_w,
-                mic_lbl,
-                BtnKind::Toggle {
-                    active: mp4 && state.audio.mic,
-                    enabled: mp4,
-                },
-                BarCmd::ToggleMicAudio,
-            );
-            dividers.push(row.x + s(2));
-            row.x += s(8);
-            row.push(s(68), rec_lbl, BtnKind::Primary, BarCmd::Start);
-            row.push(s(24), "×", BtnKind::Ghost, BarCmd::Cancel);
+            append_setup_row(&mut row, state, dpi, &mut tracks, &mut dividers);
             return BarLayout {
                 width: row.x - gap + pad,
                 height: top_h,
@@ -171,26 +135,38 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
             row.x += s(122);
             dividers.push(row.x);
             row.x += s(8);
-            let draw_lbl = if state.thai { "วาด" } else { "Draw" };
-            let pause_lbl = match (state.paused, state.thai) {
-                (true, true) => "ต่อ",
-                (true, false) => "Resume",
-                (false, true) => "พัก",
-                (false, false) => "Pause",
+            let draw_tip = if state.thai {
+                "วาดบนหน้าจอ"
+            } else {
+                "Draw on screen"
             };
-            let stop_lbl = if state.thai { "หยุด" } else { "Stop" };
-            row.push(
-                s(48),
-                draw_lbl,
+            let (pause_icon, pause_tip) = match (state.paused, state.thai) {
+                (true, true) => (BarIcon::Play, "อัดต่อ"),
+                (true, false) => (BarIcon::Play, "Resume"),
+                (false, true) => (BarIcon::Pause, "พักการอัด"),
+                (false, false) => (BarIcon::Pause, "Pause"),
+            };
+            let stop_tip = if state.thai {
+                "หยุดและบันทึก"
+            } else {
+                "Stop & save"
+            };
+            row.push_icon(
+                s(30),
+                BarIcon::Pen,
+                "",
+                draw_tip,
                 BtnKind::Toggle {
                     active: state.draw_on,
                     enabled: true,
                 },
                 BarCmd::ToggleDraw,
             );
-            row.push(
-                s(58),
-                pause_lbl,
+            row.push_icon(
+                s(30),
+                pause_icon,
+                "",
+                pause_tip,
                 BtnKind::Toggle {
                     active: state.paused,
                     enabled: true,
@@ -198,15 +174,17 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
                 BarCmd::TogglePause,
             );
             if state.format == RecordFormat::Mp4 && state.audio.mic {
-                let mic_lbl = match (state.mic_muted, state.thai) {
-                    (true, true) => "ปิดไมค์",
-                    (true, false) => "Muted",
-                    (false, true) => "ไมค์",
-                    (false, false) => "Mic",
+                let (mic_icon, mic_tip) = match (state.mic_muted, state.thai) {
+                    (true, true) => (BarIcon::MicOff, "เปิดไมค์"),
+                    (true, false) => (BarIcon::MicOff, "Unmute mic"),
+                    (false, true) => (BarIcon::Mic, "ปิดไมค์"),
+                    (false, false) => (BarIcon::Mic, "Mute mic"),
                 };
-                row.push(
-                    s(52),
-                    mic_lbl,
+                row.push_icon(
+                    s(32),
+                    mic_icon,
+                    "",
+                    mic_tip,
                     BtnKind::MicMute {
                         muted: state.mic_muted,
                         level_milli: state.mic_level_milli,
@@ -215,7 +193,14 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
                 );
             }
             row.x += s(2);
-            row.push(s(56), stop_lbl, BtnKind::Stop, BarCmd::Stop);
+            row.push_icon(
+                s(34),
+                BarIcon::Stop,
+                "",
+                stop_tip,
+                BtnKind::Stop,
+                BarCmd::Stop,
+            );
         }
     }
 
@@ -237,16 +222,4 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
         dividers,
         buttons: row.btns,
     }
-}
-
-fn audio_toggle_label(base: &str, base_w: i32, dev: Option<&str>, dpi: u32) -> (String, i32) {
-    let Some(name) = dev.map(str::trim).filter(|n| !n.is_empty()) else {
-        return (base.into(), base_w);
-    };
-    let tag = short_device_name(name, 8);
-    if tag.is_empty() {
-        return (base.into(), base_w);
-    }
-    let extra = ((tag.chars().count() as i32) * 7 + 18).clamp(28, 78);
-    (format!("{base} · {tag}"), base_w + scale_px(extra, dpi))
 }

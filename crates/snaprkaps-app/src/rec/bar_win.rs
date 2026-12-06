@@ -19,6 +19,7 @@ mod proc;
 use proc::wndproc;
 
 use super::bar_layout::{layout_bar, BarLayout, BarViewState};
+use super::bar_tip::RecBarTip;
 use super::win_util::work_area_for_hwnd;
 
 pub const CMD_TICK: usize = 999;
@@ -31,6 +32,7 @@ pub(super) struct WinState {
     pub dpi: u32,
     pub view: BarViewState,
     pub layout: BarLayout,
+    pub tip: RecBarTip,
     pub pressed_idx: Option<usize>,
     pub dragging: bool,
     pub drag_dx: i32,
@@ -114,6 +116,7 @@ impl RecBarWin {
                 dpi,
                 view,
                 layout,
+                tip: RecBarTip::new(),
                 pressed_idx: None,
                 dragging: false,
                 drag_dx: 0,
@@ -143,6 +146,9 @@ impl RecBarWin {
             st.dpi = dpi;
             st.view = view;
             st.layout = layout;
+            if st.view.hover_idx.is_none() {
+                st.tip.hide();
+            }
             (old != next_sz).then_some(next_sz)
         });
         // SAFETY: resize/reposition/repaint our own live window without activating it.
@@ -166,6 +172,11 @@ impl RecBarWin {
     }
 
     pub fn hide(&self) {
+        BAR.with(|s| {
+            if let Some(st) = s.borrow().as_ref() {
+                st.tip.hide();
+            }
+        });
         // SAFETY: hides our own window cleanly.
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
     }

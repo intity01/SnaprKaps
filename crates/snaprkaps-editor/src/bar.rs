@@ -19,14 +19,13 @@ pub const SEP: f32 = 17.0;
 pub const MARGIN: f32 = 10.0;
 pub const PAD: f32 = 6.0;
 pub const ROW_GAP: f32 = 4.0;
-pub const LABELLED: f32 = 46.0;
 pub const ICON: f32 = 32.0;
 pub const DOT: f32 = 20.0;
 pub const WIDTH_BTN: f32 = 24.0;
 pub const PERCENT: f32 = 52.0;
-pub const OCR: f32 = 38.0;
-pub const COPY: f32 = 118.0;
-pub const SAVE: f32 = 104.0;
+pub const OCR: f32 = ICON;
+pub const COPY: f32 = 88.0;
+pub const SAVE: f32 = ICON;
 /// The narrowest window, in points: the tools fit on one row as icons.
 pub const MIN_WIDTH: f32 = 380.0;
 
@@ -34,13 +33,9 @@ fn run(n: usize, w: f32) -> f32 {
     n as f32 * w + n.saturating_sub(1) as f32 * GAP
 }
 
-/// Button side: with names under the icons, or icons only.
-pub fn button(labels: bool) -> f32 {
-    if labels {
-        LABELLED
-    } else {
-        ICON
-    }
+fn button(labels: bool) -> f32 {
+    let _ = labels;
+    ICON
 }
 
 pub fn width(g: Group, labels: bool, colors: usize) -> f32 {
@@ -107,8 +102,7 @@ fn row_width(row: &[Group], labels: bool, colors: usize) -> f32 {
     sum + row.len().saturating_sub(1) as f32 * SEP
 }
 
-/// The layout for a toolbar `width` points wide. Names under the icons unless they would
-/// need more rows than icons alone.
+/// The layout for a toolbar `width` points wide: icon-first buttons with hover tooltips.
 pub fn plan(width: f32, colors: usize) -> Plan {
     let avail = width.max(MIN_WIDTH) - 2.0 * MARGIN;
     let icons = pack(avail, false, colors).unwrap_or_else(|| {
@@ -120,12 +114,9 @@ pub fn plan(width: f32, colors: usize) -> Plan {
             Group::Output,
         ]]
     });
-    match pack(avail, true, colors) {
-        Some(rows) if rows.len() <= icons.len() => Plan { labels: true, rows },
-        _ => Plan {
-            labels: false,
-            rows: icons,
-        },
+    Plan {
+        labels: false,
+        rows: icons,
     }
 }
 
@@ -176,17 +167,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_wide_window_has_one_labelled_row_with_copy_at_the_right() {
+    fn a_wide_window_has_one_icon_row_with_copy_at_the_right() {
         let p = plan(1400.0, 8);
-        assert!(p.labels);
+        assert!(!p.labels);
         assert_eq!(p.rows.len(), 1);
         assert_eq!(p.rows[0].last(), Some(&Group::Output));
     }
 
     #[test]
     fn copy_stays_on_the_first_row_when_the_rest_wraps() {
-        let p = plan(1000.0, 8);
-        assert!(p.labels);
+        let p = plan(800.0, 8);
+        assert!(!p.labels);
         assert_eq!(p.rows.len(), 2);
         assert!(p.rows[0].contains(&Group::Output));
     }
@@ -194,7 +185,7 @@ mod tests {
     #[test]
     fn groups_follow_r3_order() {
         let p = plan(1400.0, 8);
-        assert!(p.labels);
+        assert!(!p.labels);
         assert_eq!(p.rows.len(), 1);
         let flat: Vec<Group> = p
             .rows

@@ -4,7 +4,7 @@ use snaprkaps_annotate::{png, Image};
 use snaprkaps_record::{AudioConfig, InkBoard, InkTool, RecordFormat, INK_COLORS};
 use windows::Win32::Graphics::Gdi::*;
 
-use super::super::bar_layout::{layout_bar, BarCmd, BarPhase, BarViewState, BtnKind};
+use super::super::bar_layout::{layout_bar, BarCmd, BarIcon, BarPhase, BarViewState, BtnKind};
 use super::paint_bar;
 
 fn render_bar_image(state: &BarViewState, dpi: u32) -> Image {
@@ -212,7 +212,9 @@ fn setup_device_tag_and_live_mic_mute_button_layout() {
         .iter()
         .find(|b| b.cmd == BarCmd::ToggleMicAudio)
         .expect("mic toggle button");
-    assert_eq!(mic_btn.label, "Mic · USB");
+    assert_eq!(mic_btn.icon, Some(BarIcon::Mic));
+    assert_eq!(mic_btn.label, "USB");
+    assert!(!mic_btn.tooltip.is_empty());
     assert!(with_dev.width > plain_setup.width);
 
     let live_unmuted = BarViewState {
@@ -223,7 +225,9 @@ fn setup_device_tag_and_live_mic_mute_button_layout() {
     let live_layout = layout_bar(&live_unmuted, 96);
     assert!(live_layout.buttons.iter().any(|b| {
         b.cmd == BarCmd::ToggleMicMute
-            && b.label == "Mic"
+            && b.icon == Some(BarIcon::Mic)
+            && b.label.is_empty()
+            && !b.tooltip.is_empty()
             && matches!(
                 b.kind,
                 BtnKind::MicMute {
@@ -245,7 +249,7 @@ fn setup_device_tag_and_live_mic_mute_button_layout() {
     assert!(live_muted
         .buttons
         .iter()
-        .any(|b| b.cmd == BarCmd::ToggleMicMute && b.label == "Muted"));
+        .any(|b| b.cmd == BarCmd::ToggleMicMute && b.icon == Some(BarIcon::MicOff)));
 
     let gif_live = layout_bar(
         &BarViewState {

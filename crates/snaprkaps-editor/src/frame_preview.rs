@@ -91,6 +91,31 @@ pub fn show_fitted_clickable(
     };
     ui.painter()
         .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+    if rect.width() > 36.0 && rect.height() > 36.0 {
+        let sz = egui::vec2(22.0, 22.0);
+        let badge = egui::Rect::from_min_size(rect.right_bottom() - sz - egui::vec2(6.0, 6.0), sz);
+        ui.painter().rect_filled(
+            badge,
+            4.0,
+            egui::Color32::from_rgba_unmultiplied(24, 24, 27, 215),
+        );
+        let b_col = if active || resp.hovered() {
+            crate::tokens::ACCENT
+        } else {
+            crate::tokens::LINE
+        };
+        ui.painter().rect_stroke(
+            badge,
+            4.0,
+            egui::Stroke::new(1.0_f32, b_col),
+            egui::StrokeKind::Inside,
+        );
+        if active {
+            crate::icons::back(ui.painter(), badge, crate::tokens::ACCENT);
+        } else {
+            crate::icons::expand(ui.painter(), badge, crate::tokens::TEXT);
+        }
+    }
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

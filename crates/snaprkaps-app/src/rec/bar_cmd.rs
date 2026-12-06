@@ -105,10 +105,29 @@ impl BtnKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarIcon {
+    Speaker,
+    Mic,
+    MicOff,
+    Close,
+    Pen,
+    Arrow,
+    Rect,
+    Laser,
+    Pause,
+    Play,
+    Stop,
+    Undo,
+    Trash,
+}
+
 #[derive(Clone, Debug)]
 pub struct BarButton {
     pub rect: RECT,
     pub label: String,
+    pub icon: Option<BarIcon>,
+    pub tooltip: String,
     pub kind: BtnKind,
     pub cmd: BarCmd,
 }

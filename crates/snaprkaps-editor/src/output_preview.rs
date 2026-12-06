@@ -8,7 +8,7 @@ use snaprkaps_annotate::{Doc, Image, Zoom};
 
 use crate::tiles::Tiles;
 use crate::view::View;
-use crate::{frame_panel, nav, paint, tokens, toolbar};
+use crate::{frame_panel, icons, nav, paint, tokens, toolbar};
 
 struct FullCache {
     revision: u64,
@@ -113,21 +113,6 @@ pub fn enter(v: &mut View) {
     v.framing.preview.enter();
 }
 
-pub fn aspect_label(aspect: FrameAspect, thai: bool) -> &'static str {
-    match aspect {
-        FrameAspect::Auto => {
-            if thai {
-                "อัตโนมัติ"
-            } else {
-                "Auto"
-            }
-        }
-        FrameAspect::Ratio16x9 => "16:9",
-        FrameAspect::Ratio4x3 => "4:3",
-        FrameAspect::Ratio1x1 => "1:1",
-    }
-}
-
 pub fn show(v: &mut View, ui: &mut egui::Ui) {
     frame_panel::ensure_rendered(v, ui.ctx(), false, false, true);
     let thai = toolbar::names().thai;
@@ -140,48 +125,36 @@ pub fn show(v: &mut View, ui: &mut egui::Ui) {
         .inner_margin(Margin::symmetric(12, 6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let title = if thai {
-                    "ตัวอย่างผลลัพธ์ (Output)"
-                } else {
-                    "Output preview"
-                };
-                ui.strong(RichText::new(title).color(tokens::TEXT));
+                let (icon_r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
+                icons::eye(ui.painter(), icon_r, tokens::ACCENT);
+                if out_size != base_size {
+                    ui.label(
+                        RichText::new(format!("{}×{} →", base_size.0, base_size.1))
+                            .monospace()
+                            .color(tokens::MUTED),
+                    );
+                }
                 ui.label(
                     RichText::new(format!("{} × {} px", out_size.0, out_size.1))
                         .monospace()
                         .color(tokens::TEXT),
                 );
-                if out_size != base_size {
-                    let from_lbl = if thai { "จาก" } else { "from" };
+                if v.framing.style.enabled && v.framing.style.aspect != FrameAspect::Auto {
                     ui.label(
-                        RichText::new(format!("· {from_lbl} {}×{}", base_size.0, base_size.1))
+                        RichText::new(format!("· {}", v.framing.style.aspect.as_str()))
                             .monospace()
-                            .color(tokens::MUTED),
+                            .color(tokens::TEXT_2),
                     );
                 }
-                let frame_info = if v.framing.style.enabled {
-                    let asp = aspect_label(v.framing.style.aspect, thai);
-                    if thai {
-                        format!("· กรอบ {asp}")
-                    } else {
-                        format!("· Frame {asp}")
-                    }
-                } else if thai {
-                    "· ไม่มีกรอบ".to_string()
-                } else {
-                    "· No frame".to_string()
-                };
-                ui.label(RichText::new(frame_info).color(tokens::TEXT_2));
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let back_lbl = if thai {
-                        "← กลับไปแก้ไข"
+                    let back_tip = if thai {
+                        "กลับไปแก้ไข (Esc)"
                     } else {
-                        "← Back to edit"
+                        "Back to edit (Esc)"
                     };
-                    if ui
-                        .add(tokens::accent_button(back_lbl))
-                        .on_hover_text("Esc")
+                    if icons::icon_button(ui, egui::vec2(32.0, 28.0), true, icons::back)
+                        .on_hover_text(back_tip)
                         .clicked()
                     {
                         v.framing.exit_preview();
@@ -189,14 +162,27 @@ pub fn show(v: &mut View, ui: &mut egui::Ui) {
                     }
                     let zoom = &mut v.framing.preview.zoom;
                     let can_100 = zoom.fit && zoom.scale < 0.999;
-                    let zoom_lbl = if can_100 {
-                        "100%"
+                    let zoom_tip = if can_100 {
+                        if thai {
+                            "ขนาดจริง 100% (Ctrl+1)"
+                        } else {
+                            "Actual size 100% (Ctrl+1)"
+                        }
                     } else if thai {
-                        "พอดีจอ"
+                        "พอดีหน้าต่าง (Ctrl+0)"
                     } else {
-                        "Fit"
+                        "Fit window (Ctrl+0)"
                     };
-                    if ui.button(zoom_lbl).clicked() {
+                    let clicked = if can_100 {
+                        ui.add_sized([36.0, 28.0], egui::Button::new("1:1"))
+                            .on_hover_text(zoom_tip)
+                            .clicked()
+                    } else {
+                        icons::icon_button(ui, egui::vec2(32.0, 28.0), false, icons::fit)
+                            .on_hover_text(zoom_tip)
+                            .clicked()
+                    };
+                    if clicked {
                         if can_100 {
                             zoom.actual(v.viewport);
                         } else {
@@ -204,13 +190,16 @@ pub fn show(v: &mut View, ui: &mut egui::Ui) {
                         }
                     }
                     if !v.framing.open {
-                        let lbl = if thai { "กรอบ" } else { "Frame" };
-                        let btn = if v.framing.style.enabled {
-                            tokens::accent_button(lbl)
-                        } else {
-                            egui::Button::new(lbl)
-                        };
-                        if ui.add(btn).clicked() {
+                        let frame_tip = if thai { "กรอบ" } else { "Frame" };
+                        if icons::icon_button(
+                            ui,
+                            egui::vec2(32.0, 28.0),
+                            v.framing.style.enabled,
+                            icons::frame,
+                        )
+                        .on_hover_text(frame_tip)
+                        .clicked()
+                        {
                             v.framing.open = true;
                             ui.ctx().request_repaint();
                         }

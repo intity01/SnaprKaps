@@ -46,6 +46,7 @@ pub(super) extern "system" fn wndproc(
                 if let Some(st) = s.borrow_mut().as_mut() {
                     st.tracking_leave = false;
                     st.view.hover_idx = None;
+                    st.tip.hide();
                 }
             });
             // SAFETY: invalidate our own window.
@@ -106,6 +107,13 @@ fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
         let next = hit_test(&st.layout.buttons, x, y);
         let changed = st.view.hover_idx != next;
         st.view.hover_idx = next;
+        if changed {
+            if let Some(btn) = next.and_then(|i| st.layout.buttons.get(i)) {
+                st.tip.show_for(hwnd, btn.rect, st.dpi, &btn.tooltip);
+            } else {
+                st.tip.hide();
+            }
+        }
         let track = !st.tracking_leave;
         st.tracking_leave = true;
         (changed, track)
@@ -138,6 +146,7 @@ fn on_lbutton_down(hwnd: HWND, lparam: LPARAM) {
     }
     BAR.with(|s| {
         if let Some(st) = s.borrow_mut().as_mut() {
+            st.tip.hide();
             if let Some(idx) = hit_test(&st.layout.buttons, x, y) {
                 st.pressed_idx = Some(idx);
                 st.dragging = false;

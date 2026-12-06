@@ -3,7 +3,9 @@
 mod bar_cmd;
 pub mod bar_draw;
 mod bar_gdi;
+mod bar_icons;
 pub mod bar_layout;
+mod bar_tip;
 mod bar_win;
 mod controller_cmd;
 mod frame_geom;

@@ -3,7 +3,7 @@
 use snaprkaps_record::InkTool;
 use windows::Win32::Foundation::RECT;
 
-use super::{scale_px, BarButton, BarCmd, BarViewState, BtnKind, Row};
+use super::{scale_px, BarButton, BarCmd, BarIcon, BarViewState, BtnKind, Row};
 
 pub(super) fn append_draw_row(
     row: &mut Row,
@@ -19,38 +19,40 @@ pub(super) fn append_draw_row(
     let tools = [
         (
             InkTool::Pen,
+            BarIcon::Pen,
             if state.thai { "ปากกา" } else { "Pen" },
-            s(44),
         ),
         (
             InkTool::Arrow,
+            BarIcon::Arrow,
             if state.thai {
                 "ลูกศร"
             } else {
                 "Arrow"
             },
-            s(48),
         ),
         (
             InkTool::Rect,
+            BarIcon::Rect,
             if state.thai { "กรอบ" } else { "Rect" },
-            s(42),
         ),
         (
             InkTool::Laser,
+            BarIcon::Laser,
             if state.thai {
                 "เลเซอร์"
             } else {
                 "Laser"
             },
-            s(48),
         ),
     ];
     tracks.push(row.track(s(2), |r| {
-        for (tool, lbl, w) in tools {
-            r.push(
-                w,
-                lbl,
+        for (tool, icon, tip) in tools {
+            r.push_icon(
+                s(28),
+                icon,
+                "",
+                tip,
                 BtnKind::Segment {
                     active: state.tool == tool,
                 },
@@ -75,14 +77,18 @@ pub(super) fn append_draw_row(
         row.btns.push(BarButton {
             rect,
             label: String::new(),
+            icon: None,
+            tooltip: String::new(),
             kind,
             cmd: BarCmd::SelectColor(idx),
         });
         row.x += chip + s(6);
     }
     row.x += s(4);
-    row.push(
-        s(44),
+    row.push_icon(
+        s(28),
+        BarIcon::Undo,
+        "",
         if state.thai {
             "เลิกทำ"
         } else {
@@ -91,9 +97,15 @@ pub(super) fn append_draw_row(
         BtnKind::Ghost,
         BarCmd::Undo,
     );
-    row.push(
-        s(42),
-        if state.thai { "ล้าง" } else { "Clear" },
+    row.push_icon(
+        s(28),
+        BarIcon::Trash,
+        "",
+        if state.thai {
+            "ล้างเส้นวาดทั้งหมด"
+        } else {
+            "Clear all"
+        },
         BtnKind::Ghost,
         BarCmd::Clear,
     );
