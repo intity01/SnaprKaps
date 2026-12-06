@@ -22,7 +22,7 @@ mod window;
 use snaprkaps_capture::icons::AppIcon;
 use snaprkaps_capture::{Canvas, Gpu};
 use snaprkaps_core::bar::BarLayout;
-use snaprkaps_core::{Desktop, Rect};
+use snaprkaps_core::Desktop;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows_core::Result;
@@ -151,17 +151,6 @@ impl Overlay {
             Some(r) => r.set_canvas(canvas),
             None => Ok(()),
         }
-    }
-
-    /// Draws the frame for `selection` and optional Mode Bar using default hover styling.
-    pub fn draw(&mut self, selection: Option<Rect>, bar: Option<BarView<'_>>) -> Result<()> {
-        let animate = bar.as_ref().is_some_and(|b| b.animate);
-        let styled = selection.map(|rect| SelectionView {
-            rect,
-            dragging: false,
-            label: None,
-        });
-        self.draw_styled(styled, bar, animate)
     }
 
     /// Draws the frame with explicit viewfinder style/label and overlay animation control.
