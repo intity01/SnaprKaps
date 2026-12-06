@@ -76,6 +76,7 @@ fn group(v: &mut View, ui: &mut Ui, g: Group, labels: bool) {
                 });
                 if resp.on_hover_text(tip).clicked() {
                     commit_text(v);
+                    v.framing.exit_preview();
                     v.ed.tool = t;
                 }
             }
@@ -227,9 +228,9 @@ fn zoom(v: &mut View, ui: &mut Ui) {
         .on_hover_text(format!("{} (Ctrl+−)", n.pick("Zoom out", "ย่อ")))
         .clicked()
     {
-        v.zoom.step(vp, false);
+        crate::output_preview::active_zoom_mut(v).step(vp, false);
     }
-    let pct = format!("{}%", v.zoom.percent());
+    let pct = format!("{}%", crate::output_preview::active_zoom(v).percent());
     let (fit, full) = (v.keys.zoom_fit.label(), v.keys.zoom_actual.label());
     let click = n.pick("Click: fit", "คลิก: พอดีหน้าต่าง");
     let or = n.pick("or", "หรือ");
@@ -238,17 +239,18 @@ fn zoom(v: &mut View, ui: &mut Ui) {
         .on_hover_text(tip)
         .clicked()
     {
-        if v.zoom.fit && v.zoom.scale < 1.0 {
-            v.zoom.actual(vp);
+        let z = crate::output_preview::active_zoom_mut(v);
+        if z.fit && z.scale < 1.0 {
+            z.actual(vp);
         } else {
-            v.zoom.fit(vp);
+            z.fit(vp);
         }
     }
     if text_button(ui, bar::ICON, "+")
         .on_hover_text(format!("{} (Ctrl++)", n.pick("Zoom in", "ขยาย")))
         .clicked()
     {
-        v.zoom.step(vp, true);
+        crate::output_preview::active_zoom_mut(v).step(vp, true);
     }
 }
 

@@ -8,6 +8,7 @@
 
 use egui::{Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions};
 use snaprkaps_annotate::canvas::{Canvas, Dirty};
+use snaprkaps_annotate::Image;
 
 pub const TILE: u32 = 512;
 
@@ -84,7 +85,43 @@ fn image(cpu: &Canvas, a: Area) -> ColorImage {
     ColorImage::from_rgba_unmultiplied([a.w as usize, a.h as usize], &cpu.rgba(a.x, a.y, a.w, a.h))
 }
 
+fn image_from_bgra(img: &Image, a: Area) -> ColorImage {
+    let stride = img.width as usize * 4;
+    let mut rgba = Vec::with_capacity(a.w as usize * a.h as usize * 4);
+    for row in a.y..a.y + a.h {
+        let start = row as usize * stride + a.x as usize * 4;
+        for px in img.data[start..start + a.w as usize * 4].chunks_exact(4) {
+            rgba.extend_from_slice(&[px[2], px[1], px[0], 0xFF]);
+        }
+    }
+    ColorImage::from_rgba_unmultiplied([a.w as usize, a.h as usize], &rgba)
+}
+
 impl Tiles {
+    pub fn from_image(ctx: &Context, img: &Image) -> Self {
+        let (w, h) = (img.width, img.height);
+        let tiles = layout(w, h)
+            .into_iter()
+            .map(|shown| {
+                let tex_area = with_border(shown, w, h);
+                let tex = ctx.load_texture(
+                    "output-preview",
+                    image_from_bgra(img, tex_area),
+                    TextureOptions::LINEAR,
+                );
+                Tile {
+                    shown,
+                    tex_area,
+                    tex,
+                }
+            })
+            .collect();
+        Self {
+            tiles,
+            size: (w, h),
+        }
+    }
+
     pub fn new(ctx: &Context, cpu: &Canvas) -> Self {
         let (w, h) = (cpu.width(), cpu.height());
         let tiles = layout(w, h)
@@ -213,5 +250,25 @@ mod tests {
             .map(|t| with_border(*t, 1024, 512).intersects(&changed))
             .collect();
         assert_eq!(hit, vec![true, true]);
+    }
+
+    #[test]
+    fn image_from_bgra_swaps_subrect_to_opaque_rgba() {
+        let mut data = vec![0u8; 4 * 3 * 4];
+        // Pixel at (2, 1) -> B=10, G=20, R=30, A=0
+        let i = (4 + 2) * 4;
+        data[i..i + 4].copy_from_slice(&[10, 20, 30, 0]);
+        let img = Image::from_bgra(4, 3, data).unwrap();
+        let tile = image_from_bgra(
+            &img,
+            Area {
+                x: 2,
+                y: 1,
+                w: 2,
+                h: 2,
+            },
+        );
+        assert_eq!(tile.size, [2, 2]);
+        assert_eq!(tile.pixels[0], Color32::from_rgb(30, 20, 10));
     }
 }

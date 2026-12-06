@@ -17,6 +17,7 @@ mod keys;
 mod nav;
 mod ocr;
 mod output;
+mod output_preview;
 mod paint;
 mod place;
 mod prefs_about;

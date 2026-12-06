@@ -10,6 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 use crate::frame_panel;
 use crate::output;
+use crate::output_preview;
 use crate::shortcuts::{self, Command};
 use crate::toolbar;
 use crate::view::View;
@@ -49,8 +50,12 @@ pub fn frame(v: &mut View, ctx: &egui::Context) {
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(Color32::from_rgb(18, 18, 21)))
         .show(ctx, |ui| {
-            canvas(v, ui);
-            frame_panel::open_button(v, ui);
+            if v.framing.is_inspecting() {
+                output_preview::show(v, ui);
+            } else {
+                canvas(v, ui);
+                frame_panel::open_button(v, ui);
+            }
         });
 }
 
@@ -68,7 +73,10 @@ fn shortcuts(v: &mut View, ctx: &egui::Context) {
 fn run(v: &mut View, command: Command) {
     let vp = v.viewport;
     match command {
-        Command::Tool(t) => v.ed.tool = t,
+        Command::Tool(t) => {
+            v.framing.exit_preview();
+            v.ed.tool = t;
+        }
         Command::Undo => {
             v.ed.undo();
         }
@@ -77,14 +85,20 @@ fn run(v: &mut View, command: Command) {
         }
         Command::Copy => copy(v),
         Command::Save => save(v),
-        Command::ZoomFit => v.zoom.fit(vp),
-        Command::ZoomActual => v.zoom.actual(vp),
-        Command::ZoomIn => v.zoom.step(vp, true),
-        Command::ZoomOut => v.zoom.step(vp, false),
+        Command::ZoomFit => output_preview::active_zoom_mut(v).fit(vp),
+        Command::ZoomActual => output_preview::active_zoom_mut(v).actual(vp),
+        Command::ZoomIn => output_preview::active_zoom_mut(v).step(vp, true),
+        Command::ZoomOut => output_preview::active_zoom_mut(v).step(vp, false),
         Command::Delete => {
             v.ed.delete_selected();
         }
-        Command::Deselect => v.ed.selected = None,
+        Command::Deselect => {
+            if v.framing.is_inspecting() {
+                v.framing.exit_preview();
+            } else {
+                v.ed.selected = None;
+            }
+        }
     }
 }
 

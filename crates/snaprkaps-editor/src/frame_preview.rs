@@ -66,6 +66,37 @@ pub fn show_fitted(ui: &mut egui::Ui, texture: &TextureHandle) {
     ui.add(egui::Image::new((texture.id(), egui::vec2(width, height))));
 }
 
+/// Shows a clickable preview texture framed with a quiet border that highlights on hover or while active.
+pub fn show_fitted_clickable(
+    ui: &mut egui::Ui,
+    texture: &TextureHandle,
+    active: bool,
+) -> egui::Response {
+    let size = texture.size_vec2();
+    let width = ui.available_width().clamp(1.0, SHOWN_WIDTH);
+    let height = width * size.y / size.x.max(1.0);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    ui.painter().image(
+        texture.id(),
+        rect,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    let stroke = if active {
+        egui::Stroke::new(1.5_f32, crate::tokens::ACCENT)
+    } else if resp.hovered() {
+        egui::Stroke::new(1.0_f32, crate::tokens::ACCENT)
+    } else {
+        egui::Stroke::new(1.0_f32, crate::tokens::LINE)
+    };
+    ui.painter()
+        .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Outside);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
 #[derive(Default)]
 struct Cache {
     framer: Framer,
