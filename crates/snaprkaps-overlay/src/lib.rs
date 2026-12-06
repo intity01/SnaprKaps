@@ -170,7 +170,7 @@ impl Overlay {
         Ok(())
     }
 
-    /// Starts the quick `50ms` Esc/cancel fade-out on the active overlay; keeps ticking until done.
+    /// Starts the quick `100ms` Esc/cancel fade-out on the active overlay; keeps ticking until done.
     pub fn begin_fade_out(&mut self) -> bool {
         let Some(r) = self.renderer.as_mut() else {
             return false;

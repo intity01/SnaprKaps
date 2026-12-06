@@ -131,6 +131,38 @@ impl BarLayer {
         shows(view.layout, *surface, screen, opacity)
     }
 
+    /// Blits the last shown bar bitmap scaled by `fade` (`0.0..=1.0`) during overlay close.
+    ///
+    /// # Safety
+    /// Must be called between `BeginDraw` and `EndDraw` on `dc`.
+    pub unsafe fn draw_fade_out(
+        &self,
+        dc: &ID2D1DeviceContext,
+        origin: Point,
+        now: Instant,
+        fade: f32,
+    ) {
+        let Some((bitmap, surface)) = &self.shown else {
+            return;
+        };
+        let opacity = (self.opacity.value(now, true) * fade).clamp(0.0, 1.0);
+        if opacity <= 0.0 {
+            return;
+        }
+        let dst = rel_f(*surface, origin);
+        // SAFETY: the caller guarantees an open drawing block; `bitmap` lives in `self.shown`.
+        unsafe {
+            dc.DrawBitmap(
+                bitmap,
+                Some(&dst),
+                opacity,
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                None,
+                None,
+            );
+        }
+    }
+
     /// Lays the previous look of the two buttons that changed over the new one.
     unsafe fn draw_leaving(
         &self,

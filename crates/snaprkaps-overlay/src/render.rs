@@ -39,6 +39,7 @@ pub struct Renderer {
     bar_cache: BarCache,
     bar_layer: Option<BarLayer>,
     bar_shown: bool,
+    last_origin: Point,
     sel_tween: RectTween,
     open_since: Option<Instant>,
     close_since: Option<Instant>,
@@ -65,6 +66,7 @@ impl Renderer {
             bar_cache: BarCache::default(),
             bar_layer: None,
             bar_shown: false,
+            last_origin: Point::new(0, 0),
             sel_tween: RectTween::default(),
             open_since: None,
             close_since: None,
@@ -144,8 +146,12 @@ impl Renderer {
                 self.last_sel.as_ref(),
             );
             let mut bar_shown = false;
-            if let (Some(layer), Some((view, origin, bounds))) = (&self.bar_layer, bar) {
-                bar_shown = layer.draw(&self.dc, &mut self.bar_res, view, origin, now, bounds);
+            if let Some(layer) = &self.bar_layer {
+                if let Some((view, origin, bounds)) = bar {
+                    bar_shown = layer.draw(&self.dc, &mut self.bar_res, view, origin, now, bounds);
+                } else {
+                    layer.draw_fade_out(&self.dc, self.last_origin, now, alpha);
+                }
             }
             self.dc.EndDraw(None, None)?;
             let work = now.elapsed().as_secs_f64() * 1000.0;
@@ -216,6 +222,7 @@ impl Renderer {
         animate: bool,
     ) -> Result<f64> {
         let origin = desktop.origin();
+        self.last_origin = origin;
         let exact_sel = selection.and_then(|s| {
             s.rect
                 .intersect(&desktop.bounds())
