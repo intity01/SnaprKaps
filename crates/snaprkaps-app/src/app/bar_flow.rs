@@ -4,11 +4,13 @@ use snaprkaps_capture::{apps, toplevel, Canvas, CaptureJob};
 use snaprkaps_core::apps_list;
 use snaprkaps_core::bar::{self, BarAction, PopupKind};
 use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
-use snaprkaps_overlay::{BarView, OverlayEvent};
+use snaprkaps_overlay::OverlayEvent;
 
 use super::app_capture::{capture_app_window, spawn_icons};
 use super::bar_keys::handle_key;
-use super::bar_view::{app_buttons, bar_view, build_layout, first_app_button, on_bar};
+use super::bar_view::{
+    app_buttons, bar_view, build_layout, first_app_button, on_bar, selection_view,
+};
 use super::{App, Session};
 
 #[allow(clippy::too_many_arguments)]
@@ -45,18 +47,7 @@ pub fn finish_bar_setup(
         false,
     );
     let bar_animate = app.settings.bar.animation && crate::host::system_animations();
-    let _ = app.overlay.draw(
-        selection.highlight(),
-        Some(BarView {
-            layout: &bar_layout,
-            dpi: bar_monitor.dpi,
-            hover: bar_hover,
-            dim_idle: app.settings.bar.dim_idle,
-            animate: bar_animate,
-        }),
-    );
-    spawn_icons(app.owner, &open_apps, &groups, &app.overlay);
-    let (app_x, app_y) = first_app_button(&bar_layout);
+    let app_x_and_y = first_app_button(&bar_layout);
     let first_frame_apps = app
         .initial_bar
         .as_ref()
@@ -67,7 +58,7 @@ pub fn finish_bar_setup(
         app.initial_bar = None;
     }
 
-    Session {
+    let session = Session {
         selection,
         desktop,
         job,
@@ -77,8 +68,8 @@ pub fn finish_bar_setup(
             hotkey_to_overlay_ms: crate::trace::ms(t_overlay - t0),
             prepare_ms: crate::trace::ms(t_ready - t0),
             bar_in_first_frame: app.overlay.stats().bar_in_first_frame,
-            app_x,
-            app_y,
+            app_x: app_x_and_y.0,
+            app_y: app_x_and_y.1,
             first_frame_apps,
             ..Default::default()
         },
@@ -93,7 +84,14 @@ pub fn finish_bar_setup(
         record_mode,
         ocr_mode: false,
         visible_windows,
-    }
+    };
+    let _ = app.overlay.draw_styled(
+        selection_view(&session),
+        bar_view(&session, &app.settings),
+        session.bar_animate,
+    );
+    spawn_icons(app.owner, &open_apps, &session.groups, &app.overlay);
+    session
 }
 
 pub fn rebuild_and_draw(app: &mut App) {
@@ -116,18 +114,23 @@ pub fn redraw_active(app: &mut App) {
     let Some(s) = app.session.as_ref() else {
         return;
     };
-    let rect = s.selection.highlight();
     let view = bar_view(s, &app.settings);
-    let _ = app.overlay.draw(rect, view);
+    let _ = app
+        .overlay
+        .draw_styled(selection_view(s), view, s.bar_animate);
 }
 
 pub fn pump(app: &mut App) {
     for event in app.overlay.take_events() {
         if app.session.is_none() {
+            if matches!(event, OverlayEvent::Tick) && app.overlay.step_fade_out() {
+                app.overlay.hide();
+                app.overlay.reset();
+            }
             continue;
         }
         match event {
-            OverlayEvent::DisplayChanged => app.finish(None),
+            OverlayEvent::DisplayChanged => app.abort(),
             OverlayEvent::Tick => redraw_active(app),
             OverlayEvent::RightClick(p) => handle_right_click(app, p),
             OverlayEvent::Key {

@@ -64,3 +64,95 @@ fn frame_preview() {
     let png = crate::png::encode(&sheet).expect("encode");
     std::fs::write(path, png).expect("write preview");
 }
+
+#[test]
+fn wallpaper_default_falls_back_silently_when_unavailable_and_decodes_extensionless_file() {
+    let red = [0, 0, 200, 255];
+    let picture = Image::filled(40, 30, red);
+    let mut framer = Framer::default();
+    let style = FrameSettings {
+        enabled: true,
+        ..FrameSettings::default()
+    };
+    let missing = std::env::temp_dir().join("snaprkaps-no-TranscodedWallpaper");
+    let (out, warning) = framer.apply_with_wallpaper(&picture, &style, Some(&missing));
+    assert_eq!(warning, None, "system wallpaper fallback must stay silent");
+    let expected = render(
+        &picture,
+        &FrameSettings {
+            background: FrameBg::Gradient(DEFAULT_GRADIENT.into()),
+            ..style
+        },
+        None,
+    );
+    assert_eq!(out, expected);
+
+    // Extensionless TranscodedWallpaper-style file decodes via content sniffing and reloads on update.
+    let path = std::env::temp_dir().join(format!("TranscodedWallpaper-{}", std::process::id()));
+    let png1 = crate::png::encode(&Image::filled(16, 16, [12, 34, 56, 255])).expect("encode");
+    std::fs::write(&path, png1).expect("write");
+    let (out1, w1) = framer.apply_with_wallpaper(
+        &picture,
+        &FrameSettings {
+            wallpaper_blur: 0,
+            ..style.clone()
+        },
+        Some(&path),
+    );
+    assert_eq!(w1, None);
+    assert_eq!(out1.pixel(1, 1), [12, 34, 56, 255]);
+
+    let png2 = crate::png::encode(&Image::filled(24, 24, [99, 88, 77, 255])).expect("encode 2");
+    std::fs::write(&path, png2).expect("overwrite");
+    let (out2, _) = framer.apply_with_wallpaper(
+        &picture,
+        &FrameSettings {
+            wallpaper_blur: 0,
+            ..style
+        },
+        Some(&path),
+    );
+    let _ = std::fs::remove_file(path);
+    assert_eq!(out2.pixel(1, 1), [99, 88, 77, 255]);
+}
+
+#[test]
+fn wallpaper_blur_softens_sharp_image_edges() {
+    let red = [0, 0, 200, 255];
+    let plain = FrameSettings {
+        enabled: true,
+        background: FrameBg::Wallpaper,
+        wallpaper_blur: 0,
+        padding: 20,
+        corner_radius: 0,
+        shadow: 0.0,
+        aspect: FrameAspect::Auto,
+        window_bar: false,
+    };
+    let data = (0..100 * 60)
+        .flat_map(|i| {
+            if i % 100 < 50 {
+                [240, 20, 10, 255]
+            } else {
+                [10, 240, 20, 255]
+            }
+        })
+        .collect();
+    let wallpaper = Image::from_bgra(100, 60, data).expect("wallpaper");
+    let crisp = render(&Image::filled(20, 20, red), &plain, Some(&wallpaper));
+    let blurred = render(
+        &Image::filled(20, 20, red),
+        &FrameSettings {
+            wallpaper_blur: 6,
+            ..plain
+        },
+        Some(&wallpaper),
+    );
+    let c_px = crisp.pixel(2, 2);
+    let b_px = blurred.pixel(blurred.width / 2, 2);
+    assert_eq!(c_px, [240, 20, 10, 255]);
+    assert!(
+        b_px[0] > 40 && b_px[1] > 40,
+        "expected mixed seam: {b_px:?}"
+    );
+}

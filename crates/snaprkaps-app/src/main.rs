@@ -7,6 +7,8 @@ mod app;
 #[cfg(windows)]
 mod config;
 #[cfg(windows)]
+mod fade_win;
+#[cfg(windows)]
 mod host;
 #[cfg(windows)]
 mod host_ui;

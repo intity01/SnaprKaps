@@ -49,7 +49,9 @@ impl Framing {
         if !self.style.enabled {
             return (picture, None);
         }
-        self.framer.apply(&picture, &self.style)
+        let sys_wp = crate::wallpaper::desktop_wallpaper_path();
+        self.framer
+            .apply_with_wallpaper(&picture, &self.style, sys_wp.as_deref())
     }
 
     /// Whether the preview has to be rendered again. A change to the style shows at once; a

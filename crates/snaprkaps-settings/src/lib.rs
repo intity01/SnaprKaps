@@ -34,7 +34,7 @@ pub use labels::{field_label, qualified_label};
 pub use parse::{load, parse};
 pub use schema::{
     BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT,
-    GRADIENT_PRESETS, SCHEMA_KEYS,
+    DEFAULT_WALLPAPER_BLUR, GRADIENT_PRESETS, MAX_WALLPAPER_BLUR, SCHEMA_KEYS,
 };
 pub use shortcut_rules::{
     global_entries, issue_message, printscreen_advisory, validate_all, windows_reserved,
@@ -48,7 +48,7 @@ pub use writer::{
     describe_error, fingerprint, readable, save_file, update_toml, validate_for_save,
     FileFingerprint, WriteOutcome,
 };
-pub use writer::{CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE, WIDTH_RANGE};
+pub use writer::{CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE, WALLPAPER_BLUR_RANGE, WIDTH_RANGE};
 
 use std::path::PathBuf;
 

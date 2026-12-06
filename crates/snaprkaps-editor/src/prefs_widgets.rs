@@ -1,7 +1,10 @@
 //! Shared card widgets reused by both the Setup Wizard and Settings tabs.
 
 use egui::RichText;
-use snaprkaps_settings::{FrameAspect, FrameSettings, CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE};
+use snaprkaps_settings::{
+    FrameAspect, FrameBg, FrameSettings, CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE,
+    WALLPAPER_BLUR_RANGE,
+};
 use windows::Win32::Foundation::HWND;
 
 use crate::fields;
@@ -69,6 +72,19 @@ pub fn frame_controls(
     fields::drawn(ui, "frame.background");
     frame_swatches::show(ui, hwnd, &mut style.background, full_controls, thai);
     if full_controls {
+        fields::drawn(ui, "frame.wallpaper_blur");
+        if matches!(style.background, FrameBg::Wallpaper | FrameBg::Image(_)) {
+            ui.add_space(4.0);
+            ui.add(
+                egui::Slider::new(&mut style.wallpaper_blur, WALLPAPER_BLUR_RANGE)
+                    .suffix(" px")
+                    .text(if thai {
+                        "เบลอพื้นหลัง"
+                    } else {
+                        "Blur"
+                    }),
+            );
+        }
         ui.add_space(4.0);
         fields::drawn(ui, "frame.corner_radius");
         ui.add(

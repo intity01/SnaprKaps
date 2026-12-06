@@ -6,18 +6,19 @@ use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_TRANSPARENT,
+    EnumWindows, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_TRANSPARENT,
 };
 use windows_core::BOOL;
 
 /// Desktop background windows: pointing at them should pick the monitor, not a window.
 const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VisibleWindow {
     pub hwnd: isize,
     pub rect: Rect,
+    pub title: String,
 }
 
 struct Walk {
@@ -99,9 +100,15 @@ fn pickable(hwnd: HWND, skip_pid: u32) -> Option<VisibleWindow> {
         if dwm.is_err() && GetWindowRect(hwnd, &mut r).is_err() {
             return None;
         }
+        let mut title_buf = [0u16; 128];
+        let tlen = GetWindowTextW(hwnd, &mut title_buf).max(0) as usize;
+        let title = String::from_utf16_lossy(&title_buf[..tlen])
+            .trim()
+            .to_string();
         (r.right > r.left && r.bottom > r.top).then(|| VisibleWindow {
             hwnd: hwnd.0 as isize,
             rect: Rect::new(r.left, r.top, r.right, r.bottom),
+            title,
         })
     }
 }

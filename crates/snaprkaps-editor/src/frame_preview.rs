@@ -139,8 +139,12 @@ pub fn draw_frame_preview(ui: &mut egui::Ui, style: &FrameSettings) {
         return;
     };
     if cache.shown.as_ref().is_none_or(|(was, _)| was != style) {
+        let sys_wp = crate::wallpaper::desktop_wallpaper_path();
         let picture = if style.enabled {
-            cache.framer.apply(&sample(), style).0
+            cache
+                .framer
+                .apply_with_wallpaper(&sample(), style, sys_wp.as_deref())
+                .0
         } else {
             sample()
         };

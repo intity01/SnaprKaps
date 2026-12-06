@@ -49,6 +49,7 @@ mod toolbar;
 mod toolbar_action;
 mod ui;
 mod view;
+mod wallpaper;
 mod win;
 mod win_inbox;
 
@@ -66,6 +67,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 pub use ocr::recognize_bgra;
 pub use output::default_name;
 pub use prefs_bridge::{AppCandidate, AppPicture, PrefsHost, PrefsPage, SaveOutcome};
+pub use wallpaper::desktop_wallpaper_path;
 
 pub(crate) const WM_OPEN: u32 = WM_APP + 1;
 

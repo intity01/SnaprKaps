@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 use super::bar_flow::redraw_active;
 use super::{trim_memory, App, CAPTURE_TIMEOUT};
 
+#[allow(clippy::too_many_arguments)]
 pub fn start_overlay_capture(
     #[cfg_attr(feature = "record-demo", allow(unused_variables))] owner: HWND,
     overlay: &mut Overlay,
@@ -28,14 +29,19 @@ pub fn start_overlay_capture(
     desktop: &Desktop,
     handles: &[snaprkaps_capture::monitors::MonitorHandle],
     layout: (&BarLayout, u32),
+    animate: bool,
 ) -> windows_core::Result<(Instant, Option<CaptureJob>, Option<Canvas>)> {
     let active_gpu = match gpu.take() {
         Some(g) if !g.is_lost() => g,
         _ => Gpu::new()?,
     };
+    if overlay.is_visible() {
+        overlay.hide();
+        overlay.reset();
+    }
     #[cfg(not(feature = "record-demo"))]
     {
-        let shown = overlay.show(&active_gpu, desktop, Some(layout));
+        let shown = overlay.show(&active_gpu, desktop, Some(layout), animate);
         *gpu = Some(active_gpu.clone());
         shown?;
         let t_overlay = Instant::now();
@@ -52,12 +58,27 @@ pub fn start_overlay_capture(
         let captured =
             CaptureJob::start(&active_gpu, desktop, handles, || {})?.finish(CAPTURE_TIMEOUT)?;
         let shown = overlay
-            .show(&active_gpu, desktop, Some(layout))
+            .show(&active_gpu, desktop, Some(layout), animate)
             .and_then(|()| overlay.set_canvas(&captured));
         *gpu = Some(active_gpu);
         shown?;
         Ok((Instant::now(), None, Some(captured)))
     }
+}
+
+pub fn cancel_with_fade(app: &mut App) {
+    crate::host::stop_watchdog(app.owner);
+    let Some(s) = app.session.take() else {
+        app.overlay.hide();
+        app.overlay.reset();
+        return;
+    };
+    if !s.bar_animate || !app.overlay.begin_fade_out() {
+        app.overlay.hide();
+        app.overlay.reset();
+    }
+    drop(s);
+    trim_memory();
 }
 
 pub fn activate_demo_overlay(app: &mut App) {

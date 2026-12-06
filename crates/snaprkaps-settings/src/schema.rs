@@ -57,6 +57,7 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "editor_keys.deselect",
     "frame.enabled",
     "frame.background",
+    "frame.wallpaper_blur",
     "frame.padding",
     "frame.corner_radius",
     "frame.shadow",
@@ -215,5 +216,6 @@ impl EditorShortcuts {
 
 /// The frame's style lives with its renderer; settings stores that same value.
 pub use snaprkaps_annotate::frame::{
-    FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT, GRADIENT_PRESETS,
+    FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT, DEFAULT_WALLPAPER_BLUR,
+    GRADIENT_PRESETS, MAX_WALLPAPER_BLUR,
 };

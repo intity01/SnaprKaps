@@ -1,0 +1,196 @@
+//! Quiet Viewfinder drawing (`1.5 DIP` Warm White + outer dark hairline, subtle `#FFC93C`
+//! corner accents, and a top-left graphite dimension pill badge).
+
+use snaprkaps_core::{a2, Rect};
+use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::*;
+use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
+use windows_core::Result;
+use windows_numerics::Vector2;
+
+use crate::bar_draw::rounded;
+use crate::bar_res::BarResources;
+use crate::sel_anim::{format_badge, place_badge, RectF};
+
+/// What to highlight on the overlay this frame.
+#[derive(Clone, Copy, Debug)]
+pub struct SelectionView<'a> {
+    pub rect: Rect,
+    pub dragging: bool,
+    pub label: Option<&'a str>,
+}
+
+pub struct ViewfinderBrushes {
+    pub halo: ID2D1SolidColorBrush,
+    pub line: ID2D1SolidColorBrush,
+    pub accent: ID2D1SolidColorBrush,
+    pub pill_bg: ID2D1SolidColorBrush,
+    pub pill_border: ID2D1SolidColorBrush,
+    pub pill_text: ID2D1SolidColorBrush,
+}
+
+fn color_f([r, g, b]: a2::Rgb, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: f32::from(r) / 255.0,
+        g: f32::from(g) / 255.0,
+        b: f32::from(b) / 255.0,
+        a,
+    }
+}
+
+impl ViewfinderBrushes {
+    pub fn new(dc: &ID2D1DeviceContext) -> Result<Self> {
+        // SAFETY: creating six solid-color brushes on our live Direct2D context.
+        unsafe {
+            Ok(Self {
+                halo: dc.CreateSolidColorBrush(&color_f(a2::GROUND, 1.0), None)?,
+                line: dc.CreateSolidColorBrush(&color_f(a2::TEXT, 1.0), None)?,
+                accent: dc.CreateSolidColorBrush(&color_f(a2::ACCENT, 1.0), None)?,
+                pill_bg: dc.CreateSolidColorBrush(&color_f(a2::RAISED, 1.0), None)?,
+                pill_border: dc.CreateSolidColorBrush(&color_f(a2::LINE_STRONG, 1.0), None)?,
+                pill_text: dc.CreateSolidColorBrush(&color_f(a2::TEXT, 1.0), None)?,
+            })
+        }
+    }
+}
+
+/// Draws the anti-aliased viewfinder outline, subtle yellow corner L-brackets, and size pill.
+///
+/// # Safety
+/// Must be called inside an open `BeginDraw` / `EndDraw` block on `dc`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn draw_viewfinder(
+    dc: &ID2D1DeviceContext,
+    res: &mut BarResources,
+    brushes: &ViewfinderBrushes,
+    sel: RectF,
+    exact: Rect,
+    dragging: bool,
+    label: Option<&str>,
+    dpi: u32,
+    screen: RectF,
+    alpha: f32,
+) {
+    let (w, h) = (sel.width(), sel.height());
+    if w < 2.0 || h < 2.0 || alpha <= 0.0 {
+        return;
+    }
+    let scale = dpi.max(96) as f32 / 96.0;
+    let radius = if dragging {
+        0.0
+    } else {
+        (6.0 * scale).min(w * 0.25).min(h * 0.25)
+    };
+    let stroke_w = 1.5 * scale;
+    let halo_w = 1.0 * scale;
+    let frame = D2D_RECT_F {
+        left: sel.left + stroke_w * 0.5,
+        top: sel.top + stroke_w * 0.5,
+        right: sel.right - stroke_w * 0.5,
+        bottom: sel.bottom - stroke_w * 0.5,
+    };
+    let halo_rect = D2D_RECT_F {
+        left: (sel.left - halo_w * 0.5).max(screen.left),
+        top: (sel.top - halo_w * 0.5).max(screen.top),
+        right: (sel.right + halo_w * 0.5).min(screen.right),
+        bottom: (sel.bottom + halo_w * 0.5).min(screen.bottom),
+    };
+    // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
+    unsafe {
+        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        brushes.halo.SetOpacity(0.48 * alpha);
+        brushes.line.SetOpacity(0.88 * alpha);
+        brushes.accent.SetOpacity(0.95 * alpha);
+        dc.DrawRoundedRectangle(&rounded(halo_rect, radius), &brushes.halo, halo_w, None);
+        dc.DrawRoundedRectangle(&rounded(frame, radius), &brushes.line, stroke_w, None);
+        draw_corners(dc, &frame, radius, scale, w.min(h), &brushes.accent);
+        if exact.width() > 0 && exact.height() > 0 {
+            draw_pill(
+                dc,
+                res,
+                brushes,
+                sel,
+                &format_badge(label, exact.width(), exact.height()),
+                dpi,
+                scale,
+                screen,
+                alpha,
+            );
+        }
+        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+    }
+}
+
+unsafe fn draw_corners(
+    dc: &ID2D1DeviceContext,
+    f: &D2D_RECT_F,
+    radius: f32,
+    scale: f32,
+    min_side: f32,
+    accent: &ID2D1SolidColorBrush,
+) {
+    let arm = (10.0 * scale).min(min_side * 0.25);
+    let w = 2.0 * scale;
+    let r = radius.min(arm);
+    for (cx, cy, sx, sy) in [
+        (f.left, f.top, 1.0_f32, 1.0_f32),
+        (f.right, f.top, -1.0, 1.0),
+        (f.right, f.bottom, -1.0, -1.0),
+        (f.left, f.bottom, 1.0, -1.0),
+    ] {
+        let pt = |x, y| Vector2 { X: x, Y: y };
+        let p0 = pt(cx + sx * r, cy);
+        let p1 = pt(cx + sx * (r + arm * 0.65), cy);
+        let q0 = pt(cx, cy + sy * r);
+        let q1 = pt(cx, cy + sy * (r + arm * 0.65));
+        // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
+        unsafe {
+            dc.DrawLine(p0, p1, accent, w, None);
+            dc.DrawLine(q0, q1, accent, w, None);
+            if r <= 0.5 {
+                dc.DrawLine(
+                    pt(cx, cy),
+                    pt(cx + sx * 0.5, cy + sy * 0.5),
+                    accent,
+                    w,
+                    None,
+                );
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn draw_pill(
+    dc: &ID2D1DeviceContext,
+    res: &mut BarResources,
+    brushes: &ViewfinderBrushes,
+    sel: RectF,
+    text: &str,
+    dpi: u32,
+    scale: f32,
+    screen: RectF,
+    alpha: f32,
+) {
+    let formats = res.formats_for(dpi);
+    let utf16: Vec<u16> = text.encode_utf16().collect();
+    let pill_w = res.measure(&utf16, &formats.label).ceil() + 20.0 * scale;
+    let rect = place_badge(sel, pill_w, 24.0 * scale, scale, screen);
+    let rr = rounded(rect, 6.0 * scale);
+    // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
+    unsafe {
+        brushes.pill_bg.SetOpacity(0.92 * alpha);
+        brushes.pill_border.SetOpacity(alpha);
+        brushes.pill_text.SetOpacity(alpha);
+        dc.FillRoundedRectangle(&rr, &brushes.pill_bg);
+        dc.DrawRoundedRectangle(&rr, &brushes.pill_border, 1.0 * scale, None);
+        dc.DrawText(
+            &utf16,
+            &formats.label,
+            &rect,
+            &brushes.pill_text,
+            D2D1_DRAW_TEXT_OPTIONS_CLIP,
+            DWRITE_MEASURING_MODE_NATURAL,
+        );
+    }
+}

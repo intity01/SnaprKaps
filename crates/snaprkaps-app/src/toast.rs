@@ -22,6 +22,7 @@ use crate::toast_draw::place;
 /// How long the toast stays up when the pointer is not on it.
 const SHOW_MS: u32 = 4000;
 const HIDE_TIMER: usize = 1;
+const FADE_TIMER: usize = 2;
 
 struct State {
     owner: HWND,
@@ -36,6 +37,7 @@ struct State {
     hover: bool,
     /// The pointer is on the close button.
     over_close: bool,
+    fade: Option<crate::fade_win::WinFade>,
 }
 
 #[path = "toast_proc.rs"]
@@ -66,7 +68,7 @@ impl Toast {
             };
             RegisterClassExW(&class);
             CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 w!("SnaprKaps.toast"),
                 w!("SnaprKaps"),
                 WS_POPUP,
@@ -92,6 +94,7 @@ impl Toast {
                 notice: None,
                 hover: false,
                 over_close: false,
+                fade: None,
             })
         });
         Ok(Self { hwnd })
@@ -118,6 +121,17 @@ impl Toast {
 
     pub fn show_notice(&self, title: impl Into<String>, body: impl Into<String>, at: POINT) {
         let rect = crate::toast_draw::place_notice(at);
+        let fade = crate::fade_win::WinFade::start_enter(
+            self.hwnd,
+            FADE_TIMER,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            6,
+            120.0,
+            crate::host::system_animations(),
+        );
         with_state(|s| {
             s.image = None;
             s.opens = None;
@@ -125,18 +139,10 @@ impl Toast {
             s.notice = Some((title.into(), body.into()));
             s.hover = false;
             s.over_close = false;
+            s.fade = fade;
         });
-        // SAFETY: moving, showing and repainting our own window without activating it.
+        // SAFETY: repainting our own window and arming auto-hide timer.
         unsafe {
-            let _ = SetWindowPos(
-                self.hwnd,
-                Some(HWND_TOPMOST),
-                rect.left,
-                rect.top,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
             let _ = InvalidateRect(Some(self.hwnd), None, false);
             SetTimer(Some(self.hwnd), HIDE_TIMER, SHOW_MS, None);
         }
@@ -144,6 +150,17 @@ impl Toast {
 
     fn present(&self, image: Rc<Image>, saved: Option<PathBuf>, at: POINT) {
         let rect = place(&image, at, saved.is_some());
+        let fade = crate::fade_win::WinFade::start_enter(
+            self.hwnd,
+            FADE_TIMER,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            6,
+            120.0,
+            crate::host::system_animations(),
+        );
         with_state(|s| {
             s.image = Some(image);
             s.opens = None;
@@ -151,18 +168,10 @@ impl Toast {
             s.notice = None;
             s.hover = false;
             s.over_close = false;
+            s.fade = fade;
         });
-        // SAFETY: moving, showing and repainting our own window without activating it.
+        // SAFETY: repainting our own window and arming auto-hide timer.
         unsafe {
-            let _ = SetWindowPos(
-                self.hwnd,
-                Some(HWND_TOPMOST),
-                rect.left,
-                rect.top,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
             let _ = InvalidateRect(Some(self.hwnd), None, false);
             SetTimer(Some(self.hwnd), HIDE_TIMER, SHOW_MS, None);
         }
@@ -195,6 +204,7 @@ fn with_state(f: impl FnOnce(&mut State)) {
 }
 
 fn hide(hwnd: HWND) {
+    crate::fade_win::cancel_timer_and_opaque(hwnd, FADE_TIMER);
     // SAFETY: our own window and timer.
     unsafe {
         let _ = KillTimer(Some(hwnd), HIDE_TIMER);
@@ -206,5 +216,6 @@ fn hide(hwnd: HWND) {
         s.saved = None;
         s.notice = None;
         s.hover = false;
+        s.fade = None;
     });
 }

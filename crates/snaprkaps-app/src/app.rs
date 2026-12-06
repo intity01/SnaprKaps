@@ -164,6 +164,7 @@ impl App {
         .clone();
 
         let t_ready = Instant::now();
+        let open_animate = self.settings.bar.animation && crate::host::system_animations();
         let (t_overlay, job, canvas) = app_capture::start_overlay_capture(
             self.owner,
             &mut self.overlay,
@@ -172,6 +173,7 @@ impl App {
             &desktop,
             &handles,
             (&initial_layout, bar_monitor.dpi),
+            open_animate,
         )?;
         let threshold = desktop
             .monitors()
@@ -202,6 +204,10 @@ impl App {
     }
 
     pub(super) fn finish(&mut self, region: Option<Rect>) {
+        if region.is_none() {
+            app_capture::cancel_with_fade(self);
+            return;
+        }
         let t_up = Instant::now();
         crate::host::stop_watchdog(self.owner);
         let stats = self.overlay.stats();

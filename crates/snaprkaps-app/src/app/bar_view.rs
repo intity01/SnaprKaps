@@ -136,3 +136,23 @@ pub(super) fn bar_view<'a>(s: &'a Session, settings: &Settings) -> Option<BarVie
 pub(super) fn on_bar(s: &Session, p: Point) -> bool {
     !s.bar_hidden && bar::contains(&s.bar_layout, p)
 }
+
+pub(super) fn selection_view(s: &Session) -> Option<snaprkaps_overlay::SelectionView<'_>> {
+    let (rect, kind) = s.selection.highlight_with_kind()?;
+    let (dragging, label) = match kind {
+        snaprkaps_core::PickKind::Dragged => (true, None),
+        snaprkaps_core::PickKind::Window(idx) => (
+            false,
+            s.visible_windows
+                .get(idx)
+                .map(|w| w.title.as_str())
+                .filter(|t| !t.is_empty()),
+        ),
+        snaprkaps_core::PickKind::Monitor => (false, None),
+    };
+    Some(snaprkaps_overlay::SelectionView {
+        rect,
+        dragging,
+        label,
+    })
+}

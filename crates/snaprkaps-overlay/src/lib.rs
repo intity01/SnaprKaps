@@ -14,6 +14,9 @@ mod bar_icons;
 mod bar_layer;
 mod bar_res;
 mod render;
+mod render_init;
+mod sel_anim;
+mod viewfinder;
 mod window;
 
 use snaprkaps_capture::icons::AppIcon;
@@ -25,6 +28,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows_core::Result;
 
 pub use bar_layer::BarView;
+pub use viewfinder::SelectionView;
 pub use window::OverlayEvent;
 
 use render::Renderer;
@@ -64,8 +68,6 @@ impl Overlay {
         window::is_visible(self.hwnd)
     }
 
-    /// Builds the swap chain and Direct2D resources for `desktop` ahead of time, so the first
-    /// hotkey press is as fast as every later one. Does nothing if they already fit.
     pub fn prepare(&mut self, gpu: &Gpu, desktop: &Desktop) -> Result<()> {
         let b = desktop.bounds();
         let fits = self
@@ -92,10 +94,14 @@ impl Overlay {
         gpu: &Gpu,
         desktop: &Desktop,
         bar: Option<(&BarLayout, u32)>,
+        animate: bool,
     ) -> Result<()> {
         self.prepare(gpu, desktop)?;
         self.desktop = desktop.clone();
         self.stats = FrameStats::default();
+        if let Some(r) = self.renderer.as_mut() {
+            r.begin_open(animate);
+        }
         window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
         let view = bar.map(|(layout, dpi)| BarView {
@@ -105,8 +111,7 @@ impl Overlay {
             dim_idle: false,
             animate: false,
         });
-        self.draw(None, view)?;
-        // Read from the renderer after the frame was presented, not from what was asked for.
+        self.draw_styled(None, view, animate)?;
         self.stats.bar_in_first_frame = self.renderer.as_ref().is_some_and(|r| r.drew_bar());
         window::show_inactive(self.hwnd);
         // SAFETY: plain call; waits for the next composition pass.
@@ -148,31 +153,59 @@ impl Overlay {
         }
     }
 
-    /// Draws the frame for `selection` and optional Mode Bar (hidden while dragging).
-    /// While a fade is running, [`OverlayEvent::Tick`] asks for the next frame.
+    /// Draws the frame for `selection` and optional Mode Bar using default hover styling.
     pub fn draw(&mut self, selection: Option<Rect>, bar: Option<BarView<'_>>) -> Result<()> {
+        let animate = bar.as_ref().is_some_and(|b| b.animate);
+        let styled = selection.map(|rect| SelectionView {
+            rect,
+            dragging: false,
+            label: None,
+        });
+        self.draw_styled(styled, bar, animate)
+    }
+
+    /// Draws the frame with explicit viewfinder style/label and overlay animation control.
+    pub fn draw_styled(
+        &mut self,
+        selection: Option<SelectionView<'_>>,
+        bar: Option<BarView<'_>>,
+        animate: bool,
+    ) -> Result<()> {
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
         };
-        let ms = r.draw(&self.desktop, selection, bar.as_ref())?;
-        window::set_ticking(self.hwnd, r.animating(bar.as_ref()));
+        let ms = r.draw(&self.desktop, selection, bar.as_ref(), animate)?;
+        window::set_ticking(self.hwnd, r.animating(bar.as_ref(), animate));
         self.stats.frames += 1;
         self.stats.max_frame_ms = self.stats.max_frame_ms.max(ms);
         Ok(())
     }
 
-    /// Hides the overlay and drops the frozen image. The next show starts from a clear frame,
-    /// so an old screenshot can never flash on screen.
-    ///
-    /// Hiding is instant; clearing waits for a vertical blank, so call [`Overlay::hide`] first,
-    /// do the urgent work (the clipboard copy), then [`Overlay::reset`].
+    /// Starts the quick `50ms` Esc/cancel fade-out on the active overlay; keeps ticking until done.
+    pub fn begin_fade_out(&mut self) -> bool {
+        let Some(r) = self.renderer.as_mut() else {
+            return false;
+        };
+        if r.begin_fade_out().is_ok() {
+            window::set_ticking(self.hwnd, true);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Steps an active cancel fade-out; returns `true` when finished so caller can hide & reset.
+    pub fn step_fade_out(&mut self) -> bool {
+        let Some(r) = self.renderer.as_mut() else {
+            return true;
+        };
+        r.step_fade_out().unwrap_or(true)
+    }
+
     pub fn hide(&mut self) {
         window::hide(self.hwnd);
     }
 
-    /// Drops the frozen image and paints a clear frame, ready for the next show. Also discards
-    /// input that arrived while hiding (for example the deactivation it causes), so it cannot
-    /// cancel the next session.
     pub fn reset(&mut self) {
         if let Some(r) = self.renderer.as_mut() {
             r.clear_canvas();
@@ -180,7 +213,6 @@ impl Overlay {
         window::take_events();
     }
 
-    /// Releases the swap chain and Direct2D resources, to keep idle memory low.
     pub fn release_gpu(&mut self) {
         self.renderer = None;
     }
@@ -189,7 +221,6 @@ impl Overlay {
         self.stats
     }
 
-    /// Input and display events collected by the window procedure since the last call.
     pub fn take_events(&self) -> Vec<OverlayEvent> {
         window::take_events()
     }

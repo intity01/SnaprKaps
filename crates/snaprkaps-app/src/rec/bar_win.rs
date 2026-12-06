@@ -25,6 +25,7 @@ use super::win_util::work_area_for_hwnd;
 pub const CMD_TICK: usize = 999;
 pub const CMD_FRAME_CHANGED: usize = 998;
 const TICK_TIMER: usize = 1;
+pub(super) const FADE_TIMER: usize = 2;
 
 pub(super) struct WinState {
     pub owner: HWND,
@@ -38,6 +39,7 @@ pub(super) struct WinState {
     pub drag_dx: i32,
     pub drag_dy: i32,
     pub tracking_leave: bool,
+    pub fade: Option<crate::fade_win::WinFade>,
 }
 
 thread_local! {
@@ -84,7 +86,7 @@ impl RecBarWin {
         let hwnd = unsafe {
             let inst = GetModuleHandleW(None)?.into();
             CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 w!("SnaprKaps.rec.bar"),
                 w!("SnaprKaps Recorder"),
                 WS_POPUP,
@@ -109,6 +111,17 @@ impl RecBarWin {
                 size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
             );
         }
+        let fade = crate::fade_win::WinFade::start_enter(
+            hwnd,
+            FADE_TIMER,
+            x,
+            y,
+            layout.width,
+            layout.height,
+            4,
+            120.0,
+            crate::host::system_animations(),
+        );
         BAR.with(|s| {
             *s.borrow_mut() = Some(WinState {
                 owner,
@@ -122,11 +135,11 @@ impl RecBarWin {
                 drag_dx: 0,
                 drag_dy: 0,
                 tracking_leave: false,
+                fade,
             });
         });
-        // SAFETY: shows the window without stealing focus and starts 250 ms UI timer.
+        // SAFETY: starts 250 ms UI timer on our already positioned and shown bar window.
         unsafe {
-            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             SetTimer(Some(hwnd), TICK_TIMER, 250, None);
         }
         Ok(Self { hwnd })
@@ -136,6 +149,9 @@ impl RecBarWin {
         let resized = BAR.with(|s| {
             let mut guard = s.borrow_mut();
             let st = guard.as_mut()?;
+            if let Some(f) = st.fade.take() {
+                f.snap_opaque(self.hwnd, FADE_TIMER);
+            }
             // SAFETY: query current DPI on our own live window.
             let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) };
             let layout = layout_bar(&view, dpi);
@@ -172,8 +188,10 @@ impl RecBarWin {
     }
 
     pub fn hide(&self) {
+        crate::fade_win::cancel_timer_and_opaque(self.hwnd, FADE_TIMER);
         BAR.with(|s| {
-            if let Some(st) = s.borrow().as_ref() {
+            if let Some(st) = s.borrow_mut().as_mut() {
+                st.fade = None;
                 st.tip.hide();
             }
         });
@@ -184,9 +202,10 @@ impl RecBarWin {
 
 impl Drop for RecBarWin {
     fn drop(&mut self) {
-        // SAFETY: stops timer and destroys our own window.
+        // SAFETY: stops timers and destroys our own window.
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TICK_TIMER);
+            let _ = KillTimer(Some(self.hwnd), FADE_TIMER);
             let _ = DestroyWindow(self.hwnd);
         }
         BAR.with(|s| *s.borrow_mut() = None);

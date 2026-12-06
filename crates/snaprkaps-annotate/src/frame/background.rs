@@ -14,14 +14,15 @@ pub fn paint(
     width: u32,
     height: u32,
     bg: &FrameBg,
+    wallpaper_blur: u32,
     picture: &Image,
     wallpaper: Option<&Image>,
 ) -> Image {
     match bg {
         FrameBg::Solid(rgba) => solid(width, height, *rgba),
         FrameBg::Gradient(id) => gradient(width, height, id),
-        FrameBg::Image(_) => match wallpaper {
-            Some(image) => cover(width, height, image),
+        FrameBg::Wallpaper | FrameBg::Image(_) => match wallpaper {
+            Some(image) => cover_maybe_blurred(width, height, image, wallpaper_blur),
             None => gradient(width, height, DEFAULT_GRADIENT),
         },
         FrameBg::Blur => blurred(width, height, picture),
@@ -102,6 +103,35 @@ fn cover(width: u32, height: u32, source: &Image) -> Image {
         scale = (width as f32 / src.width as f32).max(height as f32 / src.height as f32);
     }
     sample(width, height, src, scale)
+}
+
+/// Covers the target area and optionally applies a soft, fast box blur to background photos.
+fn cover_maybe_blurred(width: u32, height: u32, source: &Image, blur_px: u32) -> Image {
+    let covered = cover(width, height, source);
+    if blur_px == 0 || covered.width < 4 || covered.height < 4 {
+        return covered;
+    }
+    let shrink_factor = if blur_px >= 12 && covered.width >= 640 && covered.height >= 640 {
+        4
+    } else {
+        2
+    };
+    let mut small = shrink(&covered, shrink_factor);
+    let radius = blur_px.div_ceil(shrink_factor).max(1);
+    let region = (0, 0, small.width, small.height);
+    effects::blur(&mut small.data, small.width, region, radius);
+    let scale = (width as f32 / small.width as f32).max(height as f32 / small.height as f32);
+    sample(width, height, &small, scale)
+}
+
+/// Downscales oversized wallpaper images so memory and render times stay bounded.
+pub(super) fn cap_size(image: Image, max_dim: u32) -> Image {
+    let longest = image.width.max(image.height);
+    if max_dim == 0 || longest <= max_dim {
+        return image;
+    }
+    let factor = longest.div_ceil(max_dim);
+    shrink(&image, factor)
 }
 
 /// Bilinear sampling of `src` at `scale`, centred, in 8-bit fixed point.

@@ -46,19 +46,17 @@ pub const GRADIENT_PRESETS: &[(&str, &str, &str)] = &[
 ];
 
 pub const DEFAULT_GRADIENT: &str = "slate_dusk";
+pub const DEFAULT_WALLPAPER_BLUR: u32 = 6;
+pub const MAX_WALLPAPER_BLUR: u32 = 24;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum FrameBg {
+    #[default]
+    Wallpaper,
     Solid([u8; 4]),
     Gradient(String),
     Image(PathBuf),
     Blur,
-}
-
-impl Default for FrameBg {
-    fn default() -> Self {
-        Self::Gradient(DEFAULT_GRADIENT.into())
-    }
 }
 
 /// Recordly-style frame settings; reusable later for video (SNAPR-008).
@@ -66,6 +64,7 @@ impl Default for FrameBg {
 pub struct FrameSettings {
     pub enabled: bool,
     pub background: FrameBg,
+    pub wallpaper_blur: u32,
     pub padding: u32,
     pub corner_radius: u32,
     pub shadow: f32,
@@ -78,6 +77,7 @@ impl Default for FrameSettings {
         Self {
             enabled: false,
             background: FrameBg::default(),
+            wallpaper_blur: DEFAULT_WALLPAPER_BLUR,
             padding: 64,
             corner_radius: 12,
             shadow: 0.55,

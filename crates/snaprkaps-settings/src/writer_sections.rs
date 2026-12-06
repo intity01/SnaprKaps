@@ -48,6 +48,9 @@ pub(super) fn write_section_changes(doc: &mut DocumentMut, old: &Settings, new: 
         ensure_table(doc, "frame")["background"] =
             toml_edit::value(format_frame_bg(&nf.background));
     }
+    if nf.wallpaper_blur != of.wallpaper_blur {
+        ensure_table(doc, "frame")["wallpaper_blur"] = toml_edit::value(nf.wallpaper_blur as i64);
+    }
     if nf.padding != of.padding {
         ensure_table(doc, "frame")["padding"] = toml_edit::value(nf.padding as i64);
     }

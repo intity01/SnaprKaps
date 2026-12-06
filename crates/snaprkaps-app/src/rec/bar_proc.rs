@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use super::super::bar_draw::paint_bar;
 use super::super::bar_layout::{hit_test, BarCmd};
-use super::{BAR, CMD_TICK, TICK_TIMER};
+use super::{BAR, CMD_TICK, FADE_TIMER, TICK_TIMER};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -56,6 +56,17 @@ pub(super) extern "system" fn wndproc(
         WM_LBUTTONUP => on_lbutton_up(lparam),
         WM_RBUTTONDOWN => {}
         WM_RBUTTONUP => on_rbutton_up(lparam),
+        WM_TIMER if wparam.0 == FADE_TIMER => {
+            BAR.with(|s| {
+                if let Some(st) = s.borrow_mut().as_mut() {
+                    if let Some(ref f) = st.fade {
+                        if f.tick(hwnd, FADE_TIMER).is_some() {
+                            st.fade = None;
+                        }
+                    }
+                }
+            });
+        }
         WM_TIMER if wparam.0 == TICK_TIMER => {
             let target = BAR.with(|s| {
                 let g = s.borrow();
@@ -146,6 +157,9 @@ fn on_lbutton_down(hwnd: HWND, lparam: LPARAM) {
     }
     BAR.with(|s| {
         if let Some(st) = s.borrow_mut().as_mut() {
+            if let Some(f) = st.fade.take() {
+                f.snap_opaque(hwnd, FADE_TIMER);
+            }
             st.tip.hide();
             if let Some(idx) = hit_test(&st.layout.buttons, x, y) {
                 st.pressed_idx = Some(idx);

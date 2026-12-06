@@ -128,6 +128,7 @@ fn frame_aspect_and_bg_round_trip_through_writer() {
     let mut new = Settings::default();
     new.frame.aspect = FrameAspect::Ratio1x1;
     new.frame.background = FrameBg::Solid([0x12, 0x34, 0x56, 255]);
+    new.frame.wallpaper_blur = 14;
     let toml = update_toml(None, &old, &new).unwrap();
     let (parsed, problems) = parse(&toml);
     assert!(problems.is_empty(), "{problems:?}");
@@ -135,6 +136,21 @@ fn frame_aspect_and_bg_round_trip_through_writer() {
     assert_eq!(
         parsed.frame.background,
         FrameBg::Solid([0x12, 0x34, 0x56, 255])
+    );
+    assert_eq!(parsed.frame.wallpaper_blur, 14);
+}
+
+#[test]
+fn wallpaper_default_and_invalid_wallpaper_blur_validate_cleanly() {
+    let def = Settings::default();
+    assert_eq!(def.frame.background, FrameBg::Wallpaper);
+    assert_eq!(def.frame.wallpaper_blur, 6);
+    let mut bad = def.clone();
+    bad.frame.wallpaper_blur = 99;
+    let errs = validate_for_save(&bad, false);
+    assert!(
+        errs.iter().any(|(k, _)| k == "frame.wallpaper_blur"),
+        "{errs:?}"
     );
 }
 

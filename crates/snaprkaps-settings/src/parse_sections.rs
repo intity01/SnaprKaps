@@ -8,6 +8,7 @@ use crate::hotkey::{Hotkey, KeyScope};
 use crate::parse::hex;
 use crate::schema::{
     BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, GRADIENT_PRESETS,
+    MAX_WALLPAPER_BLUR,
 };
 
 pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<String>) {
@@ -143,6 +144,7 @@ pub fn parse_frame(table: &Table, out: &mut FrameSettings, problems: &mut Vec<St
     let known = [
         "enabled",
         "background",
+        "wallpaper_blur",
         "padding",
         "corner_radius",
         "shadow",
@@ -166,6 +168,16 @@ pub fn parse_frame(table: &Table, out: &mut FrameSettings, problems: &mut Vec<St
     check("background", &mut |v| {
         let s = v.as_str().ok_or("expected frame background text")?;
         out.background = parse_frame_bg(s)?;
+        Ok(())
+    });
+    check("wallpaper_blur", &mut |v| {
+        let n = v
+            .as_integer()
+            .ok_or_else(|| format!("expected an integer 0–{MAX_WALLPAPER_BLUR}"))?;
+        if !(0..=i64::from(MAX_WALLPAPER_BLUR)).contains(&n) {
+            return Err(format!("{n} is outside 0–{MAX_WALLPAPER_BLUR}"));
+        }
+        out.wallpaper_blur = n as u32;
         Ok(())
     });
     check("padding", &mut |v| {
@@ -208,6 +220,7 @@ pub fn parse_frame(table: &Table, out: &mut FrameSettings, problems: &mut Vec<St
 
 pub fn format_frame_bg(bg: &FrameBg) -> String {
     match bg {
+        FrameBg::Wallpaper => "wallpaper".into(),
         FrameBg::Solid([r, g, b, a]) => {
             if *a == 255 {
                 format!("solid:#{r:02X}{g:02X}{b:02X}")
@@ -223,6 +236,9 @@ pub fn format_frame_bg(bg: &FrameBg) -> String {
 
 pub fn parse_frame_bg(raw: &str) -> Result<FrameBg, String> {
     let t = raw.trim();
+    if t.eq_ignore_ascii_case("wallpaper") {
+        return Ok(FrameBg::Wallpaper);
+    }
     if t.eq_ignore_ascii_case("blur") {
         return Ok(FrameBg::Blur);
     }

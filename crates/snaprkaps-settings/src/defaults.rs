@@ -50,6 +50,7 @@ pub fn commented_defaults_toml() -> String {
          # [frame]\n\
          # enabled = {}\n\
          # background = \"{}\"\n\
+         # wallpaper_blur = {}\n\
          # padding = {}\n\
          # corner_radius = {}\n\
          # shadow = {:.2}\n\
@@ -71,6 +72,7 @@ pub fn commented_defaults_toml() -> String {
         d.bar.animation,
         d.frame.enabled,
         format_frame_bg(&d.frame.background),
+        d.frame.wallpaper_blur,
         d.frame.padding,
         d.frame.corner_radius,
         d.frame.shadow,

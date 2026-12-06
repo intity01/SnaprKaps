@@ -6,7 +6,7 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use super::{hide, with_state, HIDE_TIMER, SHOW_MS, STATE};
+use super::{hide, with_state, FADE_TIMER, HIDE_TIMER, SHOW_MS, STATE};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
@@ -74,6 +74,11 @@ pub(super) extern "system" fn wndproc(
                 changed = start || s.over_close != over;
                 s.hover = true;
                 s.over_close = over;
+                if s.fade.as_ref().is_some_and(|f| f.is_exiting()) {
+                    if let Some(f) = s.fade.take() {
+                        f.snap_opaque(hwnd, FADE_TIMER);
+                    }
+                }
             });
             if changed {
                 repaint_button(hwnd);
@@ -101,7 +106,35 @@ pub(super) extern "system" fn wndproc(
             // SAFETY: our own window's timer.
             unsafe { SetTimer(Some(hwnd), HIDE_TIMER, SHOW_MS, None) };
         }
-        WM_TIMER if wparam.0 == HIDE_TIMER => hide(hwnd),
+        WM_TIMER if wparam.0 == HIDE_TIMER => {
+            // SAFETY: stop auto-hide timer before starting exit fade.
+            let _ = unsafe { KillTimer(Some(hwnd), HIDE_TIMER) };
+            let next = crate::fade_win::WinFade::start_exit(
+                hwnd,
+                FADE_TIMER,
+                90.0,
+                crate::host::system_animations(),
+            );
+            if let Some(f) = next {
+                with_state(|s| s.fade = Some(f));
+            } else {
+                hide(hwnd);
+            }
+        }
+        WM_TIMER if wparam.0 == FADE_TIMER => {
+            let mut finished_exit = false;
+            with_state(|s| {
+                if let Some(ref f) = s.fade {
+                    if let Some(entering) = f.tick(hwnd, FADE_TIMER) {
+                        s.fade = None;
+                        finished_exit = !entering;
+                    }
+                }
+            });
+            if finished_exit {
+                hide(hwnd);
+            }
+        }
         WM_LBUTTONUP => {
             let mut shown = false;
             with_state(|s| shown = s.hover);
@@ -113,6 +146,7 @@ pub(super) extern "system" fn wndproc(
             let mut target = None;
             let mut saved = None;
             with_state(|s| {
+                s.fade = None;
                 saved = s.saved.take();
                 target = (s.image.is_some() && saved.is_none()).then_some((s.owner, s.clicked_msg));
             });
@@ -120,6 +154,7 @@ pub(super) extern "system" fn wndproc(
                 crate::reveal::in_explorer(&path);
                 with_state(|s| s.image = None);
             }
+            crate::fade_win::cancel_timer_and_opaque(hwnd, FADE_TIMER);
             // SAFETY: our own window and timer.
             unsafe {
                 let _ = KillTimer(Some(hwnd), HIDE_TIMER);

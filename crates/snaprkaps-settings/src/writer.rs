@@ -59,6 +59,7 @@ pub const WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=64.0;
 pub const PADDING_RANGE: std::ops::RangeInclusive<u32> = 0..=256;
 pub const CORNER_RANGE: std::ops::RangeInclusive<u32> = 0..=64;
 pub const SHADOW_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
+pub const WALLPAPER_BLUR_RANGE: std::ops::RangeInclusive<u32> = 0..=crate::MAX_WALLPAPER_BLUR;
 
 /// Validates all fields before writing; returns `(field_key, message)` pairs.
 pub fn validate_for_save(s: &Settings, thai: bool) -> Vec<(String, String)> {
@@ -84,6 +85,9 @@ pub fn validate_for_save(s: &Settings, thai: bool) -> Vec<(String, String)> {
     }
     if !PADDING_RANGE.contains(&s.frame.padding) {
         wrong("frame.padding", "ต้องอยู่ระหว่าง 0–256", "must be 0–256");
+    }
+    if !WALLPAPER_BLUR_RANGE.contains(&s.frame.wallpaper_blur) {
+        wrong("frame.wallpaper_blur", "ต้องอยู่ระหว่าง 0–24", "must be 0–24");
     }
     if !CORNER_RANGE.contains(&s.frame.corner_radius) {
         wrong("frame.corner_radius", "ต้องอยู่ระหว่าง 0–64", "must be 0–64");

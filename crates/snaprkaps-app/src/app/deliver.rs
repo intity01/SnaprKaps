@@ -31,7 +31,10 @@ impl App {
         }
         let raw = to_image(&mapped)
             .ok_or_else(|| Error::new(E_FAIL, "the captured pixels could not be read"))?;
-        let (framed, warning) = self.framer.apply(&raw, &self.settings.frame);
+        let sys_wp = snaprkaps_editor::desktop_wallpaper_path();
+        let (framed, warning) =
+            self.framer
+                .apply_with_wallpaper(&raw, &self.settings.frame, sys_wp.as_deref());
         copy_view(
             self.owner,
             BgraView {

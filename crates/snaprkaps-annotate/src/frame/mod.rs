@@ -17,8 +17,11 @@ mod tests;
 
 use crate::image::Image;
 
-pub use source::Framer;
-pub use style::{FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT, GRADIENT_PRESETS};
+pub use source::{load_thumbnail, Framer};
+pub use style::{
+    FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT, DEFAULT_WALLPAPER_BLUR,
+    GRADIENT_PRESETS, MAX_WALLPAPER_BLUR,
+};
 
 /// Height of the optional window bar above the picture.
 pub const WINDOW_BAR: u32 = 28;
@@ -74,7 +77,14 @@ pub fn layout(width: u32, height: u32, style: &FrameSettings) -> Layout {
 /// background; without it the default gradient is used.
 pub fn render(picture: &Image, style: &FrameSettings, wallpaper: Option<&Image>) -> Image {
     let at = layout(picture.width, picture.height, style);
-    let mut out = background::paint(at.width, at.height, &style.background, picture, wallpaper);
+    let mut out = background::paint(
+        at.width,
+        at.height,
+        &style.background,
+        style.wallpaper_blur,
+        picture,
+        wallpaper,
+    );
     card::shadow(&mut out, &at, style.corner_radius, style.shadow);
     card::paint(&mut out, &at, style.corner_radius, picture);
     out

@@ -1,7 +1,7 @@
 //! What the user reads for each setting, so messages never show a key from the file.
 
 /// `(field, English, Thai)`.
-const LABELS: [(&str, &str, &str); 47] = [
+const LABELS: [(&str, &str, &str); 48] = [
     (
         "replace_windows_keys",
         "Replace the Windows capture keys",
@@ -64,6 +64,7 @@ const LABELS: [(&str, &str, &str); 47] = [
         "ความโค้งมุมของกรอบ",
     ),
     ("frame.shadow", "Frame shadow", "ความเข้มเงาของกรอบ"),
+    ("frame.wallpaper_blur", "Background blur", "ความเบลอพื้นหลัง"),
     ("pinned_apps", "Pinned apps", "แอปที่ปักหมุด"),
 ];
 

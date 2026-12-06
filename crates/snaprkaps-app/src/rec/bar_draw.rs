@@ -85,7 +85,7 @@ pub fn paint_bar(hdc: HDC, dpi: u32, state: &BarViewState, layout: &BarLayout) {
                     right: w - s(8),
                     bottom: h,
                 };
-                draw_text(hdc, lbl, &mut tr, s(12), 700, TEXT_PRIMARY, "Segoe UI");
+                draw_text(hdc, lbl, &mut tr, s(12), 600, TEXT_PRIMARY, "Segoe UI");
             }
             BarPhase::Setup => {}
         }
@@ -128,7 +128,7 @@ unsafe fn draw_status(hdc: HDC, dpi: u32, state: &BarViewState) {
             &timer_text(state),
             &mut r,
             s(12),
-            700,
+            600,
             TEXT_PRIMARY,
             "Consolas",
         );
@@ -139,7 +139,7 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
     let hv = |idle| if hovered { BG_HOVER } else { idle };
     match kind {
         BtnKind::Target => (Some(hv(BG_TRACK)), TEXT_PRIMARY, false, 400),
-        BtnKind::Segment { active: true } => (Some(BG_SEGMENT), TEXT_PRIMARY, false, 700),
+        BtnKind::Segment { active: true } => (Some(BG_SEGMENT), TEXT_PRIMARY, false, 600),
         BtnKind::Segment { active: false } => {
             (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400)
         }
@@ -158,13 +158,13 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
             Some(if hovered { ACCENT_HOVER } else { ACCENT_YELLOW }),
             TEXT_ON_ACCENT,
             false,
-            700,
+            600,
         ),
         BtnKind::Stop => (
             Some(if hovered { STOP_HOVER } else { STOP_CRIMSON }),
             0x00FF_FFFF,
             false,
-            700,
+            600,
         ),
         BtnKind::Ghost => (
             hovered.then_some(BG_HOVER),

@@ -222,12 +222,12 @@ impl App {
                 host::stop_watchdog(self.owner);
                 s.job = None;
                 s.timings.overlay_to_frozen_ms = ms(s.t_overlay.elapsed());
-                let rect = s.selection.highlight();
+                let sel = bar_view::selection_view(s);
                 let view = bar_view::bar_view(s, &self.settings);
                 let shown = self
                     .overlay
                     .set_canvas(&canvas)
-                    .and_then(|_| self.overlay.draw(rect, view));
+                    .and_then(|_| self.overlay.draw_styled(sel, view, s.bar_animate));
                 s.canvas = Some(canvas);
                 if self.takeover.is_some() {
                     crate::win_keys::claim_foreground();

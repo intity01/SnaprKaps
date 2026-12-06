@@ -12,6 +12,7 @@ fn plain() -> FrameSettings {
     FrameSettings {
         enabled: true,
         background: FrameBg::Solid(SOLID),
+        wallpaper_blur: 0,
         padding: 20,
         corner_radius: 0,
         shadow: 0.0,
@@ -182,7 +183,7 @@ fn missing_image_falls_back_to_the_default_gradient_and_warns_once() {
         ..plain()
     };
     let fallback = FrameSettings {
-        background: FrameBg::default(),
+        background: FrameBg::Gradient(DEFAULT_GRADIENT.into()),
         ..plain()
     };
     let mut framer = Framer::default();

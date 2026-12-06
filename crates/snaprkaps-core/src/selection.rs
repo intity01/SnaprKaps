@@ -145,14 +145,19 @@ impl Selection {
 
     /// The rectangle to highlight now: the drag in progress, or else what a click would pick.
     pub fn highlight(&self) -> Option<Rect> {
+        self.highlight_with_kind().map(|(r, _)| r)
+    }
+
+    /// Like [`Selection::highlight`], plus whether the highlight is a drag, window, or monitor.
+    pub fn highlight_with_kind(&self) -> Option<(Rect, PickKind)> {
         match self.state {
-            State::Idle { hover: Some(p) } => self.target_at(p),
+            State::Idle { hover: Some(p) } => self.target_with_kind(p),
             State::Pressed {
                 anchor,
                 dragged: false,
                 ..
-            } => self.target_at(anchor),
-            _ => self.current_rect(),
+            } => self.target_with_kind(anchor),
+            _ => self.current_rect().map(|r| (r, PickKind::Dragged)),
         }
     }
 
