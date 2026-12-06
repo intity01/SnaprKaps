@@ -10,6 +10,7 @@ use windows_numerics::Vector2;
 
 use crate::bar_draw::rounded;
 use crate::bar_res::BarResources;
+use crate::render_init::LastSelection;
 use crate::sel_anim::{format_badge, place_badge, RectF};
 
 /// What to highlight on the overlay this frame.
@@ -58,25 +59,21 @@ impl ViewfinderBrushes {
 ///
 /// # Safety
 /// Must be called inside an open `BeginDraw` / `EndDraw` block on `dc`.
-#[allow(clippy::too_many_arguments)]
 pub unsafe fn draw_viewfinder(
     dc: &ID2D1DeviceContext,
     res: &mut BarResources,
     brushes: &ViewfinderBrushes,
-    sel: RectF,
-    exact: Rect,
-    dragging: bool,
-    label: Option<&str>,
-    dpi: u32,
+    sel: &LastSelection,
     screen: RectF,
     alpha: f32,
 ) {
-    let (w, h) = (sel.width(), sel.height());
+    let rf = sel.rect;
+    let (w, h) = (rf.width(), rf.height());
     if w < 2.0 || h < 2.0 || alpha <= 0.0 {
         return;
     }
-    let scale = dpi.max(96) as f32 / 96.0;
-    let radius = if dragging {
+    let scale = sel.dpi.max(96) as f32 / 96.0;
+    let radius = if sel.dragging {
         0.0
     } else {
         (6.0 * scale).min(w * 0.25).min(h * 0.25)
@@ -84,17 +81,18 @@ pub unsafe fn draw_viewfinder(
     let stroke_w = 1.5 * scale;
     let halo_w = 1.0 * scale;
     let frame = D2D_RECT_F {
-        left: sel.left + stroke_w * 0.5,
-        top: sel.top + stroke_w * 0.5,
-        right: sel.right - stroke_w * 0.5,
-        bottom: sel.bottom - stroke_w * 0.5,
+        left: rf.left + stroke_w * 0.5,
+        top: rf.top + stroke_w * 0.5,
+        right: rf.right - stroke_w * 0.5,
+        bottom: rf.bottom - stroke_w * 0.5,
     };
     let halo_rect = D2D_RECT_F {
-        left: (sel.left - halo_w * 0.5).max(screen.left),
-        top: (sel.top - halo_w * 0.5).max(screen.top),
-        right: (sel.right + halo_w * 0.5).min(screen.right),
-        bottom: (sel.bottom + halo_w * 0.5).min(screen.bottom),
+        left: (rf.left - halo_w * 0.5).max(screen.left),
+        top: (rf.top - halo_w * 0.5).max(screen.top),
+        right: (rf.right + halo_w * 0.5).min(screen.right),
+        bottom: (rf.bottom + halo_w * 0.5).min(screen.bottom),
     };
+    let label = (!sel.label.is_empty()).then_some(sel.label.as_str());
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
     unsafe {
         dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -104,15 +102,13 @@ pub unsafe fn draw_viewfinder(
         dc.DrawRoundedRectangle(&rounded(halo_rect, radius), &brushes.halo, halo_w, None);
         dc.DrawRoundedRectangle(&rounded(frame, radius), &brushes.line, stroke_w, None);
         draw_corners(dc, &frame, radius, scale, w.min(h), &brushes.accent);
-        if exact.width() > 0 && exact.height() > 0 {
+        if sel.exact.width() > 0 && sel.exact.height() > 0 {
             draw_pill(
                 dc,
                 res,
                 brushes,
                 sel,
-                &format_badge(label, exact.width(), exact.height()),
-                dpi,
-                scale,
+                &format_badge(label, sel.exact.width(), sel.exact.height()),
                 screen,
                 alpha,
             );
@@ -160,22 +156,20 @@ unsafe fn draw_corners(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe fn draw_pill(
     dc: &ID2D1DeviceContext,
     res: &mut BarResources,
     brushes: &ViewfinderBrushes,
-    sel: RectF,
+    sel: &LastSelection,
     text: &str,
-    dpi: u32,
-    scale: f32,
     screen: RectF,
     alpha: f32,
 ) {
-    let formats = res.formats_for(dpi);
+    let scale = sel.dpi.max(96) as f32 / 96.0;
+    let formats = res.formats_for(sel.dpi);
     let utf16: Vec<u16> = text.encode_utf16().collect();
     let pill_w = res.measure(&utf16, &formats.label).ceil() + 20.0 * scale;
-    let rect = place_badge(sel, pill_w, 24.0 * scale, scale, screen);
+    let rect = place_badge(sel.rect, pill_w, 24.0 * scale, scale, screen);
     let rr = rounded(rect, 6.0 * scale);
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
     unsafe {

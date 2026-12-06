@@ -134,7 +134,6 @@ pub fn create_pipeline(gpu: &Gpu, hwnd: HWND, width: u32, height: u32) -> Result
 ///
 /// # Safety
 /// Caller holds an open `BeginDraw` / `EndDraw` block on `dc` and valid resources.
-#[allow(clippy::too_many_arguments)]
 pub unsafe fn paint_dim_and_viewfinder(
     dc: &ID2D1DeviceContext,
     dim: &ID2D1SolidColorBrush,
@@ -167,10 +166,7 @@ pub unsafe fn paint_dim_and_viewfinder(
                         dc.FillRectangle(&rect_f(band), dim);
                     }
                 }
-                let lbl = (!s.label.is_empty()).then_some(s.label.as_str());
-                draw_viewfinder(
-                    dc, bar_res, vf, s.rect, s.exact, s.dragging, lbl, s.dpi, screen, alpha,
-                );
+                draw_viewfinder(dc, bar_res, vf, s, screen, alpha);
             }
         }
         dim.SetOpacity(1.0);

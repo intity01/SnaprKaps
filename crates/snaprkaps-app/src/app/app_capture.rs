@@ -118,7 +118,6 @@ pub fn listed_apps(settings: &Settings) -> Vec<AppGroup> {
 
 /// The first frame draws `known`, the apps listed last time: listing them again would delay the
 /// overlay. The fresh list replaces it right after that frame.
-#[allow(clippy::too_many_arguments)]
 pub fn ensure_initial_bar<'a>(
     cache: &'a mut Option<FirstBar>,
     mon: Monitor,

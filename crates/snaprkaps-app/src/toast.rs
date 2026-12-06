@@ -136,10 +136,7 @@ impl Toast {
         let fade = crate::fade_win::WinFade::start_enter(
             self.hwnd,
             FADE_TIMER,
-            rect.left,
-            rect.top,
-            rect.right - rect.left,
-            rect.bottom - rect.top,
+            rect,
             6,
             120.0,
             crate::host::system_animations(),

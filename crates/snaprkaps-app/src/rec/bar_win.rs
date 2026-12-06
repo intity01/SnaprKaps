@@ -114,10 +114,12 @@ impl RecBarWin {
         let fade = crate::fade_win::WinFade::start_enter(
             hwnd,
             FADE_TIMER,
-            x,
-            y,
-            layout.width,
-            layout.height,
+            RECT {
+                left: x,
+                top: y,
+                right: x + layout.width,
+                bottom: y + layout.height,
+            },
             4,
             120.0,
             crate::host::system_animations(),

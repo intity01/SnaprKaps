@@ -5,7 +5,7 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{COLORREF, HWND};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     KillTimer, SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, HWND_TOPMOST,
     LWA_ALPHA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE,
@@ -45,18 +45,20 @@ pub struct WinFade {
 impl WinFade {
     /// Positions `hwnd` at `(rest_x, rest_y + rise_px)`, sets initial alpha, then shows `hwnd`
     /// cleanly without taking focus.
-    #[allow(clippy::too_many_arguments)]
     pub fn start_enter(
         hwnd: HWND,
         timer_id: usize,
-        rest_x: i32,
-        rest_y: i32,
-        width: i32,
-        height: i32,
+        rect: RECT,
         rise_px: i32,
         dur_ms: f32,
         animate: bool,
     ) -> Option<Self> {
+        let (rest_x, rest_y, width, height) = (
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+        );
         if !animate || dur_ms <= 0.0 {
             // SAFETY: positioning and showing our own topmost layered popup without activation.
             unsafe {
