@@ -64,10 +64,14 @@ fn tray_data(hwnd: HWND, callback_msg: u32, label: &str) -> NOTIFYICONDATAW {
         hIcon: app_icon(),
         ..Default::default()
     };
+    #[cfg(feature = "record-demo")]
+    const BRAND: &str = "SnaprKaps [DEMO]";
+    #[cfg(not(feature = "record-demo"))]
+    const BRAND: &str = "SnaprKaps";
     let tip = if label.is_empty() {
-        "SnaprKaps — click to capture".to_string()
+        format!("{BRAND} — click to capture")
     } else {
-        format!("SnaprKaps — {label} to capture")
+        format!("{BRAND} — {label} to capture")
     };
     let units: Vec<u16> = tip.encode_utf16().collect();
     let n = units.len().min(data.szTip.len() - 1);

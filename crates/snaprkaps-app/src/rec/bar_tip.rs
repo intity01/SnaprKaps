@@ -118,9 +118,9 @@ impl RecBarTip {
             .ok()?
         };
         let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
-        // SAFETY: excludes tooltip from recordings and requests Win11 rounded corners.
+        crate::host::exclude_from_capture(hwnd);
+        // SAFETY: requests Win11 rounded corners on our tooltip popup.
         unsafe {
-            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,

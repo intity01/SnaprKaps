@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use snaprkaps_annotate::frame::Framer;
 use snaprkaps_annotate::Image;
-use snaprkaps_capture::{monitors, CaptureJob, Gpu};
+use snaprkaps_capture::{monitors, Gpu};
 use snaprkaps_core::apps_list::AppGroup;
 use snaprkaps_core::{CaptureMode, Point, Rect, Selection};
 use snaprkaps_overlay::Overlay;
@@ -147,10 +147,6 @@ impl App {
 
     fn try_begin(&mut self, t0: Instant) -> windows_core::Result<()> {
         let (desktop, handles) = monitors::current();
-        let gpu = match self.gpu.take() {
-            Some(g) if !g.is_lost() => g,
-            _ => Gpu::new()?,
-        };
         let mut at = POINT::default();
         // SAFETY: plain cursor query before drawing Mode Bar on that monitor.
         let has_cursor = unsafe { GetCursorPos(&mut at) }.is_ok();
@@ -164,18 +160,19 @@ impl App {
             self.pending_record_mode,
             &self.known_apps,
             &self.settings,
-        );
+        )
+        .clone();
 
         let t_ready = Instant::now();
-        let shown = self
-            .overlay
-            .show(&gpu, &desktop, Some((initial_layout, bar_monitor.dpi)));
-        self.gpu = Some(gpu.clone());
-        shown?;
-        let t_overlay = Instant::now();
-        self.toast.hide();
-        let wake = crate::host::frame_waker(self.owner);
-        let job = CaptureJob::start(&gpu, &desktop, &handles, wake)?;
+        let (t_overlay, job, canvas) = app_capture::start_overlay_capture(
+            self.owner,
+            &mut self.overlay,
+            &mut self.toast,
+            &mut self.gpu,
+            &desktop,
+            &handles,
+            (&initial_layout, bar_monitor.dpi),
+        )?;
         let threshold = desktop
             .monitors()
             .iter()
@@ -188,6 +185,7 @@ impl App {
             Selection::new(desktop.clone(), threshold),
             desktop,
             job,
+            canvas,
             t_overlay,
             t_ready,
             t0,
@@ -195,7 +193,7 @@ impl App {
             bar_hover,
         );
         self.session = Some(session);
-        crate::host::start_watchdog(self.owner, CAPTURE_TIMEOUT);
+        app_capture::activate_demo_overlay(self);
         Ok(())
     }
 

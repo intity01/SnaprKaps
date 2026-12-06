@@ -87,8 +87,7 @@ impl RecInkWin {
                 None,
             )?
         };
-        // SAFETY: prevent WGC monitor capture from double-recording the overlay; frames composite directly.
-        let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+        crate::host::exclude_from_capture(hwnd);
         INK.with(|s| {
             *s.borrow_mut() = Some(InkState {
                 hwnd,

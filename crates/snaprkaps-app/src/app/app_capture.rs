@@ -7,17 +7,70 @@ use std::time::Duration;
 use snaprkaps_capture::apps::{self, OpenApp};
 use snaprkaps_capture::icons::AppIcon;
 use snaprkaps_capture::window_capture::{self, WindowCaptureError};
-use snaprkaps_capture::{readback, Gpu};
+use snaprkaps_capture::{readback, Canvas, CaptureJob, Gpu};
 use snaprkaps_core::apps_list::{self, AppGroup};
 use snaprkaps_core::bar::BarLayout;
 use snaprkaps_core::{CaptureMode, Desktop, Monitor, Point, Rect};
 use snaprkaps_overlay::Overlay;
 use snaprkaps_settings::Settings;
+use std::time::Instant;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 
 use super::bar_flow::redraw_active;
-use super::{trim_memory, App};
+use super::{trim_memory, App, CAPTURE_TIMEOUT};
+
+pub fn start_overlay_capture(
+    #[cfg_attr(feature = "record-demo", allow(unused_variables))] owner: HWND,
+    overlay: &mut Overlay,
+    toast: &mut crate::toast::Toast,
+    gpu: &mut Option<Gpu>,
+    desktop: &Desktop,
+    handles: &[snaprkaps_capture::monitors::MonitorHandle],
+    layout: (&BarLayout, u32),
+) -> windows_core::Result<(Instant, Option<CaptureJob>, Option<Canvas>)> {
+    let active_gpu = match gpu.take() {
+        Some(g) if !g.is_lost() => g,
+        _ => Gpu::new()?,
+    };
+    #[cfg(not(feature = "record-demo"))]
+    {
+        let shown = overlay.show(&active_gpu, desktop, Some(layout));
+        *gpu = Some(active_gpu.clone());
+        shown?;
+        let t_overlay = Instant::now();
+        toast.hide();
+        let wake = crate::host::frame_waker(owner);
+        let job = CaptureJob::start(&active_gpu, desktop, handles, wake)?;
+        Ok((t_overlay, Some(job), None))
+    }
+    #[cfg(feature = "record-demo")]
+    {
+        toast.hide();
+        // SAFETY: waits one DWM composition cycle so hidden toast clears before capture.
+        let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
+        let captured =
+            CaptureJob::start(&active_gpu, desktop, handles, || {})?.finish(CAPTURE_TIMEOUT)?;
+        let shown = overlay
+            .show(&active_gpu, desktop, Some(layout))
+            .and_then(|()| overlay.set_canvas(&captured));
+        *gpu = Some(active_gpu);
+        shown?;
+        Ok((Instant::now(), None, Some(captured)))
+    }
+}
+
+pub fn activate_demo_overlay(app: &mut App) {
+    #[cfg(not(feature = "record-demo"))]
+    crate::host::start_watchdog(app.owner, CAPTURE_TIMEOUT);
+    #[cfg(feature = "record-demo")]
+    {
+        if app.takeover.is_some() {
+            crate::win_keys::claim_foreground();
+        }
+        app.overlay.activate();
+    }
+}
 
 static PENDING_ICONS: Mutex<Vec<AppIcon>> = Mutex::new(Vec::new());
 

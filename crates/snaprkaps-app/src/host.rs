@@ -214,9 +214,18 @@ fn taskbar_created() -> u32 {
     *MSG.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
 }
 
+#[cfg_attr(feature = "record-demo", allow(dead_code))]
 pub fn start_watchdog(owner: HWND, after: std::time::Duration) {
     // SAFETY: a timer on our own window, no callback.
     unsafe { SetTimer(Some(owner), WATCHDOG_TIMER, after.as_millis() as u32, None) };
+}
+
+pub fn exclude_from_capture(hwnd: HWND) {
+    #[cfg(not(feature = "record-demo"))]
+    // SAFETY: `hwnd` is a live top-level window owned by this process.
+    let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+    #[cfg(feature = "record-demo")]
+    let _ = hwnd;
 }
 
 pub fn stop_watchdog(owner: HWND) {

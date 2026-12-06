@@ -1,6 +1,6 @@
 //! Mode Bar layout updates and pointer/keyboard event routing inside the active overlay.
 
-use snaprkaps_capture::{apps, toplevel, CaptureJob};
+use snaprkaps_capture::{apps, toplevel, Canvas, CaptureJob};
 use snaprkaps_core::apps_list;
 use snaprkaps_core::bar::{self, BarAction, PopupKind};
 use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
@@ -16,7 +16,8 @@ pub fn finish_bar_setup(
     app: &mut App,
     mut selection: Selection,
     desktop: Desktop,
-    job: CaptureJob,
+    job: Option<CaptureJob>,
+    canvas: Option<Canvas>,
     t_overlay: std::time::Instant,
     t_ready: std::time::Instant,
     t0: std::time::Instant,
@@ -69,8 +70,8 @@ pub fn finish_bar_setup(
     Session {
         selection,
         desktop,
-        job: Some(job),
-        canvas: None,
+        job,
+        canvas,
         t_overlay,
         timings: crate::trace::Timings {
             hotkey_to_overlay_ms: crate::trace::ms(t_overlay - t0),

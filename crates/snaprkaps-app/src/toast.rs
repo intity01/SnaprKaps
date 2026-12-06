@@ -81,8 +81,7 @@ impl Toast {
             )?
         };
         // Keep the toast out of the next capture (and out of other screen recorders).
-        // SAFETY: our own top-level window.
-        let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+        crate::host::exclude_from_capture(hwnd);
         STATE.with(|s| {
             *s.borrow_mut() = Some(State {
                 owner,

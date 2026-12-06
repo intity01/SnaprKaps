@@ -99,9 +99,9 @@ impl RecBarWin {
             )?
         };
         let corner: DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
-        // SAFETY: excludes control bar from recordings and requests Win11 rounded corners.
+        crate::host::exclude_from_capture(hwnd);
+        // SAFETY: requests Win11 rounded corners on our floating control bar.
         unsafe {
-            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,

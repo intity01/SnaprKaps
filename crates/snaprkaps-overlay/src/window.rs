@@ -80,6 +80,7 @@ pub fn create() -> Result<HWND> {
             None,
         )?;
         // Keep our own overlay out of every screen capture, ours included.
+        #[cfg(not(feature = "record-demo"))]
         let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         Ok(hwnd)
     }

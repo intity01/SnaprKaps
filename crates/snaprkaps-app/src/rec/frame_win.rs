@@ -87,8 +87,7 @@ impl RecFrameWin {
                 None,
             )?
         };
-        // SAFETY: excludes border frame from captures/recordings.
-        let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+        crate::host::exclude_from_capture(hwnd);
         FRAME.with(|f| {
             *f.borrow_mut() = Some(FrameState {
                 hwnd,
