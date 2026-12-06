@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Library Hub**: an offline window, opened from the tray, for browsing captures saved in your
+  capture folder. Open, copy, or reveal a file, and move it to the Recycle Bin in two steps
+  (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
+- Clickable full-resolution **Output Preview** in the Frame Studio panel.
+- Quick **OCR** button on the capture bar.
+
+### Changed
+
+- **Icon-first UI** across the editor, Frame Studio panel, and recording bar, following the A2
+  direction (`#18181B` ground, `#FFC93C` accent).
+- The frame panel now defaults to a **desktop wallpaper** frame, with a quieter viewfinder and subtle
+  motion.
+- Overlay open and close **fade** is longer, and the capture bar now fades out when you cancel.
+
+### Removed
+
+- Unused `windows-core` dependency from `snaprkaps-editor`, and the unused `Overlay::draw`
+  forwarding wrapper.
+
+### Internal
+
+- Deduplicated frame, toast, swatch, and overlay helpers; simplified helper signatures and dropped
+  redundant `clippy` allows.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
