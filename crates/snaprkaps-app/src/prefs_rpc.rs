@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use snaprkaps_editor::{AppCandidate, AppPicture, PrefsHost, SaveOutcome};
+use snaprkaps_editor::{AppCandidate, AppPicture, LibraryHost, PrefsHost, PrefsPage, SaveOutcome};
 use snaprkaps_settings::{FileFingerprint, Hotkey, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
@@ -35,6 +35,9 @@ enum UiReq {
         reply: Sender<Result<SaveOutcome, String>>,
         claim: Arc<Claim>,
     },
+    BeginCapture,
+    BeginRecord,
+    OpenSettings,
 }
 
 /// Decides once whether a request is carried out: the UI thread takes it, or the window
@@ -129,6 +132,22 @@ pub fn build_host(
     }
 }
 
+pub fn build_library_host(owner: HWND, settings: &Settings) -> LibraryHost {
+    let raw = owner.0 as isize;
+    let folder = crate::config::recordings_folder(settings);
+    let trash_root = folder.clone();
+    LibraryHost {
+        folder,
+        autosave_enabled: settings.autosave,
+        new_capture: Arc::new(move || post(raw, UiReq::BeginCapture)),
+        new_record: Arc::new(move || post(raw, UiReq::BeginRecord)),
+        open_settings: Arc::new(move || post(raw, UiReq::OpenSettings)),
+        reveal_in_explorer: Arc::new(crate::reveal::in_explorer),
+        open_external: Arc::new(crate::reveal::open_path),
+        trash_file: Arc::new(move |p| crate::reveal::trash_file_in(&trash_root, p)),
+    }
+}
+
 /// The open apps for the pin picker, each with its icon when its program has one.
 fn open_app_choices() -> Vec<AppCandidate> {
     let apps = snaprkaps_capture::apps::open_apps(std::process::id());
@@ -182,6 +201,9 @@ pub fn drain_requests(owner: HWND, app: &mut App) {
                     let _ = reply.send(app.apply_settings(*settings, fp, force));
                 }
             }
+            UiReq::BeginCapture => app.begin(),
+            UiReq::BeginRecord => app.begin_record(),
+            UiReq::OpenSettings => app.open_settings(PrefsPage::Settings),
         }
     }
 }

@@ -44,7 +44,10 @@ pub struct PrefsView {
     pub close_problem: Option<String>,
 }
 
-fn destroy_on_err<T>(hwnd: HWND, r: windows61::core::Result<T>) -> windows::core::Result<T> {
+pub(crate) fn destroy_on_err<T>(
+    hwnd: HWND,
+    r: windows61::core::Result<T>,
+) -> windows::core::Result<T> {
     r.map_err(|e| {
         // SAFETY: `hwnd` was just created and is not owned yet.
         let _ = unsafe { DestroyWindow(hwnd) };

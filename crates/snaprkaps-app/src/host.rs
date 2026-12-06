@@ -191,6 +191,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     tray::MENU_CAPTURE => with_app(|app| app.begin()),
                     tray::MENU_RECORD => with_app(|app| app.begin_record()),
                     tray::MENU_STOP_RECORD => with_app(|app| app.stop_recording()),
+                    tray::MENU_LIBRARY => with_app(|app| app.open_library()),
                     tray::MENU_SETTINGS => with_app(|app| app.open_settings(PrefsPage::Settings)),
                     // SAFETY: exits message loop cleanly.
                     tray::MENU_EXIT => unsafe { PostQuitMessage(0) },

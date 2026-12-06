@@ -21,6 +21,7 @@ pub const MENU_SETTINGS: u32 = 2;
 pub const MENU_EXIT: u32 = 3;
 pub const MENU_RECORD: u32 = 4;
 pub const MENU_STOP_RECORD: u32 = 5;
+pub const MENU_LIBRARY: u32 = 6;
 
 fn stock_icon() -> HICON {
     // SAFETY: loading the stock application icon.
@@ -141,12 +142,18 @@ pub fn show_menu(hwnd: HWND, label: &str, rec_label: &str, recording: bool, thai
             let rec = HSTRING::from(rec_text);
             let _ = AppendMenuW(menu, MF_STRING, MENU_RECORD as usize, PCWSTR(rec.as_ptr()));
         }
+        let lib = HSTRING::from(if thai {
+            "คลังงาน…"
+        } else {
+            "Library…"
+        });
         let cfg = HSTRING::from(if thai {
             "ตั้งค่า…"
         } else {
             "Settings…"
         });
         let exit = HSTRING::from(if thai { "ออก" } else { "Exit" });
+        let _ = AppendMenuW(menu, MF_STRING, MENU_LIBRARY as usize, PCWSTR(lib.as_ptr()));
         let _ = AppendMenuW(
             menu,
             MF_STRING,

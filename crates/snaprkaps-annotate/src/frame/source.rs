@@ -109,6 +109,11 @@ fn load(path: &Path, max_dim: u32, thai: bool) -> Result<(Option<SystemTime>, u6
     Ok((meta.modified().ok(), size, cap_size(img, max_dim)))
 }
 
+/// Decodes `path` (even without an extension) at full resolution (up to `MAX_BYTES`).
+pub fn load_image(path: &Path) -> Option<Image> {
+    load(path, 0, false).ok().map(|(_, _, img)| img)
+}
+
 /// Decodes `path` (even without an extension) and downscales it to at most `max_dim` pixels for UI thumbnails.
 pub fn load_thumbnail(path: &Path, max_dim: u32) -> Option<Image> {
     load(path, max_dim, false).ok().map(|(_, _, img)| img)

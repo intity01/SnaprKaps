@@ -16,6 +16,12 @@ mod frame_swatches;
 mod gfx;
 mod icons;
 mod keys;
+pub mod library_bridge;
+mod library_cards;
+mod library_data;
+mod library_thumbs;
+mod library_ui;
+mod library_win;
 mod nav;
 mod ocr;
 mod output;
@@ -64,6 +70,7 @@ use snaprkaps_settings::{EditorShortcuts, FrameSettings, Saver};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
+pub use library_bridge::LibraryHost;
 pub use ocr::recognize_bgra;
 pub use output::default_name;
 pub use prefs_bridge::{AppCandidate, AppPicture, PrefsHost, PrefsPage, SaveOutcome};
@@ -206,6 +213,16 @@ impl Editors {
             })
             .is_err()
         {
+            return false;
+        }
+        // SAFETY: posting to the editor thread's queue.
+        let _ = unsafe { PostThreadMessageW(self.thread, WM_OPEN, WPARAM(0), LPARAM(0)) };
+        true
+    }
+
+    /// Opens (or focuses) the Offline Library Hub window.
+    pub fn open_library(&self, host: LibraryHost) -> bool {
+        if self.tx.send(Cmd::OpenLibrary(Box::new(host))).is_err() {
             return false;
         }
         // SAFETY: posting to the editor thread's queue.

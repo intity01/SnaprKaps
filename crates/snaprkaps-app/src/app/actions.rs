@@ -43,6 +43,23 @@ impl App {
         ));
     }
 
+    pub fn open_library(&mut self) {
+        let host_cb = prefs_rpc::build_library_host(self.owner, &self.settings);
+        for _ in 0..2 {
+            let Some(ed) = self.ensure_editors() else {
+                return;
+            };
+            if ed.open_library(host_cb.clone()) {
+                return;
+            }
+            self.editors = None;
+        }
+        host::warn(host::pick(
+            "เปิดหน้าคลังงานของ SnaprKaps ไม่ได้",
+            "Could not open the SnaprKaps Library window.",
+        ));
+    }
+
     pub fn apply_settings(
         &mut self,
         new_settings: Settings,

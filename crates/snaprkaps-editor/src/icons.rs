@@ -242,3 +242,46 @@ pub fn close(p: &Painter, r: Rect, c: Color32) {
     p.line_segment([at(-0.7, -0.7), at(0.7, 0.7)], s);
     p.line_segment([at(0.7, -0.7), at(-0.7, 0.7)], s);
 }
+
+/// Folder glyph for Reveal in Explorer.
+pub fn folder(p: &Painter, r: Rect, c: Color32) {
+    let (o, k) = stroke_box(r, 0.30);
+    let at = |x: f32, y: f32| o + egui::vec2(x, y) * k;
+    let pts = vec![
+        at(-0.85, -0.65),
+        at(-0.15, -0.65),
+        at(0.05, -0.40),
+        at(0.85, -0.40),
+        at(0.85, 0.68),
+        at(-0.85, 0.68),
+        at(-0.85, -0.65),
+    ];
+    p.add(egui::Shape::line(pts, Stroke::new(1.5_f32, c)));
+}
+
+/// Trash bin glyph for Recycle Bin actions.
+pub fn trash(p: &Painter, r: Rect, c: Color32) {
+    let (o, k) = stroke_box(r, 0.30);
+    let s = Stroke::new(1.5_f32, c);
+    let at = |x: f32, y: f32| o + egui::vec2(x, y) * k;
+    p.line_segment([at(-0.75, -0.52), at(0.75, -0.52)], s);
+    p.line_segment([at(-0.28, -0.78), at(0.28, -0.78)], s);
+    let body = vec![
+        at(-0.56, -0.52),
+        at(-0.46, 0.75),
+        at(0.46, 0.75),
+        at(0.56, -0.52),
+    ];
+    p.add(egui::Shape::line(body, s));
+}
+
+/// Play triangle glyph for MP4 recording cards.
+pub fn play(p: &Painter, r: Rect, c: Color32) {
+    let (o, k) = stroke_box(r, 0.32);
+    let at = |x: f32, y: f32| o + egui::vec2(x, y) * k;
+    p.add(egui::Shape::convex_polygon(
+        vec![at(-0.35, -0.62), at(0.68, 0.0), at(-0.35, 0.62)],
+        c,
+        Stroke::NONE,
+    ));
+}

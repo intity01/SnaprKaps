@@ -17,7 +17,7 @@ mod tests;
 
 use crate::image::Image;
 
-pub use source::{load_thumbnail, Framer};
+pub use source::{load_image, load_thumbnail, Framer};
 pub use style::{
     FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT, DEFAULT_WALLPAPER_BLUR,
     GRADIENT_PRESETS, MAX_WALLPAPER_BLUR,
