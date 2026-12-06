@@ -33,6 +33,7 @@ scope:
     - "tasks/check_changelog.py"
     - "tasks/fixtures/changelog-empty-v02.md"
     - "tasks/learnings/**"
+    - ".gitignore"
   forbidden_paths:
     - "secrets/**"
     - "**/.env*"

@@ -7,3 +7,4 @@
 tasks/*.evidence/
 tasks/*.baseline.json
 tasks/*.snapshot/
+.verify/
