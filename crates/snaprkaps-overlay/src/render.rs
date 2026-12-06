@@ -5,7 +5,7 @@ use std::time::Instant;
 use snaprkaps_capture::icons::AppIcon;
 use snaprkaps_capture::{Canvas, Gpu};
 use snaprkaps_core::bar::BarLayout;
-use snaprkaps_core::{Desktop, Rect};
+use snaprkaps_core::{Desktop, Point, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_IGNORE;
 use windows::Win32::Graphics::Direct2D::*;
@@ -84,9 +84,10 @@ impl Renderer {
     }
 
     pub fn begin_fade_out(&mut self) -> Result<()> {
+        let now = Instant::now();
         self.open_since = None;
-        self.close_since = Some(Instant::now());
-        self.paint_fade_out(Instant::now())
+        self.close_since = Some(now);
+        self.paint_fade_out(now)
     }
 
     /// Steps an active Esc fade-out; returns `true` when it has reached `0.0`.
@@ -108,13 +109,22 @@ impl Renderer {
             .close_since
             .map_or(1.0, |s| ease_out(s, CLOSE_DUR, now, true));
         let alpha = (1.0 - t).clamp(0.0, 1.0);
+        let _ = self.render_frame(alpha, now, None)?;
+        Ok(())
+    }
+
+    fn render_frame(
+        &mut self,
+        alpha: f32,
+        now: Instant,
+        bar: Option<(&BarView<'_>, Point, Rect)>,
+    ) -> Result<(bool, f64)> {
         let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
-        let canvas = self.canvas.clone();
         // SAFETY: single-threaded draw on our own Direct2D context and swap chain.
         unsafe {
             self.dc.BeginDraw();
             self.dc.Clear(Some(&CLEAR));
-            if let Some(bmp) = &canvas {
+            if let Some(bmp) = &self.canvas {
                 self.dc.DrawBitmap(
                     bmp,
                     None,
@@ -133,10 +143,15 @@ impl Renderer {
                 alpha,
                 self.last_sel.as_ref(),
             );
+            let mut bar_shown = false;
+            if let (Some(layer), Some((view, origin, bounds))) = (&self.bar_layer, bar) {
+                bar_shown = layer.draw(&self.dc, &mut self.bar_res, view, origin, now, bounds);
+            }
             self.dc.EndDraw(None, None)?;
+            let work = now.elapsed().as_secs_f64() * 1000.0;
             self.swapchain.Present(1, DXGI_PRESENT(0)).ok()?;
+            Ok((bar_shown, work))
         }
-        Ok(())
     }
 
     pub fn set_canvas(&mut self, canvas: &Canvas) -> Result<()> {
@@ -201,7 +216,6 @@ impl Renderer {
         animate: bool,
     ) -> Result<f64> {
         let origin = desktop.origin();
-        let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
         let exact_sel = selection.and_then(|s| {
             s.rect
                 .intersect(&desktop.bounds())
@@ -250,46 +264,9 @@ impl Renderer {
                 dpi,
             });
 
-        let canvas = self.canvas.clone();
-        // SAFETY: single-threaded draw on our own context and swap chain.
-        unsafe {
-            self.dc.BeginDraw();
-            self.dc.Clear(Some(&CLEAR));
-            if let Some(bmp) = &canvas {
-                self.dc.DrawBitmap(
-                    bmp,
-                    None,
-                    1.0,
-                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                    None,
-                    None,
-                );
-            }
-            paint_dim_and_viewfinder(
-                &self.dc,
-                &self.dim,
-                &mut self.bar_res,
-                &self.vf,
-                full,
-                open_alpha,
-                self.last_sel.as_ref(),
-            );
-            let mut bar_shown = false;
-            if let (Some(layer), Some(view)) = (&self.bar_layer, bar) {
-                bar_shown = layer.draw(
-                    &self.dc,
-                    &mut self.bar_res,
-                    view,
-                    origin,
-                    now,
-                    desktop.bounds(),
-                );
-            }
-            self.dc.EndDraw(None, None)?;
-            let work = now.elapsed().as_secs_f64() * 1000.0;
-            self.swapchain.Present(1, DXGI_PRESENT(0)).ok()?;
-            self.bar_shown = bar_shown;
-            Ok(work)
-        }
+        let (bar_shown, work) =
+            self.render_frame(open_alpha, now, bar.map(|v| (v, origin, desktop.bounds())))?;
+        self.bar_shown = bar_shown;
+        Ok(work)
     }
 }

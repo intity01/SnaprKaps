@@ -11,11 +11,7 @@ pub const IDLE_OPACITY: f32 = 0.6;
 
 /// Ease-out progress from 0 to 1 over [`FADE`]; always 1 when animation is off.
 pub fn progress(since: Instant, now: Instant, animate: bool) -> f32 {
-    if !animate {
-        return 1.0;
-    }
-    let t = (now.saturating_duration_since(since).as_secs_f32() / FADE.as_secs_f32()).min(1.0);
-    1.0 - (1.0 - t) * (1.0 - t)
+    crate::sel_anim::ease_out(since, FADE, now, animate)
 }
 
 /// A value that glides to its newest target.

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use snaprkaps_annotate::Image;
-use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -120,7 +120,19 @@ impl Toast {
     }
 
     pub fn show_notice(&self, title: impl Into<String>, body: impl Into<String>, at: POINT) {
-        let rect = crate::toast_draw::place_notice(at);
+        self.show_with(crate::toast_draw::place_notice(at), |s| {
+            s.notice = Some((title.into(), body.into()));
+        });
+    }
+
+    fn present(&self, image: Rc<Image>, saved: Option<PathBuf>, at: POINT) {
+        self.show_with(place(&image, at, saved.is_some()), |s| {
+            s.image = Some(image);
+            s.saved = saved;
+        });
+    }
+
+    fn show_with(&self, rect: RECT, fill: impl FnOnce(&mut State)) {
         let fade = crate::fade_win::WinFade::start_enter(
             self.hwnd,
             FADE_TIMER,
@@ -136,39 +148,11 @@ impl Toast {
             s.image = None;
             s.opens = None;
             s.saved = None;
-            s.notice = Some((title.into(), body.into()));
-            s.hover = false;
-            s.over_close = false;
-            s.fade = fade;
-        });
-        // SAFETY: repainting our own window and arming auto-hide timer.
-        unsafe {
-            let _ = InvalidateRect(Some(self.hwnd), None, false);
-            SetTimer(Some(self.hwnd), HIDE_TIMER, SHOW_MS, None);
-        }
-    }
-
-    fn present(&self, image: Rc<Image>, saved: Option<PathBuf>, at: POINT) {
-        let rect = place(&image, at, saved.is_some());
-        let fade = crate::fade_win::WinFade::start_enter(
-            self.hwnd,
-            FADE_TIMER,
-            rect.left,
-            rect.top,
-            rect.right - rect.left,
-            rect.bottom - rect.top,
-            6,
-            120.0,
-            crate::host::system_animations(),
-        );
-        with_state(|s| {
-            s.image = Some(image);
-            s.opens = None;
-            s.saved = saved;
             s.notice = None;
             s.hover = false;
             s.over_close = false;
             s.fade = fade;
+            fill(s);
         });
         // SAFETY: repainting our own window and arming auto-hide timer.
         unsafe {

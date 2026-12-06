@@ -55,7 +55,7 @@ impl Framer {
                 p == path && stamp.is_some_and(|(cm, cl)| *mt == cm && *len == cl)
             });
             if !cached {
-                match load(path, self.thai) {
+                match load(path, MAX_WALLPAPER_DIM, self.thai) {
                     Ok((modified, len, image)) => {
                         self.warned.remove(path);
                         self.wallpaper = Some((path.to_path_buf(), modified, len, image));
@@ -89,7 +89,7 @@ impl Framer {
     }
 }
 
-fn load(path: &Path, thai: bool) -> Result<(Option<SystemTime>, u64, Image), String> {
+fn load(path: &Path, max_dim: u32, thai: bool) -> Result<(Option<SystemTime>, u64, Image), String> {
     let pick = |th: &str, en: &str| if thai { th } else { en }.to_string();
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     let size = meta.len();
@@ -106,11 +106,10 @@ fn load(path: &Path, thai: bool) -> Result<(Option<SystemTime>, u64, Image), Str
     let (w, h) = decoded.dimensions();
     let img = Image::from_rgba(w, h, decoded.into_raw())
         .ok_or_else(|| pick("ภาพว่างเปล่า", "the image is empty"))?;
-    Ok((meta.modified().ok(), size, cap_size(img, MAX_WALLPAPER_DIM)))
+    Ok((meta.modified().ok(), size, cap_size(img, max_dim)))
 }
 
 /// Decodes `path` (even without an extension) and downscales it to at most `max_dim` pixels for UI thumbnails.
 pub fn load_thumbnail(path: &Path, max_dim: u32) -> Option<Image> {
-    let (_, _, img) = load(path, false).ok()?;
-    Some(cap_size(img, max_dim))
+    load(path, max_dim, false).ok().map(|(_, _, img)| img)
 }

@@ -128,13 +128,39 @@ fn paint_diagonal_gradient(ui: &Ui, inner: Rect, a: Color32, b: Color32) {
     ui.painter().add(Shape::mesh(mesh));
 }
 
-fn paint_wallpaper_card(ui: &Ui, inner: Rect, tex: Option<&egui::TextureHandle>) {
-    if let Some(tex) = tex {
+fn wallpaper_swatch(
+    ui: &mut Ui,
+    size: Vec2,
+    thumb: Option<&egui::TextureHandle>,
+    bg: &mut FrameBg,
+    thai: bool,
+) {
+    let (inner, resp) = swatch_slot(ui, size, matches!(bg, FrameBg::Wallpaper));
+    if let Some(tex) = thumb {
         let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         ui.painter().image(tex.id(), inner, uv, Color32::WHITE);
     } else {
         paint_diagonal_gradient(ui, inner, parse_hex("#2A303D"), parse_hex("#14171E"));
         icons::image(ui.painter(), inner, tokens::TEXT_2);
+    }
+    let tip = if thai {
+        "ภาพพื้นหลังหน้าจอ (ค่าเริ่มต้น)"
+    } else {
+        "Desktop wallpaper (default)"
+    };
+    if resp.on_hover_text(tip).clicked() {
+        *bg = FrameBg::Wallpaper;
+    }
+}
+
+fn gradient_swatches(ui: &mut Ui, size: Vec2, bg: &mut FrameBg, thai: bool) {
+    for &(id, start, end) in GRADIENT_PRESETS {
+        let selected = matches!(bg, FrameBg::Gradient(cur) if cur == id);
+        let (inner, resp) = swatch_slot(ui, size, selected);
+        paint_diagonal_gradient(ui, inner, parse_hex(start), parse_hex(end));
+        if resp.on_hover_text(gradient_name(id, thai)).clicked() {
+            *bg = FrameBg::Gradient(id.into());
+        }
     }
 }
 
@@ -178,23 +204,8 @@ fn show_compact(ui: &mut Ui, bg: &mut FrameBg, thai: bool) {
     let thumb = wallpaper::wallpaper_thumbnail(ui.ctx());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-        let (inner, resp) = swatch_slot(ui, COMPACT_SWATCH, matches!(bg, FrameBg::Wallpaper));
-        paint_wallpaper_card(ui, inner, thumb.as_ref());
-        let wp_tip = if thai {
-            "ภาพพื้นหลังหน้าจอ (ค่าเริ่มต้น)"
-        } else {
-            "Desktop wallpaper (default)"
-        };
-        if resp.on_hover_text(wp_tip).clicked() {
-            *bg = FrameBg::Wallpaper;
-        }
-        for &(id, start, end) in GRADIENT_PRESETS {
-            let (inner, r) = swatch_slot(ui, COMPACT_SWATCH, *bg == FrameBg::Gradient(id.into()));
-            paint_diagonal_gradient(ui, inner, parse_hex(start), parse_hex(end));
-            if r.on_hover_text(gradient_name(id, thai)).clicked() {
-                *bg = FrameBg::Gradient(id.into());
-            }
-        }
+        wallpaper_swatch(ui, COMPACT_SWATCH, thumb.as_ref(), bg, thai);
+        gradient_swatches(ui, COMPACT_SWATCH, bg, thai);
         let (inner, resp) = swatch_slot(ui, COMPACT_SWATCH, matches!(bg, FrameBg::Blur));
         ui.painter()
             .rect_filled(inner, CornerRadius::same(2), tokens::RAISED);
@@ -216,16 +227,7 @@ fn show_image_tab(ui: &mut Ui, hwnd: Option<HWND>, bg: &mut FrameBg, thai: bool)
     let thumb = wallpaper::wallpaper_thumbnail(ui.ctx());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
-        let (inner, wp_resp) = swatch_slot(ui, TAB_CARD, matches!(bg, FrameBg::Wallpaper));
-        paint_wallpaper_card(ui, inner, thumb.as_ref());
-        let wp_tip = if thai {
-            "ภาพพื้นหลังหน้าจอ (ค่าเริ่มต้น)"
-        } else {
-            "Desktop wallpaper (default)"
-        };
-        if wp_resp.on_hover_text(wp_tip).clicked() {
-            *bg = FrameBg::Wallpaper;
-        }
+        wallpaper_swatch(ui, TAB_CARD, thumb.as_ref(), bg, thai);
         if let Some(owner) = hwnd {
             let (inner, img_resp) = swatch_slot(ui, TAB_CARD, matches!(bg, FrameBg::Image(_)));
             ui.painter()
@@ -256,13 +258,7 @@ fn show_image_tab(ui: &mut Ui, hwnd: Option<HWND>, bg: &mut FrameBg, thai: bool)
 fn show_gradient_row(ui: &mut Ui, bg: &mut FrameBg, size: Vec2, thai: bool) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-        for &(id, start, end) in GRADIENT_PRESETS {
-            let (inner, resp) = swatch_slot(ui, size, *bg == FrameBg::Gradient(id.into()));
-            paint_diagonal_gradient(ui, inner, parse_hex(start), parse_hex(end));
-            if resp.on_hover_text(gradient_name(id, thai)).clicked() {
-                *bg = FrameBg::Gradient(id.into());
-            }
-        }
+        gradient_swatches(ui, size, bg, thai);
     });
 }
 
