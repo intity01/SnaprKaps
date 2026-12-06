@@ -6,7 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-06
+
 ### Added
+
+- Optional compile-time `--features record-demo` owner demo mode (`SnaprKaps [DEMO]`) to allow
+  capturing SnaprKaps's own overlay, capture bar, toast, and recording HUD in screencasts without
+  weakening `WDA_EXCLUDEFROMCAPTURE` in release builds.
 
 - **Phase 3 Screen Recording (`snaprkaps-record`, `Ctrl+Alt+V` or Capture Bar)**:
   - Region, window-locked (tracks moves/resizes via `DWMWA_EXTENDED_FRAME_BOUNDS` and hides when
