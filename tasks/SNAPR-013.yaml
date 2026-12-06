@@ -126,6 +126,7 @@ verification:
   packet_secret_files: []
   packet_exclude:
     - ".verify/**"
+    - "tasks/SNAPR-013.log.md"
     - "docs/store-showcase/svg/**"
     - "docs/store-showcase/**/*.png"
   max_fix_iterations: 3
