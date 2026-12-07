@@ -16,6 +16,10 @@ impl RecordController {
     ) -> Action {
         if raw == CMD_TICK {
             self.on_tick();
+            if self.setup_tick() {
+                self.cancel();
+                return Action::Cancelled;
+            }
             self.live_guards();
             if self.countdown_tick() == CountdownStep::Go {
                 self.finish_countdown();

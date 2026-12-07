@@ -189,6 +189,18 @@ impl RecBarWin {
         }
     }
 
+    /// True if the mouse pointer is over the bar.
+    pub fn contains_cursor(&self) -> bool {
+        let (mut pt, mut rc) = (
+            windows::Win32::Foundation::POINT::default(),
+            RECT::default(),
+        );
+        // SAFETY: plain queries with live out-pointers on our own window.
+        let ok =
+            unsafe { GetCursorPos(&mut pt).is_ok() && GetWindowRect(self.hwnd, &mut rc).is_ok() };
+        ok && (rc.left..rc.right).contains(&pt.x) && (rc.top..rc.bottom).contains(&pt.y)
+    }
+
     pub fn hide(&self) {
         crate::fade_win::cancel_timer_and_opaque(self.hwnd, FADE_TIMER);
         BAR.with(|s| {

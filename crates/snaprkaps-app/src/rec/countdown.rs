@@ -17,7 +17,7 @@ pub(super) enum CountdownStep {
 }
 
 /// True if `vk` went down since the last call or is down now.
-fn key_hit(vk: u16) -> bool {
+pub(super) fn key_hit(vk: u16) -> bool {
     // SAFETY: reads global key state; no pointers involved.
     let state = unsafe { GetAsyncKeyState(i32::from(vk)) };
     (state as u16) & 0x8001 != 0
