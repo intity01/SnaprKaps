@@ -4,34 +4,17 @@ use std::sync::Mutex;
 
 use snaprkaps_capture::monitors;
 use snaprkaps_core::{Desktop, Point, Rect};
-use snaprkaps_record::{even_dimensions, AudioDeviceSelection, RecordOutput, RecordTarget};
+use snaprkaps_record::{even_dimensions, RecordOutput, RecordTarget};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindow, PostMessageW};
 
 use super::bar_flow::rebuild_and_draw;
+use super::record_devices::{load_audio_devices, save_audio_devices};
 use super::{trim_memory, App};
 use crate::rec::{window_rect, Action, RecordController, SetupParams};
 use crate::{config, host};
 
 static RECORD_DONE: Mutex<Option<Result<RecordOutput, String>>> = Mutex::new(None);
-static RECORD_AUDIO_DEVS: Mutex<AudioDeviceSelection> = Mutex::new(AudioDeviceSelection {
-    system_id: None,
-    mic_id: None,
-});
-
-fn load_audio_devices() -> AudioDeviceSelection {
-    RECORD_AUDIO_DEVS
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default()
-}
-
-fn save_audio_devices(devs: AudioDeviceSelection) {
-    if let Ok(mut g) = RECORD_AUDIO_DEVS.lock() {
-        *g = devs;
-    }
-}
-
 fn record_done_hook(owner: HWND) -> impl FnOnce(Result<RecordOutput, String>) + Send + 'static {
     let raw = owner.0 as isize;
     move |res| {

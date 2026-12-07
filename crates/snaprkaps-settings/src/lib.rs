@@ -16,6 +16,7 @@ mod parse_tests;
 pub mod rebind;
 #[cfg(test)]
 mod rebind_tests;
+mod record_devices;
 pub mod schema;
 pub mod shortcut_rules;
 pub mod startup;
@@ -32,6 +33,10 @@ pub use hotkey::{
 };
 pub use labels::{field_label, qualified_label};
 pub use parse::{load, parse};
+pub use record_devices::{
+    format_record_devices, load_record_devices, parse_record_devices, save_record_devices,
+    RecordDevices,
+};
 pub use schema::{
     BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT,
     DEFAULT_WALLPAPER_BLUR, GRADIENT_PRESETS, MAX_WALLPAPER_BLUR, SCHEMA_KEYS,

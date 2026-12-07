@@ -71,6 +71,11 @@ pub fn settings_path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("SnaprKaps").join("settings.toml"))
 }
 
+/// Where the recording bar remembers its audio-device picks.
+pub fn record_devices_path() -> Option<PathBuf> {
+    settings_path().map(|p| p.with_file_name("record_devices.txt"))
+}
+
 pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<Saver> {
     settings.autosave.then(|| {
         let folder = recordings_folder(settings);

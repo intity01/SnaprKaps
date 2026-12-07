@@ -5,12 +5,17 @@ pub mod bar_draw;
 mod bar_gdi;
 mod bar_icons;
 pub mod bar_layout;
+mod bar_meter;
 mod bar_tip;
 mod bar_win;
 mod controller_cmd;
+mod countdown;
+mod countdown_win;
+mod device_pick;
 mod frame_geom;
 mod frame_paint;
 mod frame_win;
+mod guards;
 mod ink_win;
 mod layered;
 mod win_util;
@@ -23,8 +28,8 @@ use std::time::Instant;
 
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    list_audio_devices, AudioConfig, AudioDeviceSelection, InkBoard, InkTool, RecordConfig,
-    RecordFormat, RecordOutput, RecordTarget, Recorder,
+    list_audio_devices, AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool,
+    RecordConfig, RecordFormat, RecordOutput, RecordTarget, Recorder,
 };
 use windows::Win32::Foundation::HWND;
 
@@ -63,6 +68,7 @@ pub struct RecordController {
     target: RecordTarget,
     output_dir: PathBuf,
     audio_devices: AudioDeviceSelection,
+    menu_devices: Vec<AudioDevice>,
     view: BarViewState,
     t0: Instant,
     ink: Arc<Mutex<InkBoard>>,
@@ -74,6 +80,12 @@ pub struct RecordController {
     monitor_count: usize,
     window_name: Option<String>,
     window_hidden: bool,
+    owner: HWND,
+    cmd_msg: u32,
+    countdown_win: Option<countdown_win::CountdownWin>,
+    countdown_t0: Option<Instant>,
+    last_disk_check: Instant,
+    trash_armed_at: Option<Instant>,
 }
 
 impl RecordController {
@@ -130,6 +142,11 @@ impl RecordController {
             color_idx: 0,
             thai: p.thai,
             hover_idx: None,
+            device_menu: None,
+            countdown: 0,
+            system_level_milli: 0,
+            low_disk: false,
+            trash_armed: false,
         };
         let (work, dpi) = monitor_work_and_dpi(p.rect);
         let layout = layout_bar(&view, dpi);
@@ -141,10 +158,11 @@ impl RecordController {
             (14 * dpi as i32) / 96,
         );
         let bar_win = RecBarWin::create(p.owner, p.cmd_msg, bx, by, dpi, view.clone())?;
-        Ok(Self {
+        let mut ctrl = Self {
             target: p.target,
             output_dir: p.output_dir,
             audio_devices: p.audio_devices,
+            menu_devices: Vec::new(),
             view,
             t0,
             ink,
@@ -156,7 +174,17 @@ impl RecordController {
             monitor_count: p.monitor_count,
             window_name,
             window_hidden: false,
-        })
+            owner: p.owner,
+            cmd_msg: p.cmd_msg,
+            countdown_win: None,
+            countdown_t0: None,
+            last_disk_check: Instant::now(),
+            trash_armed_at: None,
+        };
+        if ctrl.refresh_low_disk() {
+            ctrl.bar_win.update(ctrl.view.clone());
+        }
+        Ok(ctrl)
     }
 
     pub fn is_recording(&self) -> bool {
@@ -200,6 +228,10 @@ impl RecordController {
         self.view.paused = false;
         self.view.mic_muted = false;
         self.view.mic_level_milli = 0;
+        self.view.system_level_milli = 0;
+        self.view.trash_armed = false;
+        self.trash_armed_at = None;
+        self.last_disk_check = Instant::now();
         self.view.elapsed_ms = 0;
         self.recorder = Some(Recorder::start(
             cfg,
@@ -226,6 +258,8 @@ impl RecordController {
     }
 
     pub fn cancel(&mut self) {
+        self.countdown_win = None;
+        self.countdown_t0 = None;
         self.ink_win.hide();
         self.frame_win.hide();
         self.bar_win.hide();

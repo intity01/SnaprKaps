@@ -1,14 +1,16 @@
 //! Quiet craft GDI rendering for the recording control bar (zero blinking, zero slop).
 
-use snaprkaps_record::INK_COLORS;
+use snaprkaps_record::{RecordFormat, INK_COLORS};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::*;
 
 use super::bar_gdi::*;
 use super::bar_icons::draw_icon;
+use super::bar_layout::live_row::{GIF_WARN_MS, TIMER_SLOT};
 use super::bar_layout::{
     scale_px, timer_text, BarButton, BarLayout, BarPhase, BarViewState, BtnKind,
 };
+use super::bar_meter::{draw_level_meter, draw_menu_item};
 
 pub fn paint_bar(hdc: HDC, dpi: u32, state: &BarViewState, layout: &BarLayout) {
     let s = |v: i32| scale_px(v, dpi);
@@ -87,6 +89,20 @@ pub fn paint_bar(hdc: HDC, dpi: u32, state: &BarViewState, layout: &BarLayout) {
                 };
                 draw_text(hdc, lbl, &mut tr, s(12), 600, TEXT_PRIMARY, "Segoe UI");
             }
+            BarPhase::Countdown => {
+                let lbl = if state.thai {
+                    format!("เริ่มอัดใน {}…", state.countdown)
+                } else {
+                    format!("Recording in {}…", state.countdown)
+                };
+                let mut tr = RECT {
+                    left: s(18),
+                    top: 0,
+                    right: s(190),
+                    bottom: h,
+                };
+                draw_text(hdc, &lbl, &mut tr, s(12), 600, TEXT_PRIMARY, "Segoe UI");
+            }
             BarPhase::Setup => {}
         }
 
@@ -103,7 +119,10 @@ unsafe fn draw_status(hdc: HDC, dpi: u32, state: &BarViewState) {
     } else {
         STOP_CRIMSON
     };
-    let (dx, dy, sz) = (s(21), s(17), s(6));
+    let (slot_l, slot_r) = (s(TIMER_SLOT.0), s(TIMER_SLOT.1));
+    let (dx, dy, sz) = (slot_l + s(4), s(17), s(6));
+    let gif_long = state.format == RecordFormat::Gif && state.elapsed_ms >= GIF_WARN_MS;
+    let text_col = if gif_long { WARN_CORAL } else { TEXT_PRIMARY };
     // SAFETY: live DC inside `paint_bar`.
     unsafe {
         fill_round(
@@ -118,20 +137,13 @@ unsafe fn draw_status(hdc: HDC, dpi: u32, state: &BarViewState) {
             sz / 2,
         );
         let mut r = RECT {
-            left: s(32),
+            left: slot_l + s(12),
             top: 0,
-            right: s(138),
+            right: slot_r - s(4),
             bottom: s(40),
         };
-        draw_text(
-            hdc,
-            &timer_text(state),
-            &mut r,
-            s(12),
-            600,
-            TEXT_PRIMARY,
-            "Consolas",
-        );
+        let text = timer_text(state);
+        draw_text(hdc, &text, &mut r, s(12), 600, text_col, "Consolas");
     }
 }
 
@@ -172,7 +184,13 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
             false,
             400,
         ),
-        BtnKind::ColorChip { .. } => (None, TEXT_PRIMARY, false, 400),
+        BtnKind::ColorChip { .. } | BtnKind::MenuItem { .. } => (None, TEXT_PRIMARY, false, 400),
+        BtnKind::Level { .. } => (None, TEXT_SECONDARY, false, 400),
+        BtnKind::Discard { armed: true } => (Some(STOP_CRIMSON), 0x00FF_FFFF, false, 600),
+        BtnKind::Discard { armed: false } => {
+            (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400)
+        }
+        BtnKind::Blocked => (Some(BG_TRACK), WARN_CORAL, false, 600),
     }
 }
 
@@ -181,6 +199,10 @@ unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
     let r = btn.rect;
     // SAFETY: live DC inside `paint_bar`.
     unsafe {
+        if let BtnKind::MenuItem { selected } = btn.kind {
+            draw_menu_item(hdc, dpi, btn, selected, hovered);
+            return;
+        }
         if let BtnKind::ColorChip {
             color_idx,
             selected,
@@ -222,9 +244,10 @@ unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
         if let BtnKind::MicMute {
             muted: false,
             level_milli,
-        } = btn.kind
+        }
+        | BtnKind::Level { level_milli } = btn.kind
         {
-            draw_mic_meter(hdc, dpi, r, level_milli);
+            draw_level_meter(hdc, dpi, r, level_milli);
         }
         if let Some(icon) = btn.icon {
             if btn.label.is_empty() {
@@ -248,42 +271,6 @@ unsafe fn draw_button(hdc: HDC, dpi: u32, btn: &BarButton, hovered: bool) {
         } else {
             let mut tr = r;
             draw_text(hdc, &btn.label, &mut tr, s(12), weight, fg, "Segoe UI");
-        }
-    }
-}
-
-unsafe fn draw_mic_meter(hdc: HDC, dpi: u32, r: RECT, level_milli: u16) {
-    let s = |v: i32| scale_px(v, dpi);
-    let (left, right, top) = (r.left + s(6), r.right - s(6), r.bottom - s(2));
-    let max_w = right - left;
-    if max_w <= 0 {
-        return;
-    }
-    // SAFETY: live DC inside `paint_bar`.
-    unsafe {
-        fill_solid(
-            hdc,
-            RECT {
-                left,
-                top,
-                right,
-                bottom: r.bottom,
-            },
-            LINE_SUBTLE,
-        );
-        if level_milli > 0 {
-            let ratio = (f32::from(level_milli.min(1000)) / 1000.0).sqrt();
-            let fill_w = ((max_w as f32 * ratio).round() as i32).clamp(s(2), max_w);
-            fill_solid(
-                hdc,
-                RECT {
-                    left,
-                    top,
-                    right: left + fill_w,
-                    bottom: r.bottom,
-                },
-                ACCENT_YELLOW,
-            );
         }
     }
 }

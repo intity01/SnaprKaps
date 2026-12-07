@@ -48,9 +48,9 @@ pub(super) fn append_setup_row(
                 "GIF",
                 s(40),
                 if state.thai {
-                    "ภาพเคลื่อนไหว GIF"
+                    "ภาพเคลื่อนไหว GIF (ไม่เกิน 60 วิ)"
                 } else {
-                    "Animated GIF"
+                    "Animated GIF (up to 60 s)"
                 },
             ),
         ] {
@@ -86,17 +86,17 @@ pub(super) fn append_setup_row(
     let (mic_tag, mic_w) = audio_tag_and_width(state.mic_device.as_deref(), dpi);
     let sys_tip = audio_tooltip(
         if state.thai {
-            "เสียงคอม (คลิกขวาเปลี่ยนอุปกรณ์)"
+            "เสียงคอม (คลิกขวาเลือกอุปกรณ์)"
         } else {
-            "Desktop audio (right-click to switch)"
+            "Desktop audio (right-click for devices)"
         },
         state.system_device.as_deref(),
     );
     let mic_tip = audio_tooltip(
         if state.thai {
-            "ไมค์ (คลิกขวาเปลี่ยนอุปกรณ์)"
+            "ไมค์ (คลิกขวาเลือกอุปกรณ์)"
         } else {
-            "Mic (right-click to switch)"
+            "Mic (right-click for devices)"
         },
         state.mic_device.as_deref(),
     );
@@ -129,7 +129,16 @@ pub(super) fn append_setup_row(
     } else {
         "Record"
     };
-    row.push(s(68), rec_lbl, "", BtnKind::Primary, BarCmd::Start);
+    if state.low_disk {
+        let lbl = if state.thai {
+            "ดิสก์ไม่พอ"
+        } else {
+            "Low disk"
+        };
+        row.push(s(84), lbl, "", BtnKind::Blocked, BarCmd::Start);
+    } else {
+        row.push(s(68), rec_lbl, "", BtnKind::Primary, BarCmd::Start);
+    }
     row.push_icon(
         s(28),
         BarIcon::Close,

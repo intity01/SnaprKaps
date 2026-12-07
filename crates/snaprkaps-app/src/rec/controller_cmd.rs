@@ -1,11 +1,10 @@
 //! Command dispatch and timer tick handling for `RecordController`.
 
-use snaprkaps_record::{
-    list_audio_devices, next_device_id, RecordFormat, RecordOutput, RecordTarget,
-};
+use snaprkaps_record::{RecordFormat, RecordOutput, RecordTarget};
 
 use super::bar_layout::{BarCmd, BarPhase};
 use super::bar_win::{CMD_FRAME_CHANGED, CMD_TICK};
+use super::countdown::CountdownStep;
 use super::win_util::{format_target_label, is_window_minimized, monitor_rect_for, window_rect};
 use super::{Action, RecordController, COLOR_AMBER_BGR, COLOR_CRIMSON_BGR, COLOR_YELLOW_BGR};
 
@@ -17,6 +16,11 @@ impl RecordController {
     ) -> Action {
         if raw == CMD_TICK {
             self.on_tick();
+            self.live_guards();
+            if self.countdown_tick() == CountdownStep::Go {
+                self.finish_countdown();
+                self.start(on_done);
+            }
             return Action::None;
         }
         if raw == CMD_FRAME_CHANGED && self.view.phase == BarPhase::Setup {
@@ -42,6 +46,12 @@ impl RecordController {
         let Some(cmd) = BarCmd::decode(raw) else {
             return Action::None;
         };
+        if !matches!(
+            cmd,
+            BarCmd::OpenSystemDevices | BarCmd::OpenMicDevices | BarCmd::PickDevice(_)
+        ) {
+            self.view.device_menu = None;
+        }
         match cmd {
             BarCmd::SelectFormat(fmt) if self.view.phase == BarPhase::Setup => {
                 self.view.format = fmt;
@@ -64,26 +74,27 @@ impl RecordController {
             {
                 self.view.audio.mic = !self.view.audio.mic;
             }
-            BarCmd::CycleSystemDevice
+            BarCmd::OpenSystemDevices | BarCmd::OpenMicDevices
                 if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>
             {
-                let (id, name) = cycle_device(true, self.audio_devices.system_id.as_deref());
-                self.audio_devices.system_id = id;
-                self.view.system_device = name;
+                self.toggle_device_menu(cmd == BarCmd::OpenSystemDevices);
             }
-            BarCmd::CycleMicDevice
-                if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>
-            {
-                let (id, name) = cycle_device(false, self.audio_devices.mic_id.as_deref());
-                self.audio_devices.mic_id = id;
-                self.view.mic_device = name;
-            }
+            BarCmd::PickDevice(idx) if self.view.device_menu.is_some() => self.pick_device(idx),
             BarCmd::Reselect if self.view.phase == BarPhase::Setup => {
                 self.cancel();
                 return Action::Reselect;
             }
-            BarCmd::Start => {
+            BarCmd::Start if self.view.phase == BarPhase::Countdown => {
+                self.finish_countdown();
                 self.start(on_done);
+                return Action::None;
+            }
+            BarCmd::Start => {
+                self.begin_countdown();
+                return Action::None;
+            }
+            BarCmd::Cancel if self.view.phase == BarPhase::Countdown => {
+                self.abort_countdown();
                 return Action::None;
             }
             BarCmd::Cancel => {
@@ -108,6 +119,7 @@ impl RecordController {
                     rec.set_mic_muted(self.view.mic_muted);
                 }
             }
+            BarCmd::Discard => return self.on_discard(),
             BarCmd::Stop => {
                 self.stop();
                 return Action::None;
@@ -159,6 +171,7 @@ impl RecordController {
             self.view.paused = stats.paused;
             self.view.mic_muted = stats.mic_muted;
             self.view.mic_level_milli = stats.mic_level_milli;
+            self.view.system_level_milli = stats.system_level_milli;
         }
         if let RecordTarget::Window { hwnd } = self.target {
             if is_window_minimized(hwnd) {
@@ -188,14 +201,4 @@ impl RecordController {
             self.bar_win.update(self.view.clone());
         }
     }
-}
-
-fn cycle_device(loopback: bool, current: Option<&str>) -> (Option<String>, Option<String>) {
-    let devs = list_audio_devices(loopback);
-    let next_id = next_device_id(&devs, current);
-    let name = next_id
-        .as_deref()
-        .and_then(|id| devs.iter().find(|d| d.id == id))
-        .map(|d| d.name.clone());
-    (next_id, name)
 }

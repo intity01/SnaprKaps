@@ -233,14 +233,14 @@ fn on_rbutton_up(lparam: LPARAM) {
         let st = g.as_ref()?;
         let idx = hit_test(&st.layout.buttons, x, y)?;
         let cmd = match st.layout.buttons[idx].cmd {
-            BarCmd::ToggleSystemAudio => BarCmd::CycleSystemDevice,
-            BarCmd::ToggleMicAudio => BarCmd::CycleMicDevice,
+            BarCmd::ToggleSystemAudio => BarCmd::OpenSystemDevices,
+            BarCmd::ToggleMicAudio => BarCmd::OpenMicDevices,
             _ => return None,
         };
         Some((st.owner, st.cmd_msg, cmd.encode()))
     });
     if let Some((owner, msg, code)) = fire {
-        // SAFETY: posting device-cycle command to main UI window after dropping borrow.
+        // SAFETY: posting device-list command to main UI window after dropping borrow.
         let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(code), LPARAM(0)) };
     }
 }

@@ -18,6 +18,7 @@ pub(super) const TEXT_PRIMARY: u32 = 0x00F6_F4F4; // #F4F4F6
 pub(super) const TEXT_SECONDARY: u32 = 0x00AA_A1A1; // #A1A1AA
 pub(super) const TEXT_MUTED: u32 = 0x0077_6E6E; // #6E6E77
 pub(super) const TEXT_DISABLED: u32 = 0x005B_5252; // #52525B
+pub(super) const WARN_CORAL: u32 = 0x0066_7AFF; // #FF7A66 (a2 ERROR)
 pub(super) const TEXT_ON_ACCENT: u32 = 0x001B_1818;
 
 pub(super) unsafe fn fill_round(hdc: HDC, r: RECT, color: u32, radius: i32) {

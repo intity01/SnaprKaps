@@ -2,17 +2,22 @@
 
 #[path = "bar_layout_draw.rs"]
 mod draw_row;
+#[path = "bar_layout_live.rs"]
+pub mod live_row;
+#[path = "bar_layout_menu.rs"]
+mod menu_rows;
 #[path = "bar_layout_setup.rs"]
 mod setup_row;
 
-use snaprkaps_record::RecordFormat;
 use windows::Win32::Foundation::RECT;
 
 pub use super::bar_cmd::{
     dock_bar, hit_test, timer_text, BarButton, BarCmd, BarIcon, BarLayout, BarPhase, BarViewState,
-    BtnKind,
+    BtnKind, DeviceMenu, MAX_MENU_DEVICES,
 };
 use draw_row::append_draw_row;
+use live_row::append_live_row;
+use menu_rows::append_device_menu;
 use setup_row::append_setup_row;
 
 pub fn scale_px(logical: i32, dpi: u32) -> i32 {
@@ -114,6 +119,34 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
     match state.phase {
         BarPhase::Setup => {
             append_setup_row(&mut row, state, dpi, &mut tracks, &mut dividers);
+            let (mut width, mut height) = (row.x - gap + pad, top_h);
+            if let Some(menu) = &state.device_menu {
+                (width, height) =
+                    append_device_menu(menu, state.thai, dpi, width, top_h, &mut row.btns);
+            }
+            return BarLayout {
+                width,
+                height,
+                tracks,
+                dividers,
+                buttons: row.btns,
+            };
+        }
+        BarPhase::Countdown => {
+            row.x = s(196);
+            let tip = if state.thai {
+                "กลับไปตั้งค่า (Esc)"
+            } else {
+                "Back to setup (Esc)"
+            };
+            row.push_icon(
+                s(28),
+                BarIcon::Close,
+                "",
+                tip,
+                BtnKind::Ghost,
+                BarCmd::Cancel,
+            );
             return BarLayout {
                 width: row.x - gap + pad,
                 height: top_h,
@@ -131,77 +164,7 @@ pub fn layout_bar(state: &BarViewState, dpi: u32) -> BarLayout {
                 buttons: row.btns,
             };
         }
-        BarPhase::Recording => {
-            row.x += s(122);
-            dividers.push(row.x);
-            row.x += s(8);
-            let draw_tip = if state.thai {
-                "วาดบนหน้าจอ"
-            } else {
-                "Draw on screen"
-            };
-            let (pause_icon, pause_tip) = match (state.paused, state.thai) {
-                (true, true) => (BarIcon::Play, "อัดต่อ"),
-                (true, false) => (BarIcon::Play, "Resume"),
-                (false, true) => (BarIcon::Pause, "พักการอัด"),
-                (false, false) => (BarIcon::Pause, "Pause"),
-            };
-            let stop_tip = if state.thai {
-                "หยุดและบันทึก"
-            } else {
-                "Stop & save"
-            };
-            row.push_icon(
-                s(30),
-                BarIcon::Pen,
-                "",
-                draw_tip,
-                BtnKind::Toggle {
-                    active: state.draw_on,
-                    enabled: true,
-                },
-                BarCmd::ToggleDraw,
-            );
-            row.push_icon(
-                s(30),
-                pause_icon,
-                "",
-                pause_tip,
-                BtnKind::Toggle {
-                    active: state.paused,
-                    enabled: true,
-                },
-                BarCmd::TogglePause,
-            );
-            if state.format == RecordFormat::Mp4 && state.audio.mic {
-                let (mic_icon, mic_tip) = match (state.mic_muted, state.thai) {
-                    (true, true) => (BarIcon::MicOff, "เปิดไมค์"),
-                    (true, false) => (BarIcon::MicOff, "Unmute mic"),
-                    (false, true) => (BarIcon::Mic, "ปิดไมค์"),
-                    (false, false) => (BarIcon::Mic, "Mute mic"),
-                };
-                row.push_icon(
-                    s(32),
-                    mic_icon,
-                    "",
-                    mic_tip,
-                    BtnKind::MicMute {
-                        muted: state.mic_muted,
-                        level_milli: state.mic_level_milli,
-                    },
-                    BarCmd::ToggleMicMute,
-                );
-            }
-            row.x += s(2);
-            row.push_icon(
-                s(34),
-                BarIcon::Stop,
-                "",
-                stop_tip,
-                BtnKind::Stop,
-                BarCmd::Stop,
-            );
-        }
+        BarPhase::Recording => append_live_row(&mut row, state, dpi, &mut dividers),
     }
 
     let top_w = row.x - gap + pad;

@@ -28,6 +28,7 @@ struct Controls {
     elapsed_ms: AtomicU64,
     frames: AtomicU64,
     mic_level_milli: AtomicU16,
+    system_level_milli: AtomicU16,
 }
 
 pub struct Recorder {
@@ -51,6 +52,7 @@ impl Recorder {
             elapsed_ms: AtomicU64::new(0),
             frames: AtomicU64::new(0),
             mic_level_milli: AtomicU16::new(0),
+            system_level_milli: AtomicU16::new(0),
         });
         let c = Arc::clone(&ctrl);
         let board = Arc::clone(&ink);
@@ -102,6 +104,7 @@ impl Recorder {
             paused: self.ctrl.paused.load(Ordering::SeqCst),
             mic_muted: self.ctrl.mic_muted.load(Ordering::SeqCst),
             mic_level_milli: self.ctrl.mic_level_milli.load(Ordering::SeqCst),
+            system_level_milli: self.ctrl.system_level_milli.load(Ordering::SeqCst),
         }
     }
 
@@ -189,6 +192,7 @@ fn run_worker(
                 a.discard();
             }
             ctrl.mic_level_milli.store(0, Ordering::SeqCst);
+            ctrl.system_level_milli.store(0, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(40));
             last_tick = Instant::now();
             continue;
@@ -209,7 +213,10 @@ fn run_worker(
                 m.write_bgra(send_buf, pts_100ns, frame_dur_100ns)?;
                 if let Some(a) = &mut audio {
                     let muted = ctrl.mic_muted.load(Ordering::SeqCst);
-                    let (chunks, mic_level) = a.drain_chunks(active_ns, muted);
+                    let (chunks, mic_level, sys_level) = a.drain_chunks(active_ns, muted);
+                    if !chunks.is_empty() {
+                        ctrl.system_level_milli.store(sys_level, Ordering::SeqCst);
+                    }
                     if muted {
                         ctrl.mic_level_milli.store(0, Ordering::SeqCst);
                     } else if !chunks.is_empty() {

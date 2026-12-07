@@ -7,6 +7,8 @@ use windows::Win32::Foundation::RECT;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarPhase {
     Setup,
+    /// The 3-2-1 before recording; the bar shows the digit and a way back to setup.
+    Countdown,
     Recording,
     Saving,
 }
@@ -17,9 +19,13 @@ pub enum BarCmd {
     SelectFps(u32),
     ToggleSystemAudio,
     ToggleMicAudio,
-    CycleSystemDevice,
-    CycleMicDevice,
+    OpenSystemDevices,
+    OpenMicDevices,
+    /// 0 = Windows default, `i + 1` = the `i`-th listed device.
+    PickDevice(usize),
     ToggleMicMute,
+    /// Trash on the live pill: first click arms, a second within 3 s discards.
+    Discard,
     Reselect,
     Start,
     Cancel,
@@ -46,9 +52,11 @@ impl BarCmd {
             Self::ToggleSystemAudio => 8,
             Self::ToggleMicAudio => 9,
             Self::Reselect => 10,
-            Self::CycleSystemDevice => 11,
-            Self::CycleMicDevice => 12,
+            Self::OpenSystemDevices => 11,
+            Self::OpenMicDevices => 12,
+            Self::PickDevice(idx) => 60 + idx.min(MAX_MENU_DEVICES),
             Self::ToggleMicMute => 13,
+            Self::Discard => 14,
             Self::SelectTool(InkTool::Pen) => 20,
             Self::SelectTool(InkTool::Arrow) => 21,
             Self::SelectTool(InkTool::Rect) => 22,
@@ -71,9 +79,10 @@ impl BarCmd {
             8 => Some(Self::ToggleSystemAudio),
             9 => Some(Self::ToggleMicAudio),
             10 => Some(Self::Reselect),
-            11 => Some(Self::CycleSystemDevice),
-            12 => Some(Self::CycleMicDevice),
+            11 => Some(Self::OpenSystemDevices),
+            12 => Some(Self::OpenMicDevices),
             13 => Some(Self::ToggleMicMute),
+            14 => Some(Self::Discard),
             20 => Some(Self::SelectTool(InkTool::Pen)),
             21 => Some(Self::SelectTool(InkTool::Arrow)),
             22 => Some(Self::SelectTool(InkTool::Rect)),
@@ -81,6 +90,7 @@ impl BarCmd {
             40..=44 => Some(Self::SelectColor(raw - 40)),
             50 => Some(Self::Undo),
             51 => Some(Self::Clear),
+            60..=99 => Some(Self::PickDevice(raw - 60)),
             101..=240 => Some(Self::SelectFps((raw - 100) as u32)),
             _ => None,
         }
@@ -90,18 +100,45 @@ impl BarCmd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BtnKind {
     Target,
-    Segment { active: bool },
-    Toggle { active: bool, enabled: bool },
-    MicMute { muted: bool, level_milli: u16 },
+    Segment {
+        active: bool,
+    },
+    Toggle {
+        active: bool,
+        enabled: bool,
+    },
+    MicMute {
+        muted: bool,
+        level_milli: u16,
+    },
     Primary,
     Stop,
     Ghost,
-    ColorChip { color_idx: usize, selected: bool },
+    ColorChip {
+        color_idx: usize,
+        selected: bool,
+    },
+    MenuItem {
+        selected: bool,
+    },
+    /// Read-only level meter (not clickable).
+    Level {
+        level_milli: u16,
+    },
+    /// Trash; `armed` after the first click.
+    Discard {
+        armed: bool,
+    },
+    /// Record button when there is too little disk space (not clickable).
+    Blocked,
 }
 
 impl BtnKind {
     pub const fn is_enabled(self) -> bool {
-        !matches!(self, Self::Toggle { enabled: false, .. })
+        !matches!(
+            self,
+            Self::Toggle { enabled: false, .. } | Self::Level { .. } | Self::Blocked
+        )
     }
 }
 
@@ -141,6 +178,18 @@ pub struct BarLayout {
     pub buttons: Vec<BarButton>,
 }
 
+/// Highest `PickDevice` index the command encoding carries (Default + 39 devices).
+pub const MAX_MENU_DEVICES: usize = 39;
+
+/// The open audio-device list under the setup row: device names in Windows order and the
+/// current pick (`None` = Windows default).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceMenu {
+    pub loopback: bool,
+    pub names: Vec<String>,
+    pub selected: Option<usize>,
+}
+
 #[derive(Clone, Debug)]
 pub struct BarViewState {
     pub phase: BarPhase,
@@ -159,20 +208,19 @@ pub struct BarViewState {
     pub color_idx: usize,
     pub thai: bool,
     pub hover_idx: Option<usize>,
+    pub device_menu: Option<DeviceMenu>,
+    /// Digit shown during `BarPhase::Countdown`.
+    pub countdown: u32,
+    pub system_level_milli: u16,
+    /// Too little free disk space to start recording.
+    pub low_disk: bool,
+    /// Trash was clicked once and waits for the confirming click.
+    pub trash_armed: bool,
 }
 
+/// The live pill's timer: elapsed recording time only.
 pub fn timer_text(state: &BarViewState) -> String {
-    let audio_tag = if state.format == RecordFormat::Mp4 && state.audio.any() {
-        " · A"
-    } else {
-        ""
-    };
-    format!(
-        "{}  {}{}",
-        format_elapsed(state.elapsed_ms),
-        state.format.label(),
-        audio_tag
-    )
+    format_elapsed(state.elapsed_ms)
 }
 
 pub fn hit_test(buttons: &[BarButton], x: i32, y: i32) -> Option<usize> {
@@ -212,9 +260,12 @@ mod tests {
             BarCmd::SelectFps(60),
             BarCmd::ToggleSystemAudio,
             BarCmd::ToggleMicAudio,
-            BarCmd::CycleSystemDevice,
-            BarCmd::CycleMicDevice,
+            BarCmd::OpenSystemDevices,
+            BarCmd::OpenMicDevices,
+            BarCmd::PickDevice(0),
+            BarCmd::PickDevice(7),
             BarCmd::ToggleMicMute,
+            BarCmd::Discard,
             BarCmd::Reselect,
             BarCmd::Start,
             BarCmd::Cancel,

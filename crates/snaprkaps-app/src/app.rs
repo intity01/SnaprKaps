@@ -29,6 +29,7 @@ mod deliver;
 mod editors;
 mod ocr_flow;
 mod record;
+mod record_devices;
 mod session;
 
 use session::{trim_memory, Session};

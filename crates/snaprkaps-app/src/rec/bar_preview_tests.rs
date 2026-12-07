@@ -70,6 +70,11 @@ fn renders_setup_and_live_recording_bar_previews() {
         color_idx: 0,
         thai: false,
         hover_idx: None,
+        device_menu: None,
+        countdown: 0,
+        system_level_milli: 0,
+        low_disk: false,
+        trash_armed: false,
     };
     let setup_gif = BarViewState {
         target_label: "Window · Chrome".into(),
@@ -97,6 +102,11 @@ fn renders_setup_and_live_recording_bar_previews() {
         color_idx: 1,
         thai: false,
         hover_idx: None,
+        device_menu: None,
+        countdown: 0,
+        system_level_milli: 0,
+        low_disk: false,
+        trash_armed: false,
     };
 
     let setup_img = render_bar_image(&setup_mp4, 144);
@@ -198,6 +208,11 @@ fn setup_device_tag_and_live_mic_mute_button_layout() {
         color_idx: 0,
         thai: false,
         hover_idx: None,
+        device_menu: None,
+        countdown: 0,
+        system_level_milli: 0,
+        low_disk: false,
+        trash_armed: false,
     };
     let plain_setup = layout_bar(&base, 96);
     let with_dev = layout_bar(

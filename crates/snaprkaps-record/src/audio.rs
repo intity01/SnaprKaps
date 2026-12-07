@@ -207,18 +207,15 @@ impl AudioMixer {
         }
     }
 
-    pub fn drain_chunks(
-        &mut self,
-        active_ns: u128,
-        mic_muted: bool,
-    ) -> (Vec<(Vec<i16>, i64, i64)>, u16) {
+    /// Mixed chunks ready to encode, then the peak mic and desktop levels (`0..=1000`).
+    pub fn drain_chunks(&mut self, active_ns: u128, mic_muted: bool) -> (Vec<PcmChunk>, u16, u16) {
         for slot in [&mut self.sys, &mut self.mic].into_iter().flatten() {
             slot.0.drain(&mut slot.1);
         }
         let target_frames = ((active_ns * u128::from(TARGET_RATE)) / 1_000_000_000) as u64;
         let samples_per_chunk = CHUNK_FRAMES * 2;
         let mut out = Vec::new();
-        let mut peak_mic = 0u16;
+        let (mut peak_mic, mut peak_sys) = (0u16, 0u16);
         let dur_100ns = (CHUNK_FRAMES as i64 * 10_000_000) / i64::from(TARGET_RATE);
 
         while self.emitted_frames + CHUNK_FRAMES as u64 <= target_frames {
@@ -232,15 +229,19 @@ impl AudioMixer {
                 &mut pcm,
             );
             peak_mic = peak_mic.max(lvl);
+            peak_sys = peak_sys.max(mic_rms_milli(&self.scratch_sys));
             let pts_100ns = (self.emitted_frames as i64 * 10_000_000) / i64::from(TARGET_RATE);
             out.push((pcm, pts_100ns, dur_100ns));
             self.emitted_frames += CHUNK_FRAMES as u64;
         }
-        (out, peak_mic)
+        (out, peak_mic, peak_sys)
     }
 }
 
-/// Computes normalized mic RMS activity in `0..=1000`.
+/// One encoded-ready PCM chunk: interleaved stereo samples, pts and duration (100 ns units).
+pub type PcmChunk = (Vec<i16>, i64, i64);
+
+/// Computes normalized RMS activity (mic or desktop audio) in `0..=1000`.
 pub fn mic_rms_milli(samples: &[f32]) -> u16 {
     if samples.is_empty() {
         return 0;

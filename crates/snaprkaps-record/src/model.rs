@@ -100,6 +100,8 @@ pub struct RecordStats {
     pub paused: bool,
     pub mic_muted: bool,
     pub mic_level_milli: u16,
+    /// Desktop-audio RMS in `0..=1000` (0 when not recorded or paused).
+    pub system_level_milli: u16,
 }
 
 /// Rounds dimensions down to even integers (required by H.264 / NV12), or `None` if `< 16`.
