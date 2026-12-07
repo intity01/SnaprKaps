@@ -1,8 +1,11 @@
-//! Opening the audio-device list on the setup bar and applying a pick from it.
+//! The setup bar's audio-device list (open, pick, close on Esc or an outside click) and Esc
+//! to cancel setup.
 
 use snaprkaps_record::{list_audio_devices, AudioDevice};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_LBUTTON};
 
-use super::bar_layout::DeviceMenu;
+use super::bar_layout::{BarPhase, DeviceMenu};
+use super::countdown::key_hit;
 use super::RecordController;
 
 impl RecordController {
@@ -18,6 +21,8 @@ impl RecordController {
             self.view.device_menu = None;
             return;
         }
+        // Forget clicks made before the list opened.
+        let _ = key_hit(VK_LBUTTON.0);
         let devices = list_audio_devices(loopback);
         let current = if loopback {
             self.audio_devices.system_id.as_deref()
@@ -50,6 +55,31 @@ impl RecordController {
             self.view.mic_device = name;
             self.view.audio.mic = true;
         }
+    }
+}
+
+impl RecordController {
+    /// Timer-tick keys during setup. Esc closes an open device list, otherwise it asks to
+    /// cancel (returns true); a click outside the bar closes the list.
+    pub(super) fn setup_tick(&mut self) -> bool {
+        if self.view.phase != BarPhase::Setup {
+            return false;
+        }
+        if key_hit(VK_ESCAPE.0) {
+            if self.view.device_menu.take().is_none() {
+                return true;
+            }
+            self.bar_win.update(self.view.clone());
+            return false;
+        }
+        if self.view.device_menu.is_some()
+            && key_hit(VK_LBUTTON.0)
+            && !self.bar_win.contains_cursor()
+        {
+            self.view.device_menu = None;
+            self.bar_win.update(self.view.clone());
+        }
+        false
     }
 }
 

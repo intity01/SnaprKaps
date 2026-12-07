@@ -180,6 +180,8 @@ impl RecordController {
             last_disk_check: Instant::now(),
             trash_armed_at: None,
         };
+        // Forget an Esc pressed before setup opened (e.g. in the region picker).
+        let _ = countdown::key_hit(windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE.0);
         if ctrl.refresh_low_disk() {
             ctrl.bar_win.update(ctrl.view.clone());
         }
