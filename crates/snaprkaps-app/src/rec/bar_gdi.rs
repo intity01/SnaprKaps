@@ -1,25 +1,14 @@
-//! GDI primitives and quiet graphite-yellow palette constants for the recording bar.
+//! GDI primitives (palette re-exported from `palette`) for the recording bar.
 
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::Graphics::Gdi::*;
 
-// COLORREF is 0x00BB_GGRR.
-pub(super) const BG_SURFACE: u32 = 0x001B_1818; // #18181B
-pub(super) const BG_TRACK: u32 = 0x0026_2121; // #212126
-pub(super) const BG_SEGMENT: u32 = 0x003A_3232; // #32323A
-pub(super) const BG_HOVER: u32 = 0x0036_2E2E;
-pub(super) const LINE_SUBTLE: u32 = 0x0035_2D2D; // #2D2D35
-pub(super) const ACCENT_YELLOW: u32 = 0x003C_C9FF; // #FFC93C
-pub(super) const ACCENT_HOVER: u32 = 0x0052_D4FF;
-pub(super) const STOP_CRIMSON: u32 = 0x0042_3EDC; // #DC3E42
-pub(super) const STOP_HOVER: u32 = 0x0052_4EEA;
-pub(super) const TEXT_PRIMARY: u32 = 0x00F6_F4F4; // #F4F4F6
-pub(super) const TEXT_SECONDARY: u32 = 0x00AA_A1A1; // #A1A1AA
-pub(super) const TEXT_MUTED: u32 = 0x0077_6E6E; // #6E6E77
-pub(super) const TEXT_DISABLED: u32 = 0x005B_5252; // #52525B
-pub(super) const WARN_CORAL: u32 = 0x0066_7AFF; // #FF7A66 (a2 ERROR)
-pub(super) const TEXT_ON_ACCENT: u32 = 0x001B_1818;
+pub(super) use super::palette::{
+    ACCENT_HOVER, ACCENT_YELLOW, BG_HOVER, BG_SEGMENT, BG_SURFACE, BG_TRACK, GRIP_DOT, LINE_SUBTLE,
+    STOP_FILL, STOP_HOVER, TEXT_DISABLED, TEXT_MUTED, TEXT_ON_ACCENT, TEXT_ON_STOP, TEXT_PRIMARY,
+    TEXT_SECONDARY, WARN_CORAL,
+};
 
 pub(super) unsafe fn fill_round(hdc: HDC, r: RECT, color: u32, radius: i32) {
     // SAFETY: creates, draws with, and deletes solid brush + pen in place.

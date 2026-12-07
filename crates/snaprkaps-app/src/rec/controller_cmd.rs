@@ -6,7 +6,7 @@ use super::bar_layout::{BarCmd, BarPhase};
 use super::bar_win::{CMD_FRAME_CHANGED, CMD_TICK};
 use super::countdown::CountdownStep;
 use super::win_util::{format_target_label, is_window_minimized, monitor_rect_for, window_rect};
-use super::{Action, RecordController, COLOR_AMBER_BGR, COLOR_CRIMSON_BGR, COLOR_YELLOW_BGR};
+use super::{Action, RecordController, FRAME_PAUSED, FRAME_RECORDING, FRAME_SETUP};
 
 impl RecordController {
     pub fn handle_raw_cmd(
@@ -156,9 +156,9 @@ impl RecordController {
             rec.set_paused(self.view.paused);
         }
         let col = if self.view.paused {
-            COLOR_AMBER_BGR
+            FRAME_PAUSED
         } else {
-            COLOR_CRIMSON_BGR
+            FRAME_RECORDING
         };
         let r = self.frame_win.target_rect();
         self.frame_win.redraw(r, col);
@@ -188,9 +188,9 @@ impl RecordController {
                 }
                 if rect != self.frame_win.target_rect() {
                     let col = match self.view.phase {
-                        BarPhase::Recording if !self.view.paused => COLOR_CRIMSON_BGR,
-                        BarPhase::Recording => COLOR_AMBER_BGR,
-                        _ => COLOR_YELLOW_BGR,
+                        BarPhase::Recording if !self.view.paused => FRAME_RECORDING,
+                        BarPhase::Recording => FRAME_PAUSED,
+                        _ => FRAME_SETUP,
                     };
                     self.frame_win.update(rect, monitor_rect_for(rect), col);
                     self.ink_win.set_rect(rect);

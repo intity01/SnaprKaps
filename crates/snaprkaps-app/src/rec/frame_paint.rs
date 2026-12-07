@@ -58,8 +58,8 @@ pub(super) fn paint_frame_pixels(
         .min(rh * 0.25);
 
     let (stroke_bgr, stroke_a, halo_a) = if interactive {
-        // Setup border: Warm White #E6E3DC (BGR 0xDCE3E6) + dark outer hairline.
-        (0x00DC_E3E6u32, 224.0_f32, 108.0_f32)
+        // Setup border: a2 TEXT + dark outer hairline.
+        (super::palette::FRAME_BORDER, 224.0_f32, 108.0_f32)
     } else {
         (color_bgr, 168.0_f32, 72.0_f32)
     };
@@ -162,7 +162,7 @@ mod tests {
     fn rounded_border_and_handles_have_antialiased_alpha_and_clear_interior() {
         let target = Rect::new(100, 100, 420, 300);
         let outer = Rect::new(95, 95, 425, 305);
-        let px = paint_frame_pixels(target, outer, 0x003C_C9FF, true);
+        let px = paint_frame_pixels(target, outer, super::super::palette::FRAME_SETUP, true);
         let w = outer.width() as usize;
         let mut soft_alpha = 0usize;
         for alpha in px.iter().skip(3).step_by(4) {

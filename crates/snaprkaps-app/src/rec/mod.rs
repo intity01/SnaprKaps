@@ -18,6 +18,7 @@ mod frame_win;
 mod guards;
 mod ink_win;
 mod layered;
+mod palette;
 mod win_util;
 
 pub use win_util::window_rect;
@@ -39,9 +40,7 @@ use frame_win::RecFrameWin;
 use ink_win::RecInkWin;
 use win_util::{format_target_label, monitor_rect_for, monitor_work_and_dpi, window_display_name};
 
-const COLOR_YELLOW_BGR: u32 = 0x003C_C9FF;
-const COLOR_CRIMSON_BGR: u32 = 0x0042_3EDC;
-const COLOR_AMBER_BGR: u32 = 0x002A_A1D4;
+use palette::{FRAME_PAUSED, FRAME_RECORDING, FRAME_SETUP};
 
 pub enum Action {
     None,
@@ -121,7 +120,7 @@ impl RecordController {
             p.cmd_msg,
             p.rect,
             monitor_rect,
-            COLOR_YELLOW_BGR,
+            FRAME_SETUP,
             interactive,
         )?;
         let ink_win = RecInkWin::create(p.rect, Arc::clone(&ink), t0)?;
@@ -211,7 +210,7 @@ impl RecordController {
         if self.view.phase != BarPhase::Setup {
             return;
         }
-        self.frame_win.set_interactive(false, COLOR_CRIMSON_BGR);
+        self.frame_win.set_interactive(false, FRAME_RECORDING);
         let cfg = RecordConfig {
             format: self.view.format,
             fps: self.view.fps,

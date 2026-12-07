@@ -37,7 +37,7 @@ pub fn paint_bar(hdc: HDC, dpi: u32, state: &BarViewState, layout: &BarLayout) {
                         right: gx + s(2),
                         bottom: gy + s(2),
                     },
-                    0x004A_4343,
+                    GRIP_DOT,
                 );
             }
         }
@@ -117,7 +117,7 @@ unsafe fn draw_status(hdc: HDC, dpi: u32, state: &BarViewState) {
     let dot_col = if state.paused {
         ACCENT_YELLOW
     } else {
-        STOP_CRIMSON
+        STOP_FILL
     };
     let (slot_l, slot_r) = (s(TIMER_SLOT.0), s(TIMER_SLOT.1));
     let (dx, dy, sz) = (slot_l + s(4), s(17), s(6));
@@ -173,8 +173,8 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
             600,
         ),
         BtnKind::Stop => (
-            Some(if hovered { STOP_HOVER } else { STOP_CRIMSON }),
-            0x00FF_FFFF,
+            Some(if hovered { STOP_HOVER } else { STOP_FILL }),
+            TEXT_ON_STOP,
             false,
             600,
         ),
@@ -186,7 +186,7 @@ fn button_style(kind: BtnKind, hovered: bool) -> (Option<u32>, u32, bool, i32) {
         ),
         BtnKind::ColorChip { .. } | BtnKind::MenuItem { .. } => (None, TEXT_PRIMARY, false, 400),
         BtnKind::Level { .. } => (None, TEXT_SECONDARY, false, 400),
-        BtnKind::Discard { armed: true } => (Some(STOP_CRIMSON), 0x00FF_FFFF, false, 600),
+        BtnKind::Discard { armed: true } => (Some(STOP_FILL), TEXT_ON_STOP, false, 600),
         BtnKind::Discard { armed: false } => {
             (hovered.then_some(BG_HOVER), TEXT_SECONDARY, false, 400)
         }
