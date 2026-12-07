@@ -221,6 +221,7 @@ fn preview() -> Result<()> {
                 hover: *hover,
                 dim_idle: scene.dim,
                 animate: false,
+                pressed: false,
             };
             let mut layer = None;
             BarLayer::advance(&mut layer, &view, &bmp, surface, now);

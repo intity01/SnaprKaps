@@ -14,7 +14,7 @@ use crate::bar_res::BarResources;
 use crate::sel_anim::RectF;
 use crate::viewfinder::{draw_viewfinder, ViewfinderBrushes};
 
-const DIM_MAX_ALPHA: f32 = 0.42;
+const DIM_MAX_ALPHA: f32 = 0.55;
 pub const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.0,
     g: 0.0,
@@ -28,6 +28,7 @@ pub struct LastSelection {
     pub dragging: bool,
     pub label: String,
     pub dpi: u32,
+    pub whole_screen: bool,
 }
 
 pub struct Pipeline {
@@ -149,6 +150,10 @@ pub unsafe fn paint_dim_and_viewfinder(
         dim.SetOpacity(alpha);
         match sel {
             None => dc.FillRectangle(&rect_f(full), dim),
+            Some(s) if s.whole_screen => {
+                dc.FillRectangle(&rect_f(full), dim);
+                draw_viewfinder(dc, bar_res, vf, s, screen, alpha);
+            }
             Some(s) => {
                 let hole = Rect::new(
                     s.rect.left.round() as i32,

@@ -1,4 +1,5 @@
-//! Puts the cached bar on screen each frame: idle fade, hover cross-fade and tooltip.
+//! Puts the cached bar on screen each frame: idle fade, press and tooltip. Hover changes show at once, so
+//! the highlight never trails the pointer.
 
 use std::time::Instant;
 
@@ -7,7 +8,7 @@ use snaprkaps_core::{Point, Rect};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
 
-use crate::bar_anim::{progress, Tween, IDLE_OPACITY};
+use crate::bar_anim::{tip_alpha, Tween, IDLE_OPACITY};
 use crate::bar_draw::{rel_f, rounded, BarResources};
 
 /// What to show this frame.
@@ -19,6 +20,8 @@ pub struct BarView<'a> {
     /// Fade the bar until the pointer is on it.
     pub dim_idle: bool,
     pub animate: bool,
+    /// The mouse button is down on the bar: the pointed button shows a pressed look.
+    pub pressed: bool,
 }
 
 /// The fade state carried from one frame to the next.
@@ -26,9 +29,10 @@ pub struct BarLayer {
     opacity: Tween,
     pointed: Option<usize>,
     pointed_since: Instant,
-    /// The button pointed at before, and the bar as it looked then.
-    before: Option<(Option<usize>, ID2D1Bitmap1, Rect)>,
+    /// The pointed button was clicked: no tooltip until the pointer moves to another button.
+    clicked: bool,
     shown: Option<(ID2D1Bitmap1, Rect)>,
+    press: crate::bar_press::Press,
 }
 
 fn target_opacity(view: &BarView<'_>) -> f32 {
@@ -67,19 +71,21 @@ impl BarLayer {
                 *layer = Some(Self {
                     opacity: Tween::settled(target, now),
                     pointed,
-                    // Long ago, so a tooltip on the very first frame is already opaque.
-                    pointed_since: now.checked_sub(crate::bar_anim::FADE).unwrap_or(now),
-                    before: None,
+                    pointed_since: now,
+                    clicked: view.pressed,
                     shown: Some((bitmap.clone(), surface)),
+                    press: Default::default(),
                 });
             }
             Some(l) => {
                 l.opacity.retarget(target, now, view.animate);
                 if pointed != l.pointed {
-                    l.before = l.shown.take().map(|(b, s)| (l.pointed, b, s));
                     l.pointed = pointed;
                     l.pointed_since = now;
+                    l.clicked = false;
                 }
+                l.clicked |= view.pressed;
+                l.press.advance(view.pressed, pointed, now);
                 l.shown = Some((bitmap.clone(), surface));
             }
         }
@@ -87,10 +93,13 @@ impl BarLayer {
 
     pub fn running(&self, view: &BarView<'_>, now: Instant) -> bool {
         self.opacity.running(now, view.animate)
-            || progress(self.pointed_since, now, view.animate) < 1.0
+            || self.press.running(now, view.animate)
+            || (self.pointed.is_some()
+                && !self.clicked
+                && tip_alpha(self.pointed_since, now, view.animate) < 1.0)
     }
 
-    /// Blits the bar, then fades out what the pointer just left and fades in the tooltip.
+    /// Blits the bar, then the pressed button and the tooltip.
     ///
     /// # Safety
     /// Must be called between `BeginDraw` and `EndDraw` on `dc`.
@@ -107,7 +116,6 @@ impl BarLayer {
             return false;
         };
         let opacity = self.opacity.value(now, view.animate);
-        let t = progress(self.pointed_since, now, view.animate);
         let dst = rel_f(*surface, origin);
         // SAFETY: the caller guarantees an open drawing block; all resources are alive.
         unsafe {
@@ -119,12 +127,15 @@ impl BarLayer {
                 None,
                 None,
             );
-            if t < 1.0 {
-                self.draw_leaving(dc, view, origin, opacity * (1.0 - t));
-            }
+            let picture = (bitmap, *surface);
+            self.press
+                .draw(dc, res, view, picture, origin, now, opacity);
             if view.layout.popup_rect.is_none() {
                 if let Some((item, rect)) = self.pointed.and_then(|i| view.layout.items.get(i)) {
-                    draw_tooltip(dc, res, view, &item.label, *rect, origin, t);
+                    let tip = tip_alpha(self.pointed_since, now, view.animate);
+                    if !self.clicked && tip > 0.0 {
+                        draw_tooltip(dc, res, view, &item.label, *rect, origin, tip);
+                    }
                 }
             }
         }
@@ -162,44 +173,6 @@ impl BarLayer {
             );
         }
     }
-
-    /// Lays the previous look of the two buttons that changed over the new one.
-    unsafe fn draw_leaving(
-        &self,
-        dc: &ID2D1DeviceContext,
-        view: &BarView<'_>,
-        origin: Point,
-        opacity: f32,
-    ) {
-        let Some((was, old, old_surface)) = &self.before else {
-            return;
-        };
-        let Some((_, surface)) = &self.shown else {
-            return;
-        };
-        // A different size means a different bar (popup opened, apps changed): just swap.
-        if old_surface != surface {
-            return;
-        }
-        for index in [*was, self.pointed].into_iter().flatten() {
-            let Some((_, rect)) = view.layout.items.get(index) else {
-                continue;
-            };
-            let src = rel_f(*rect, surface.top_left());
-            let dst = rel_f(*rect, origin);
-            // SAFETY: inside the caller's drawing block; both bitmaps are alive.
-            unsafe {
-                dc.DrawBitmap(
-                    old,
-                    Some(&dst),
-                    opacity,
-                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                    Some(&src),
-                    None,
-                );
-            }
-        }
-    }
 }
 
 unsafe fn draw_tooltip(
@@ -224,7 +197,7 @@ unsafe fn draw_tooltip(
             brush.SetOpacity(opacity);
         }
         dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        let panel = rounded(rect, 6.0 * scale);
+        let panel = rounded(rect, crate::bar_shade::RADIUS_CELL * scale);
         dc.FillRoundedRectangle(&panel, &res.label_bg);
         dc.DrawRoundedRectangle(&panel, &res.label_border, 1.0 * scale, None);
         dc.DrawText(

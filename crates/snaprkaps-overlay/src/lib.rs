@@ -12,10 +12,13 @@ mod bar_cache;
 mod bar_draw;
 mod bar_icons;
 mod bar_layer;
+mod bar_press;
 mod bar_res;
+mod bar_shade;
 mod render;
 mod render_init;
 mod sel_anim;
+mod ticker;
 mod viewfinder;
 mod window;
 
@@ -40,6 +43,15 @@ pub struct FrameStats {
     /// Longest drawing work for one frame in milliseconds (excludes the vsync wait).
     pub max_frame_ms: f64,
     pub bar_in_first_frame: bool,
+    /// Frames drawn because the mouse moved, and the time from that move arriving to the
+    /// frame handed to the screen (`Present` returned), in milliseconds.
+    pub input_frames: u32,
+    pub input_lag_sum_ms: f64,
+    pub input_lag_max_ms: f64,
+    /// Frames waiting to reach the screen after each Present: worst and total (for average).
+    pub queued_max: u32,
+    pub queued_sum: u64,
+    pub queued_samples: u32,
 }
 
 pub struct Overlay {
@@ -47,6 +59,8 @@ pub struct Overlay {
     renderer: Option<Renderer>,
     desktop: Desktop,
     stats: FrameStats,
+    /// Since when draw requests have been put off to a refresh tick.
+    deferred: Option<std::time::Instant>,
 }
 
 impl Overlay {
@@ -57,6 +71,7 @@ impl Overlay {
             renderer: None,
             desktop: Desktop::default(),
             stats: FrameStats::default(),
+            deferred: None,
         })
     }
 
@@ -99,8 +114,9 @@ impl Overlay {
         self.prepare(gpu, desktop)?;
         self.desktop = desktop.clone();
         self.stats = FrameStats::default();
+        self.deferred = None;
         if let Some(r) = self.renderer.as_mut() {
-            r.begin_open(animate);
+            r.begin_open();
         }
         window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
@@ -110,6 +126,7 @@ impl Overlay {
             hover: None,
             dim_idle: false,
             animate: false,
+            pressed: false,
         });
         self.draw_styled(None, view, animate)?;
         self.stats.bar_in_first_frame = self.renderer.as_ref().is_some_and(|r| r.drew_bar());
@@ -163,10 +180,32 @@ impl Overlay {
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
         };
+        // A frame is still waiting for the screen: drawing another now would only queue behind
+        // it and show the pointer late. Draw the newest state on the next refresh tick instead
+        // (for at most 20 ms, in case Windows keeps reporting a frame in flight).
+        let queued = r.queued();
+        let since = *self.deferred.get_or_insert_with(std::time::Instant::now);
+        if queued.is_some_and(|q| q >= 2) && since.elapsed() < std::time::Duration::from_millis(20)
+        {
+            window::set_ticking(self.hwnd, true);
+            return Ok(());
+        }
+        self.deferred = None;
         let ms = r.draw(&self.desktop, selection, bar.as_ref(), animate)?;
         window::set_ticking(self.hwnd, r.animating(bar.as_ref(), animate));
         self.stats.frames += 1;
         self.stats.max_frame_ms = self.stats.max_frame_ms.max(ms);
+        if let Some(q) = queued {
+            self.stats.queued_max = self.stats.queued_max.max(q);
+            self.stats.queued_sum += u64::from(q);
+            self.stats.queued_samples += 1;
+        }
+        if let Some(at) = window::take_input_at() {
+            let lag = at.elapsed().as_secs_f64() * 1000.0;
+            self.stats.input_frames += 1;
+            self.stats.input_lag_sum_ms += lag;
+            self.stats.input_lag_max_ms = self.stats.input_lag_max_ms.max(lag);
+        }
         Ok(())
     }
 

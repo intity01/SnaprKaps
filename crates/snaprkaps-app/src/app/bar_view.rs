@@ -81,12 +81,18 @@ pub fn build_layout(
             action: BarAction::Custom(OCR_BTN_ID),
         },
     ];
+    // No app buttons means no overflow button either.
+    let apps = if settings.bar.max_apps == 0 {
+        &[]
+    } else {
+        groups
+    };
     bar::build_bar(
         &BarInput {
             monitor,
             monitor_count,
             mode,
-            apps: groups,
+            apps,
             thai,
             style: BarStyle {
                 max_apps: usize::from(settings.bar.max_apps),
@@ -129,6 +135,7 @@ pub(super) fn bar_view<'a>(s: &'a Session, settings: &Settings) -> Option<BarVie
         hover: s.bar_hover,
         dim_idle: settings.bar.dim_idle,
         animate: s.bar_animate,
+        pressed: s.bar_click,
     })
 }
 
@@ -139,6 +146,7 @@ pub(super) fn on_bar(s: &Session, p: Point) -> bool {
 
 pub(super) fn selection_view(s: &Session) -> Option<snaprkaps_overlay::SelectionView<'_>> {
     let (rect, kind) = s.selection.highlight_with_kind()?;
+    let whole_screen = matches!(kind, snaprkaps_core::PickKind::Monitor);
     let (dragging, label) = match kind {
         snaprkaps_core::PickKind::Dragged => (true, None),
         snaprkaps_core::PickKind::Window(idx) => (
@@ -154,5 +162,6 @@ pub(super) fn selection_view(s: &Session) -> Option<snaprkaps_overlay::Selection
         rect,
         dragging,
         label,
+        whole_screen,
     })
 }

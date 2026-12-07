@@ -154,7 +154,7 @@ hover:
 - **Region, Window, Full screen** (keys 1, 2, 3).
 - **Screen buttons**, one per monitor and one for all of them. They have no key until you set
   one in **Settings → Shortcuts** (screens 1–4 and all screens).
-- **App buttons** (keys 4–9): pinned apps first, then the others from the front window back. A click captures
+- **App buttons** (keys 4–9), off by default (turn them on in **Settings → Capture Bar**): pinned apps first, then the others from the front window back. A click captures
   that app's window even when other windows cover it. Right click an app with several windows
   to pick one; apps that do not fit are in the **more** list.
 - **Record MP4 / GIF** (`Ctrl+Alt+V`) and **Copy text (OCR)**: toggle screen recording mode or
@@ -162,8 +162,8 @@ hover:
 - **Close**.
 
 **Tab** hides or shows the bar for the current capture. **Settings → Capture Bar** sets the
-hint line under the bar, fading it until the pointer is on it, one screen button instead of
-one per monitor, 4 or 6 app buttons, top or bottom, and the short animations.
+hint line under the bar (off by default), fading it until the pointer is on it, one screen button instead of
+one per monitor, no app buttons (the default) or 4 or 6, top or bottom, and the short animations.
 
 A protected window (for example video with DRM) may come out black; Windows decides that.
 
@@ -294,9 +294,9 @@ autosave_folder = 'D:\Shots'    # optional; default is your Pictures folder + \S
 pinned_apps = ["brave.exe"]
 
 [bar]
-hint = true
+hint = false
 position = "top"               # or "bottom"
-max_apps = 6                   # or 4
+max_apps = 0                   # or 4, 6 (app buttons; 0 = none)
 
 [frame]
 enabled = false

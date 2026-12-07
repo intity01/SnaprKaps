@@ -90,7 +90,9 @@ pub fn finish_bar_setup(
         bar_view(&session, &app.settings),
         session.bar_animate,
     );
-    spawn_icons(app.owner, &open_apps, &session.groups, &app.overlay);
+    if app.settings.bar.max_apps > 0 {
+        spawn_icons(app.owner, &open_apps, &session.groups, &app.overlay);
+    }
     session
 }
 
@@ -153,7 +155,10 @@ fn handle_selection(app: &mut App, sel_ev: SelectionEvent) {
 
     if let Some(s) = app.session.as_mut() {
         match sel_ev {
-            SelectionEvent::Down(p) if on_bar(s, p) => s.bar_click = true,
+            SelectionEvent::Down(p) if on_bar(s, p) => {
+                s.bar_click = true;
+                need_redraw = true;
+            }
             SelectionEvent::Down(_) if s.bar_popup.take().is_some() => {
                 s.bar_click = true;
                 need_rebuild = true;

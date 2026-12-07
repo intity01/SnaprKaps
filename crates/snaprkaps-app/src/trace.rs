@@ -32,18 +32,35 @@ pub struct Timings {
     pub icons_ms: f64,
     pub frames: u32,
     pub max_frame_ms: f64,
+    /// Frames drawn for mouse moves; average and worst move-to-Present time.
+    pub input_frames: u32,
+    pub input_lag_avg_ms: f64,
+    pub input_lag_max_ms: f64,
+    pub queued_avg: f64,
+    pub queued_max: u32,
     pub width: i32,
     pub height: i32,
     pub copied: bool,
 }
 
 impl Timings {
+    pub fn take_frames(&mut self, s: &snaprkaps_overlay::FrameStats) {
+        self.frames = s.frames;
+        self.max_frame_ms = s.max_frame_ms;
+        self.input_frames = s.input_frames;
+        self.input_lag_avg_ms = s.input_lag_sum_ms / f64::from(s.input_frames.max(1));
+        self.input_lag_max_ms = s.input_lag_max_ms;
+        self.queued_avg = s.queued_sum as f64 / f64::from(s.queued_samples.max(1));
+        self.queued_max = s.queued_max;
+    }
+
     pub fn to_json(self) -> String {
         format!(
             concat!(
                 "{{\"hotkey_to_overlay_ms\":{:.3},\"prepare_ms\":{:.3},\"overlay_to_frozen_ms\":{:.3},",
                 "\"up_to_clipboard_ms\":{:.3},\"up_to_toast_ms\":{:.3},\"autosave\":{},",
                 "\"bar_in_first_frame\":{},\"frames\":{},\"max_frame_ms\":{:.3},",
+                "\"input_frames\":{},\"input_lag_avg_ms\":{:.3},\"input_lag_max_ms\":{:.3},\"queued_avg\":{:.2},\"queued_max\":{},",
                 "\"width\":{},\"height\":{},\"copied\":{},\"app_x\":{},\"app_y\":{},\"icons_ms\":{:.3},\"first_frame_apps\":{}}}"
             ),
             self.hotkey_to_overlay_ms,
@@ -55,6 +72,11 @@ impl Timings {
             self.bar_in_first_frame,
             self.frames,
             self.max_frame_ms,
+            self.input_frames,
+            self.input_lag_avg_ms,
+            self.input_lag_max_ms,
+            self.queued_avg,
+            self.queued_max,
             self.width,
             self.height,
             self.copied,

@@ -1,5 +1,5 @@
-//! Quiet Viewfinder drawing (`1.5 DIP` Warm White + outer dark hairline, subtle `#FFC93C`
-//! corner accents, and a top-left graphite dimension pill badge).
+//! Viewfinder drawing (solid `2 DIP` warm white line + outer dark hairline, `3 DIP` `#FFC93C`
+//! corner marks, and a top-left graphite dimension pill badge).
 
 use snaprkaps_core::{a2, Rect};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -19,6 +19,9 @@ pub struct SelectionView<'a> {
     pub rect: Rect,
     pub dragging: bool,
     pub label: Option<&'a str>,
+    /// A click would take the whole monitor (the pointer is over the desktop background).
+    /// The dim stays on, so passing a gap between windows does not flash the screen bright.
+    pub whole_screen: bool,
 }
 
 pub struct ViewfinderBrushes {
@@ -78,7 +81,7 @@ pub unsafe fn draw_viewfinder(
     } else {
         (6.0 * scale).min(w * 0.25).min(h * 0.25)
     };
-    let stroke_w = 1.5 * scale;
+    let stroke_w = 2.0 * scale;
     let halo_w = 1.0 * scale;
     let frame = D2D_RECT_F {
         left: rf.left + stroke_w * 0.5,
@@ -96,13 +99,14 @@ pub unsafe fn draw_viewfinder(
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
     unsafe {
         dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        brushes.halo.SetOpacity(0.48 * alpha);
-        brushes.line.SetOpacity(0.88 * alpha);
-        brushes.accent.SetOpacity(0.95 * alpha);
+        brushes.halo.SetOpacity(0.6 * alpha);
+        brushes.line.SetOpacity(alpha);
+        brushes.accent.SetOpacity(alpha);
         dc.DrawRoundedRectangle(&rounded(halo_rect, radius), &brushes.halo, halo_w, None);
         dc.DrawRoundedRectangle(&rounded(frame, radius), &brushes.line, stroke_w, None);
         draw_corners(dc, &frame, radius, scale, w.min(h), &brushes.accent);
-        if sel.exact.width() > 0 && sel.exact.height() > 0 {
+        // A whole screen needs no size badge: it would only sit in the screen corner.
+        if sel.exact.width() > 0 && sel.exact.height() > 0 && !sel.whole_screen {
             draw_pill(
                 dc,
                 res,
@@ -125,8 +129,8 @@ unsafe fn draw_corners(
     min_side: f32,
     accent: &ID2D1SolidColorBrush,
 ) {
-    let arm = (10.0 * scale).min(min_side * 0.25);
-    let w = 2.0 * scale;
+    let arm = (16.0 * scale).min(min_side * 0.25);
+    let w = 3.0 * scale;
     let r = radius.min(arm);
     for (cx, cy, sx, sy) in [
         (f.left, f.top, 1.0_f32, 1.0_f32),
@@ -136,9 +140,9 @@ unsafe fn draw_corners(
     ] {
         let pt = |x, y| Vector2 { X: x, Y: y };
         let p0 = pt(cx + sx * r, cy);
-        let p1 = pt(cx + sx * (r + arm * 0.65), cy);
+        let p1 = pt(cx + sx * (r + arm), cy);
         let q0 = pt(cx, cy + sy * r);
-        let q1 = pt(cx, cy + sy * (r + arm * 0.65));
+        let q1 = pt(cx, cy + sy * (r + arm));
         // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
         unsafe {
             dc.DrawLine(p0, p1, accent, w, None);
@@ -173,7 +177,7 @@ unsafe fn draw_pill(
     let rr = rounded(rect, 6.0 * scale);
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
     unsafe {
-        brushes.pill_bg.SetOpacity(0.92 * alpha);
+        brushes.pill_bg.SetOpacity(alpha);
         brushes.pill_border.SetOpacity(alpha);
         brushes.pill_text.SetOpacity(alpha);
         dc.FillRoundedRectangle(&rr, &brushes.pill_bg);

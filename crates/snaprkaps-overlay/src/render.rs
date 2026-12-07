@@ -19,7 +19,7 @@ use crate::bar_res::BarResources;
 use crate::render_init::{
     bitmap_props, create_pipeline, paint_dim_and_viewfinder, LastSelection, CLEAR,
 };
-use crate::sel_anim::{ease_out, RectTween, CLOSE_DUR, OPEN_DUR, OPEN_START_ALPHA};
+use crate::sel_anim::{ease_out, RectTween, CLOSE_DUR};
 use crate::viewfinder::{SelectionView, ViewfinderBrushes};
 
 pub struct Renderer {
@@ -41,7 +41,6 @@ pub struct Renderer {
     bar_shown: bool,
     last_origin: Point,
     sel_tween: RectTween,
-    open_since: Option<Instant>,
     close_since: Option<Instant>,
     last_sel: Option<LastSelection>,
 }
@@ -68,7 +67,6 @@ impl Renderer {
             bar_shown: false,
             last_origin: Point::new(0, 0),
             sel_tween: RectTween::default(),
-            open_since: None,
             close_since: None,
             last_sel: None,
         })
@@ -78,16 +76,16 @@ impl Renderer {
         self.device == gpu.device && self.width == width as u32 && self.height == height as u32
     }
 
-    pub fn begin_open(&mut self, animate: bool) {
+    /// The dim starts at full strength: a fade-in would change the screen twice in a row
+    /// (dim ramp, then the switch to the frozen capture), which reads as a flicker.
+    pub fn begin_open(&mut self) {
         self.close_since = None;
         self.sel_tween.reset();
         self.last_sel = None;
-        self.open_since = animate.then(Instant::now);
     }
 
     pub fn begin_fade_out(&mut self) -> Result<()> {
         let now = Instant::now();
-        self.open_since = None;
         self.close_since = Some(now);
         self.paint_fade_out(now)
     }
@@ -183,12 +181,7 @@ impl Renderer {
 
     pub fn animating(&self, bar: Option<&BarView<'_>>, animate: bool) -> bool {
         let now = Instant::now();
-        if self.close_since.is_some()
-            || self
-                .open_since
-                .is_some_and(|s| ease_out(s, OPEN_DUR, now, animate) < 1.0)
-            || self.sel_tween.running(now, animate)
-        {
+        if self.close_since.is_some() || self.sel_tween.running(now, animate) {
             return true;
         }
         matches!((&self.bar_layer, bar), (Some(l), Some(v)) if l.running(v, now))
@@ -198,7 +191,6 @@ impl Renderer {
         self.canvas = None;
         self.bar_layer = None;
         self.sel_tween.reset();
-        self.open_since = None;
         self.close_since = None;
         self.last_sel = None;
         // SAFETY: clearing swap chain to transparent empty frame.
@@ -207,6 +199,17 @@ impl Renderer {
             self.dc.Clear(Some(&CLEAR));
             let _ = self.dc.EndDraw(None, None);
             let _ = self.swapchain.Present(1, DXGI_PRESENT(0));
+        }
+    }
+
+    /// Frames handed to the screen but not shown yet; `None` when Windows gives no statistics.
+    pub fn queued(&self) -> Option<u32> {
+        let mut fs = DXGI_FRAME_STATISTICS::default();
+        // SAFETY: plain queries on the live swap chain.
+        unsafe {
+            let last = self.swapchain.GetLastPresentCount().ok()?;
+            self.swapchain.GetFrameStatistics(&mut fs).ok()?;
+            Some(last.saturating_sub(fs.PresentCount))
         }
     }
 
@@ -229,16 +232,6 @@ impl Renderer {
                 .map(|r| (r.relative_to(origin), s))
         });
         let now = Instant::now();
-        let open_alpha = match self.open_since {
-            Some(since) => {
-                let p = ease_out(since, OPEN_DUR, now, animate);
-                if p >= 1.0 {
-                    self.open_since = None;
-                }
-                OPEN_START_ALPHA + (1.0 - OPEN_START_ALPHA) * p
-            }
-            None => 1.0,
-        };
         let morphed = self.sel_tween.update(
             exact_sel.map(|(r, _)| r),
             selection.is_some_and(|s| s.dragging),
@@ -269,10 +262,11 @@ impl Renderer {
                 dragging: sv.dragging,
                 label: sv.label.unwrap_or_default().to_string(),
                 dpi,
+                whole_screen: sv.whole_screen,
             });
 
         let (bar_shown, work) =
-            self.render_frame(open_alpha, now, bar.map(|v| (v, origin, desktop.bounds())))?;
+            self.render_frame(1.0, now, bar.map(|v| (v, origin, desktop.bounds())))?;
         self.bar_shown = bar_shown;
         Ok(work)
     }

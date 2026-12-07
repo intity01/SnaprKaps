@@ -139,6 +139,7 @@ impl App {
             return;
         }
         self.overlay.take_events();
+        self.mode = CaptureMode::Region; // always open here, not in the mode used last
         if let Err(e) = self.try_begin(Instant::now()) {
             self.abort();
             crate::host::capture_failed(&e);
@@ -280,8 +281,7 @@ impl App {
         }
         s.timings.autosave = self.saver.is_some();
         self.overlay.reset();
-        s.timings.frames = stats.frames;
-        s.timings.max_frame_ms = stats.max_frame_ms;
+        s.timings.take_frames(&stats);
         self.trace.record(&s.timings);
         drop(s);
         trim_memory();

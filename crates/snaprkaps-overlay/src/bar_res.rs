@@ -64,7 +64,7 @@ impl BarResources {
             Ok(Self {
                 dwrite,
                 formats,
-                bar_bg: dc.CreateSolidColorBrush(&token(a2::RAISED, 0.95), None)?,
+                bar_bg: dc.CreateSolidColorBrush(&token(a2::RAISED, 1.0), None)?,
                 bar_border: dc.CreateSolidColorBrush(&token(a2::LINE_STRONG, 1.0), None)?,
                 pill_hover: dc.CreateSolidColorBrush(&token(a2::ACTIVE, 1.0), None)?,
                 pill_active: dc.CreateSolidColorBrush(&token(a2::ACCENT, 1.0), None)?,

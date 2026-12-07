@@ -9,6 +9,7 @@ use windows::Win32::Graphics::DirectWrite::*;
 use crate::bar_icons;
 pub use crate::bar_res::BarResources;
 use crate::bar_res::Formats;
+use crate::bar_shade::{RADIUS_BAR, RADIUS_CELL, RADIUS_PANEL};
 
 /// `r` (virtual-desktop pixels) relative to `origin`, as Direct2D floats.
 pub fn rel_f(r: Rect, origin: Point) -> D2D_RECT_F {
@@ -78,7 +79,13 @@ pub fn draw_bar(
     // SAFETY: drawing calls inside active BeginDraw/EndDraw block on `dc`.
     unsafe {
         dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        let bar = rounded(rel_f(layout.bar_rect, origin), 10.0 * scale);
+        let bar = rounded(rel_f(layout.bar_rect, origin), RADIUS_BAR * scale);
+        crate::bar_shade::draw_shadow(dc, res, &bar, scale, 1.0);
+        // The popup's shadow goes under the bar too, so it never darkens the buttons.
+        if let Some(popup) = layout.popup_rect {
+            let panel = rounded(rel_f(popup, origin), RADIUS_PANEL * scale);
+            crate::bar_shade::draw_shadow(dc, res, &panel, scale, 1.6);
+        }
         dc.FillRoundedRectangle(&bar, &res.bar_bg);
         dc.DrawRoundedRectangle(&bar, &res.bar_border, 1.0 * scale, None);
 
@@ -99,7 +106,7 @@ pub fn draw_bar(
         }
 
         if let Some(popup) = layout.popup_rect {
-            let panel = rounded(rel_f(popup, origin), 8.0 * scale);
+            let panel = rounded(rel_f(popup, origin), RADIUS_PANEL * scale);
             dc.FillRoundedRectangle(&panel, &res.bar_bg);
             dc.DrawRoundedRectangle(&panel, &res.bar_border, 1.0 * scale, None);
             for row in &layout.popup_items {
@@ -137,7 +144,7 @@ unsafe fn draw_hint(
     };
     // SAFETY: drawing calls inside active BeginDraw/EndDraw on live `dc`.
     unsafe {
-        dc.FillRoundedRectangle(&rounded(pill, 6.0 * scale), &res.bar_bg);
+        dc.FillRoundedRectangle(&rounded(pill, RADIUS_CELL * scale), &res.bar_bg);
         text(dc, hint, &formats.label, &pill, &res.text_muted);
     }
 }
@@ -162,7 +169,7 @@ unsafe fn draw_button(
     // SAFETY: drawing calls inside active BeginDraw/EndDraw on live `dc`.
     unsafe {
         if let Some(fill) = plate {
-            dc.FillRoundedRectangle(&rounded(cell, 6.0 * scale), fill);
+            dc.FillRoundedRectangle(&rounded(cell, RADIUS_CELL * scale), fill);
         }
         let brush = if item.active {
             &res.text_on_accent

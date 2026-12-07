@@ -3,8 +3,9 @@
 use toml::Table;
 use toml_edit::{DocumentMut, Item, Table as EditTable};
 
-/// App buttons the bar can show; the rest move into the overflow list.
-pub const BAR_APP_CHOICES: [u8; 2] = [4, 6];
+/// App buttons the bar can show; the rest move into the overflow list. `0` shows no app
+/// buttons at all (the default): clicking a window in Window mode already captures it.
+pub const BAR_APP_CHOICES: [u8; 3] = [0, 4, 6];
 
 /// Look and behaviour of the capture Mode Bar. The default is the compact solid bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub struct BarOptions {
     pub dim_idle: bool,
     /// One screen button that opens a list, instead of one button per screen.
     pub merge_monitors: bool,
-    /// App buttons on the bar: 4 or 6.
+    /// App buttons on the bar: 0 (none), 4 or 6.
     pub max_apps: u8,
     /// Place the bar at the bottom of the screen instead of the top.
     pub bottom: bool,
@@ -26,10 +27,10 @@ pub struct BarOptions {
 impl Default for BarOptions {
     fn default() -> Self {
         Self {
-            hint: true,
+            hint: false,
             dim_idle: false,
             merge_monitors: false,
-            max_apps: 6,
+            max_apps: 0,
             bottom: false,
             animation: true,
         }
@@ -81,7 +82,7 @@ pub(crate) fn parse_bar(table: &Table, out: &mut BarOptions, problems: &mut Vec<
             .filter(|n| BAR_APP_CHOICES.contains(n))
         {
             Some(n) => out.max_apps = n,
-            None => problems.push("bar.max_apps: expected 4 or 6; using the default".into()),
+            None => problems.push("bar.max_apps: expected 0, 4 or 6; using the default".into()),
         }
     }
     if let Some(v) = table.get("position") {
@@ -174,7 +175,7 @@ mod tests {
     #[test]
     fn commented_defaults_list_the_bar_and_still_read_as_defaults() {
         let text = commented_defaults_toml();
-        assert!(text.contains("# [bar]") && text.contains("# max_apps = 6"));
+        assert!(text.contains("# [bar]") && text.contains("# max_apps = 0"));
         let (s, problems) = parse(&text);
         assert!(problems.is_empty());
         assert_eq!(s, Settings::default());

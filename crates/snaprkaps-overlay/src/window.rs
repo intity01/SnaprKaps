@@ -14,8 +14,6 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{w, Result};
 
 const CLASS: windows_core::PCWSTR = w!("SnaprKaps.overlay");
-const TICK_TIMER: usize = 1;
-const TICK_MS: u32 = 15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayEvent {
@@ -37,6 +35,21 @@ pub enum OverlayEvent {
 thread_local! {
     static EVENTS: RefCell<Vec<OverlayEvent>> = const { RefCell::new(Vec::new()) };
     static OVER_BAR: Cell<bool> = const { Cell::new(false) };
+    /// When the oldest mouse input not yet drawn arrived, to measure input-to-screen time.
+    static INPUT_AT: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
+/// Takes the arrival time of the oldest mouse input since the last frame.
+pub fn take_input_at() -> Option<std::time::Instant> {
+    INPUT_AT.with(Cell::take)
+}
+
+fn mark_input() {
+    INPUT_AT.with(|c| {
+        if c.get().is_none() {
+            c.set(Some(std::time::Instant::now()));
+        }
+    });
 }
 
 pub fn set_bar_cursor(over_bar: bool) {
@@ -102,16 +115,9 @@ pub fn cover(hwnd: HWND, b: Rect) {
     };
 }
 
-/// Starts or stops the frame timer used while a fade is running.
+/// Starts or stops the per-refresh frame ticks used while a fade is running.
 pub fn set_ticking(hwnd: HWND, on: bool) {
-    // SAFETY: a plain window timer on our own overlay window, without a callback.
-    unsafe {
-        if on {
-            SetTimer(Some(hwnd), TICK_TIMER, TICK_MS, None);
-        } else {
-            let _ = KillTimer(Some(hwnd), TICK_TIMER);
-        }
-    }
+    crate::ticker::set(hwnd, on);
 }
 
 pub fn show_inactive(hwnd: HWND) {
@@ -160,7 +166,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             unsafe { SetCapture(hwnd) };
             push(Sel(SelectionEvent::Down(screen_point(hwnd, lparam))));
         }
-        WM_MOUSEMOVE => push(Sel(SelectionEvent::Move(screen_point(hwnd, lparam)))),
+        WM_MOUSEMOVE => {
+            mark_input();
+            push(Sel(SelectionEvent::Move(screen_point(hwnd, lparam))));
+        }
         WM_LBUTTONUP => {
             // SAFETY: releases the capture taken on button down.
             let _ = unsafe { ReleaseCapture() };
@@ -188,7 +197,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE && is_visible(hwnd) => {
             push(Sel(SelectionEvent::Cancel))
         }
-        WM_TIMER if wparam.0 == TICK_TIMER => push(OverlayEvent::Tick),
+        crate::ticker::WM_TICK => {
+            crate::ticker::delivered();
+            push(OverlayEvent::Tick);
+        }
         WM_DISPLAYCHANGE => push(OverlayEvent::DisplayChanged),
         // We place the window in physical pixels ourselves; ignore the DPI resize suggestion.
         WM_DPICHANGED => return LRESULT(0),

@@ -24,9 +24,9 @@ fn surface_rect_unions_popup_and_inflates_by_dpi() {
         bar_rect: Rect::from_size(100, 12, 200, 40),
         ..Default::default()
     };
-    assert_eq!(surface_rect(&l, 96), Rect::new(98, 10, 302, 54));
+    assert_eq!(surface_rect(&l, 96), Rect::new(90, 2, 310, 62));
     l.popup_rect = Some(Rect::from_size(240, 58, 120, 80));
-    assert_eq!(surface_rect(&l, 144), Rect::new(98, 10, 362, 140));
+    assert_eq!(surface_rect(&l, 144), Rect::new(85, -3, 375, 153));
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn surface_keeps_room_for_the_hint_above_or_below() {
         hint_rect: Some(Rect::from_size(40, 546, 320, 22)),
         ..Default::default()
     };
-    assert_eq!(surface_rect(&l, 96), Rect::new(38, 498, 362, 570));
+    assert_eq!(surface_rect(&l, 96), Rect::new(30, 490, 370, 578));
     l.hint_rect = Some(Rect::from_size(40, 472, 320, 22));
-    assert_eq!(surface_rect(&l, 96), Rect::new(38, 470, 362, 542));
+    assert_eq!(surface_rect(&l, 96), Rect::new(30, 462, 370, 550));
 }

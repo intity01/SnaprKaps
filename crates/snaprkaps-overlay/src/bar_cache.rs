@@ -192,7 +192,8 @@ pub fn surface_rect(layout: &BarLayout, dpi: u32) -> Rect {
             u.bottom.max(p.bottom),
         );
     }
-    let pad = ((dpi.max(96) as f32 / 96.0).ceil() as i32).max(2);
+    // Room for the bar's drop shadow (`bar_shade::draw_shadow`).
+    let pad = (crate::bar_shade::SHADOW_ROOM * dpi.max(96) as f32 / 96.0).ceil() as i32;
     Rect::new(u.left - pad, u.top - pad, u.right + pad, u.bottom + pad)
 }
 

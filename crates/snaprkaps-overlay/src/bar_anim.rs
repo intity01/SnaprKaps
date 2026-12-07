@@ -14,6 +14,20 @@ pub fn progress(since: Instant, now: Instant, animate: bool) -> f32 {
     crate::sel_anim::ease_out(since, FADE, now, animate)
 }
 
+/// How long the pointer rests on a button before its name shows.
+pub const TIP_DELAY: Duration = Duration::from_millis(1000);
+
+/// Tooltip opacity: nothing for [`TIP_DELAY`] after the pointer reached the button, then a
+/// [`FADE`] in (or at once when animation is off). A click never shows a name.
+pub fn tip_alpha(pointed_since: Instant, now: Instant, animate: bool) -> f32 {
+    let start = pointed_since + TIP_DELAY;
+    if now < start {
+        0.0
+    } else {
+        progress(start, now, animate)
+    }
+}
+
 /// A value that glides to its newest target.
 #[derive(Clone, Copy, Debug)]
 pub struct Tween {
@@ -61,6 +75,17 @@ mod tests {
         assert!(half > 0.5 && half < 1.0, "ease-out: {half}");
         assert_eq!(progress(t0, t0 + FADE, true), 1.0);
         assert_eq!(progress(t0, t0, false), 1.0);
+    }
+
+    #[test]
+    fn tooltip_waits_for_a_pause_then_fades_in() {
+        let t0 = Instant::now();
+        assert_eq!(tip_alpha(t0, t0, true), 0.0);
+        assert_eq!(tip_alpha(t0, t0 + TIP_DELAY / 2, false), 0.0);
+        let mid = tip_alpha(t0, t0 + TIP_DELAY + FADE / 2, true);
+        assert!(mid > 0.0 && mid < 1.0, "{mid}");
+        assert_eq!(tip_alpha(t0, t0 + TIP_DELAY + FADE, true), 1.0);
+        assert_eq!(tip_alpha(t0, t0 + TIP_DELAY, false), 1.0);
     }
 
     #[test]

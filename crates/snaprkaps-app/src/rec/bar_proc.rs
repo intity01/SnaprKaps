@@ -1,7 +1,10 @@
 //! Window procedure, drag-move, hover tracking, and click routing for `RecBarWin`.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+    EndPaint, InvalidateRect, SelectObject, HDC, PAINTSTRUCT, SRCCOPY,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
@@ -34,12 +37,16 @@ pub(super) extern "system" fn wndproc(
             let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
             BAR.with(|s| {
                 if let Some(st) = s.borrow().as_ref() {
-                    paint_bar(hdc, st.dpi, &st.view, &st.layout);
+                    paint_buffered(hdc, st.layout.width, st.layout.height, |dc| {
+                        paint_bar(dc, st.dpi, &st.view, &st.layout);
+                    });
                 }
             });
             // SAFETY: closes BeginPaint.
             let _ = unsafe { EndPaint(hwnd, &ps) };
         }
+        // Every pixel is painted in WM_PAINT; erasing first would flash the class background.
+        WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEMOVE => on_mouse_move(hwnd, lparam),
         WM_MOUSELEAVE => {
             BAR.with(|s| {
@@ -82,6 +89,33 @@ pub(super) extern "system" fn wndproc(
         _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     LRESULT(0)
+}
+
+/// Draws the whole bar off screen, then copies it in one step, so a repaint (the 250 ms timer,
+/// hover changes) never shows a half-drawn bar. Falls back to drawing directly if GDI fails.
+fn paint_buffered(hdc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC)) {
+    // SAFETY: a memory DC and bitmap compatible with the paint DC, selected, blitted and freed
+    // within this call.
+    unsafe {
+        let mem = CreateCompatibleDC(Some(hdc));
+        let bmp = CreateCompatibleBitmap(hdc, w.max(1), h.max(1));
+        if mem.is_invalid() || bmp.is_invalid() {
+            if !bmp.is_invalid() {
+                let _ = DeleteObject(bmp.into());
+            }
+            if !mem.is_invalid() {
+                let _ = DeleteDC(mem);
+            }
+            draw(hdc);
+            return;
+        }
+        let old = SelectObject(mem, bmp.into());
+        draw(mem);
+        let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
+        SelectObject(mem, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+    }
 }
 
 fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {

@@ -6,10 +6,7 @@ use snaprkaps_core::Rect;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 
 pub const MORPH_DUR: Duration = Duration::from_millis(110);
-pub const OPEN_DUR: Duration = Duration::from_millis(130);
 pub const CLOSE_DUR: Duration = Duration::from_millis(100);
-/// Frame 1 starts clearly visible so `bar_in_first_frame` and immediate perception hold.
-pub const OPEN_START_ALPHA: f32 = 0.35;
 const MAX_TITLE_CHARS: usize = 28;
 
 /// Quadratic ease-out progress from `0.0` to `1.0`; returns `1.0` when animations are off.
@@ -241,11 +238,10 @@ mod tests {
     }
 
     #[test]
-    fn open_and_close_fades_progress_smoothly_and_snap_when_disabled() {
-        assert_eq!(OPEN_DUR, Duration::from_millis(130));
+    fn close_fade_progresses_smoothly_and_snaps_when_disabled() {
         assert_eq!(CLOSE_DUR, Duration::from_millis(100));
         let t0 = Instant::now();
-        for dur in [OPEN_DUR, CLOSE_DUR] {
+        for dur in [MORPH_DUR, CLOSE_DUR] {
             assert_eq!(ease_out(t0, dur, t0, true), 0.0);
             let mid = ease_out(t0, dur, t0 + dur / 2, true);
             assert!(mid > 0.5 && mid < 1.0, "expected ease-out curve: {mid}");

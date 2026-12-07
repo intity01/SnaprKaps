@@ -34,7 +34,12 @@ pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions, thai: bool) {
             ui.label(t("จำนวนแอปบนแถบ:", "Apps on the bar:"));
             fields::drawn(ui, "bar.max_apps");
             for n in BAR_APP_CHOICES {
-                ui.radio_value(&mut bar.max_apps, n, n.to_string());
+                let label = if n == 0 {
+                    t("ไม่แสดง", "None").to_string()
+                } else {
+                    n.to_string()
+                };
+                ui.radio_value(&mut bar.max_apps, n, label);
             }
         });
         ui.horizontal(|ui| {

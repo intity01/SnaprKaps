@@ -1,6 +1,9 @@
 //! The bar's symbols, drawn with Direct2D lines on an 18 × 18 grid: one colour, 1.5 px strokes,
 //! no image files.
 
+/// Line weight of every symbol at 96 DPI. 2 px reads solid on a dark bar; 1.5 px looked faint.
+const STROKE: f32 = 2.0;
+
 use snaprkaps_core::bar::BarIcon;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::*;
@@ -43,7 +46,8 @@ impl Pen<'_> {
             );
             // SAFETY: inside BeginDraw/EndDraw on a live context and brush.
             unsafe {
-                self.dc.DrawLine(a, b, self.brush, 1.5 * self.scale, None);
+                self.dc
+                    .DrawLine(a, b, self.brush, STROKE * self.scale, None);
             }
         }
     }
@@ -57,7 +61,7 @@ impl Pen<'_> {
         // SAFETY: inside BeginDraw/EndDraw on a live context and brush.
         unsafe {
             self.dc
-                .DrawRoundedRectangle(&rr, self.brush, 1.5 * self.scale, None);
+                .DrawRoundedRectangle(&rr, self.brush, STROKE * self.scale, None);
         }
     }
 
@@ -175,7 +179,7 @@ pub unsafe fn draw(
                     radiusX: 6.5 * scale,
                     radiusY: 6.5 * scale,
                 };
-                dc.DrawEllipse(&outer, brush, 1.5 * scale, None);
+                dc.DrawEllipse(&outer, brush, STROKE * scale, None);
                 p.dot(9.0, 9.0, 3.2);
             }
             BarIcon::Ocr => {
