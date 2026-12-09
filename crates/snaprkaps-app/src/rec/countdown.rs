@@ -2,7 +2,10 @@
 
 use std::time::Instant;
 
+use snaprkaps_core::Point;
+use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use super::bar_layout::BarPhase;
 use super::countdown_win::{countdown_digit, CountdownWin};
@@ -24,6 +27,17 @@ pub(super) fn key_hit(vk: u16) -> bool {
 }
 
 impl RecordController {
+    /// True if the pointer is over the bar or the area being recorded. The bar never takes
+    /// focus, so Esc and Enter are read machine-wide; this keeps a press meant for another
+    /// app (away from the recording) from cancelling or starting a recording.
+    pub(super) fn pointer_on_capture(&self) -> bool {
+        let mut pt = POINT::default();
+        // SAFETY: plain query with a live out-pointer.
+        let ok = unsafe { GetCursorPos(&mut pt) }.is_ok();
+        let p = Point { x: pt.x, y: pt.y };
+        self.bar_win.contains_cursor() || (ok && self.frame_win.target_rect().contains(p))
+    }
+
     /// Starts the 3-2-1 from setup: shows the badge on the target and the digit on the bar.
     pub(super) fn begin_countdown(&mut self) {
         if self.view.phase != BarPhase::Setup {
@@ -68,11 +82,14 @@ impl RecordController {
         let Some(t0) = self.countdown_t0 else {
             return CountdownStep::None;
         };
-        if key_hit(VK_ESCAPE.0) {
+        // Read both keys every tick so a press away from the recording is not kept for later.
+        let (esc, enter) = (key_hit(VK_ESCAPE.0), key_hit(VK_RETURN.0));
+        let ours = (esc || enter) && self.pointer_on_capture();
+        if esc && ours {
             self.abort_countdown();
             return CountdownStep::None;
         }
-        if key_hit(VK_RETURN.0) {
+        if enter && ours {
             return CountdownStep::Go;
         }
         let elapsed = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);

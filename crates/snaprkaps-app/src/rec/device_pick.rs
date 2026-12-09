@@ -59,13 +59,14 @@ impl RecordController {
 }
 
 impl RecordController {
-    /// Timer-tick keys during setup. Esc closes an open device list, otherwise it asks to
-    /// cancel (returns true); a click outside the bar closes the list.
+    /// Timer-tick keys during setup. Esc (with the pointer on the bar or the recording area)
+    /// closes an open device list, otherwise it asks to cancel (returns true); a click outside
+    /// the bar closes the list.
     pub(super) fn setup_tick(&mut self) -> bool {
         if self.view.phase != BarPhase::Setup {
             return false;
         }
-        if key_hit(VK_ESCAPE.0) {
+        if key_hit(VK_ESCAPE.0) && self.pointer_on_capture() {
             if self.view.device_menu.take().is_none() {
                 return true;
             }
