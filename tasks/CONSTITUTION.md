@@ -19,7 +19,8 @@ Permanent project-wide rules and guardrails. Reference this file from task contr
 ## Security / Privacy
 
 - **100% Offline Guarantee:** `SnaprKaps.exe` must ship with zero networking crates or Windows networking features, verified on every change by `python tasks/check_offline.py`.
-- Zero telemetry, zero cloud uploads, and disk writes strictly limited to `%APPDATA%\SnaprKaps\settings.toml`, user-chosen exports/recordings, and Windows startup registration when opted in.
+- Zero telemetry, zero cloud uploads, and disk writes strictly limited to `%APPDATA%\SnaprKaps\settings.toml`, user-chosen exports/recordings, Windows startup registration when opted in, and the local log `%LOCALAPPDATA%\SnaprKaps\logs\` (3 files of at most 1 MB; owner decision 2026-12-14, SNAPR-014). A dev build (run from cargo's `target\`) uses `SnaprKaps-dev` for both folders and never registers startup.
+- The log holds short event text only: never screen pixels, clipboard contents or text the user typed; the user's home folder is written as `%USERPROFILE%`.
 - Never inspect or log arbitrary clipboard contents or user screen pixels outside explicit user-triggered capture/export actions.
 
 ## Performance Budgets

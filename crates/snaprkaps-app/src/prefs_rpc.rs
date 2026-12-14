@@ -128,7 +128,7 @@ pub fn build_host(
         }),
         open_url: Arc::new(crate::reveal::open_https_url),
         launch_updater: Arc::new(startup_win::launch_updater),
-        request_borderless: Arc::new(startup_win::request_borderless_access),
+        request_borderless: Arc::new(crate::borderless_access::request_borderless_access),
     }
 }
 

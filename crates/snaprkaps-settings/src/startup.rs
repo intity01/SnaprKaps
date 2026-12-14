@@ -26,6 +26,8 @@ pub enum StartupState {
     DisabledByPolicy,
     EnabledByPolicy,
     Unavailable(String),
+    /// This copy may not start with Windows (a dev build); the text says why and what to do.
+    NotForThisBuild(String),
 }
 
 pub fn is_checked(state: &StartupState) -> bool {
@@ -67,6 +69,7 @@ pub fn status_text(state: &StartupState, thai: bool) -> String {
                 "Enabled by system policy".into()
             }
         }
+        StartupState::NotForThisBuild(reason) => reason.clone(),
         StartupState::Unavailable(reason) => {
             if thai {
                 format!("อ่านสถานะเปิดพร้อม Windows ไม่ได้: {reason}")
@@ -112,6 +115,9 @@ mod tests {
         assert!(!status_text(&StartupState::EnabledByPolicy, false).is_empty());
         assert!(!status_text(&StartupState::EnabledByPolicy, true).is_empty());
 
+        let dev = StartupState::NotForThisBuild("dev build".into());
+        assert!(!is_checked(&dev) && !can_toggle(&dev) && !needs_system_settings_link(&dev));
+        assert_eq!(status_text(&dev, false), "dev build");
         let u = StartupState::Unavailable("access denied".into());
         assert!(!can_toggle(&u));
         assert!(status_text(&u, false).contains("access denied"));

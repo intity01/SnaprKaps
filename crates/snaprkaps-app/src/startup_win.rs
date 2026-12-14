@@ -1,5 +1,5 @@
 //! Win32 runtime backends for Start-with-Windows (Inno `HKCU Run` vs Store `StartupTask`),
-//! updater discovery (`R3`), settings folder reveal, and Windows 11 borderless capture access.
+//! updater discovery (`R3`) and settings folder reveal.
 
 use std::path::{Path, PathBuf};
 
@@ -8,8 +8,6 @@ use snaprkaps_settings::{
 };
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
-use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
-use windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, WIN32_ERROR};
 use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 use windows::Win32::System::Registry::{
@@ -32,7 +30,14 @@ pub fn has_package_identity() -> bool {
     unsafe { GetCurrentPackageFullName(&mut len, None) == ERROR_INSUFFICIENT_BUFFER }
 }
 
+fn dev_block() -> Option<String> {
+    crate::config::channel().startup_blocked_reason(crate::host::thai_ui())
+}
+
 pub fn read_startup_state() -> StartupState {
+    if let Some(why) = dev_block() {
+        return StartupState::NotForThisBuild(why);
+    }
     match choose_kind(has_package_identity()) {
         StartupKind::RegistryRun => read_registry_startup(),
         StartupKind::PackageTask => read_package_startup(),
@@ -40,6 +45,9 @@ pub fn read_startup_state() -> StartupState {
 }
 
 pub fn set_startup_enabled(enable: bool) -> Result<StartupState, String> {
+    if let Some(why) = dev_block() {
+        return Err(why);
+    }
     match choose_kind(has_package_identity()) {
         StartupKind::RegistryRun => {
             set_registry_startup(enable)?;
@@ -102,6 +110,14 @@ fn is_startup_approved_disabled(val_name: &HSTRING) -> bool {
         let _ = RegCloseKey(hkey);
         rc.0 == 0 && typ == REG_BINARY && size >= 1 && (buf[0] & 1) != 0
     }
+}
+
+/// Points the `SnaprKaps` Run entry at this exe (registry installs only; Store builds skip).
+pub fn repoint_registry_startup() -> Result<bool, String> {
+    if dev_block().is_some() || choose_kind(has_package_identity()) != StartupKind::RegistryRun {
+        return Ok(false);
+    }
+    set_registry_startup(true).map(|()| true)
 }
 
 fn set_registry_startup(enable: bool) -> Result<(), String> {
@@ -268,26 +284,6 @@ pub fn launch_updater() -> Result<(), String> {
             let what = pick("เปิดตัวอัปเดตไม่ได้", "Failed to start the updater");
             format!("{what}: {e}")
         })
-}
-
-pub fn request_borderless_access() -> Result<(), String> {
-    let failed = |e: windows::core::Error| {
-        let what = pick("ขอสิทธิ์จาก Windows ไม่ได้", "Windows capture access failed");
-        format!("{what}: {}", e.message())
-    };
-    let status = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)
-        .map_err(failed)?
-        .join()
-        .map_err(failed)?;
-    if status == AppCapabilityAccessStatus::Allowed {
-        Ok(())
-    } else {
-        Err(pick(
-            "Windows ไม่ให้สิทธิ์ ยังจับแอปได้ แต่อาจมีกรอบสีเหลือง",
-            "Windows did not allow it. App capture still works; a yellow border may show.",
-        )
-        .into())
-    }
 }
 
 fn registry_error(what: &str, code: u32) -> String {

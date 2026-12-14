@@ -5,6 +5,10 @@
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod applog;
+#[cfg(windows)]
+mod borderless_access;
+#[cfg(windows)]
 mod config;
 #[cfg(windows)]
 mod fade_win;
@@ -15,6 +19,10 @@ mod host_ui;
 #[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
+mod legacy_proc;
+#[cfg(windows)]
+mod migrate;
+#[cfg(windows)]
 mod pixels;
 #[cfg(windows)]
 mod prefs_rpc;
@@ -22,6 +30,8 @@ mod prefs_rpc;
 mod rec;
 #[cfg(windows)]
 mod reveal;
+#[cfg(windows)]
+mod startup_notice;
 #[cfg(windows)]
 mod startup_win;
 #[cfg(windows)]

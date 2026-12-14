@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use snaprkaps_annotate::{Image, Rgba};
+use snaprkaps_settings::channel::Channel;
 use snaprkaps_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -67,8 +68,29 @@ pub struct Loaded {
     pub path: Option<PathBuf>,
 }
 
+/// Installed copy or a build out of cargo's `target` folder (decided once, from the exe path).
+pub fn channel() -> Channel {
+    static CHANNEL: std::sync::OnceLock<Channel> = std::sync::OnceLock::new();
+    *CHANNEL.get_or_init(|| {
+        std::env::current_exe().map_or(Channel::Installed, |p| Channel::from_exe_path(&p))
+    })
+}
+
 pub fn settings_path() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("SnaprKaps").join("settings.toml"))
+    std::env::var_os("APPDATA").map(|d| {
+        PathBuf::from(d)
+            .join(channel().data_dir_name())
+            .join("settings.toml")
+    })
+}
+
+/// `%LOCALAPPDATA%\SnaprKaps\logs` (`SnaprKaps-dev` for a dev build).
+pub fn log_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| {
+        PathBuf::from(d)
+            .join(channel().data_dir_name())
+            .join("logs")
+    })
 }
 
 /// Where the recording bar remembers its audio-device picks.

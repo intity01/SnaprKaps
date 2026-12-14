@@ -5,10 +5,13 @@
 
 pub mod autosave;
 mod bar_options;
+pub mod channel;
 mod defaults;
 pub mod files;
 pub mod hotkey;
 mod labels;
+pub mod legacy;
+pub mod log_policy;
 mod parse;
 mod parse_sections;
 #[cfg(test)]

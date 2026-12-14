@@ -69,10 +69,12 @@ fn tray_data(hwnd: HWND, callback_msg: u32, label: &str) -> NOTIFYICONDATAW {
     const BRAND: &str = "SnaprKaps [DEMO]";
     #[cfg(not(feature = "record-demo"))]
     const BRAND: &str = "SnaprKaps";
-    let tip = if label.is_empty() {
-        format!("{BRAND} — click to capture")
-    } else {
-        format!("{BRAND} — {label} to capture")
+    let badge = crate::config::channel().badge();
+    let tip = match (label.is_empty(), crate::host::thai_ui()) {
+        (true, false) => format!("{BRAND}{badge} — click to capture"),
+        (true, true) => format!("{BRAND}{badge} — คลิกเพื่อจับภาพ"),
+        (false, false) => format!("{BRAND}{badge} — {label} to capture"),
+        (false, true) => format!("{BRAND}{badge} — กด {label} เพื่อจับภาพ"),
     };
     let units: Vec<u16> = tip.encode_utf16().collect();
     let n = units.len().min(data.szTip.len() - 1);

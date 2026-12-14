@@ -6,7 +6,7 @@ use snaprkaps_core::capture_keys::CaptureKey;
 use super::app_capture::capture_app_window;
 use super::App;
 use crate::win_keys::Takeover;
-use crate::{config, host};
+use crate::{applog, config, host, hotkey};
 
 impl App {
     /// Installs or removes the keyboard hook to match the settings.
@@ -27,6 +27,20 @@ impl App {
                 );
                 host::warn_async(format!("{what}: {why}"));
             }
+        }
+    }
+
+    /// After the old version was closed: take the shortcuts again and say how it went.
+    pub fn retry_shortcuts(&mut self) {
+        let mut problems = Vec::new();
+        if hotkey::reregister(self.owner, &self.settings, &mut problems) {
+            let head = host::pick(
+                "ยังใช้ปุ่มลัดบางปุ่มไม่ได้ ลองเลือกปุ่มอื่นใน ตั้งค่า > ปุ่มลัด",
+                "Some shortcuts are still taken; pick other keys in Settings > Shortcuts",
+            );
+            host::warn_async(format!("{head}\n\n{}", problems.join("\n")));
+        } else {
+            applog::info("all shortcuts registered after closing the old version");
         }
     }
 

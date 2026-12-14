@@ -10,15 +10,16 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows_core::w;
+use windows_core::{w, HSTRING};
 
 use crate::app::App;
 pub use crate::host_ui::*;
 use crate::hotkey::{
     action_for, hotkey_label, record_hotkey_label, register_initial, HotkeyAction,
 };
+use crate::startup_notice::{compose, NoticeAction, StartupFacts};
 use crate::trace::Trace;
-use crate::{config, prefs_rpc, tray, Options};
+use crate::{applog, config, legacy_proc, migrate, prefs_rpc, tray, Options};
 
 pub const WM_TRAY: u32 = WM_APP + 1;
 /// Posted from a capture thread when a monitor frame has arrived.
@@ -33,6 +34,8 @@ pub const WM_APP_ICONS: u32 = WM_APP + 7;
 pub const WM_RECORD_DONE: u32 = WM_APP + 9;
 /// Posted by the floating recording bar when a button is clicked or tick fires.
 pub const WM_RECORD_CMD: u32 = WM_APP + 10;
+/// Posted when the user pressed Yes on the startup notice; `wparam` is the `NoticeAction`.
+const WM_NOTICE_ACTION: u32 = WM_APP + 11;
 /// Timer that gives up on a capture whose frames never arrive.
 const WATCHDOG_TIMER: usize = 1;
 
@@ -52,15 +55,25 @@ fn with_app(f: impl FnOnce(&mut App)) {
 
 pub fn run(opts: Options) -> windows_core::Result<()> {
     monitors::enable_per_monitor_dpi();
+    let channel = config::channel();
     // SAFETY: named mutex; the handle lives until the process exits.
-    let _mutex = unsafe { CreateMutexW(None, true, w!("Local\\SnaprKaps.single-instance"))? };
+    let _mutex = unsafe { CreateMutexW(None, true, &HSTRING::from(channel.mutex_name()))? };
     // SAFETY: reads the error left by CreateMutexW on this thread.
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return Ok(());
     }
+    applog::init(config::log_dir());
+    applog::info(&format!(
+        "start {} {:?}",
+        env!("CARGO_PKG_VERSION"),
+        channel
+    ));
     let hwnd = create_main_window()?;
     let custom_cfg = opts.settings.is_some();
     let traced = opts.trace.is_some();
+    if !custom_cfg && !traced {
+        migrate::run(config::settings_path().as_ref());
+    }
     let config::Loaded {
         settings,
         mut problems,
@@ -69,18 +82,20 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
     } = config::load(hwnd, WM_SAVE_FAILED, opts.settings);
     let first_run = !custom_cfg && !traced && path.as_ref().is_some_and(|p| !p.exists());
 
-    register_initial(hwnd, &settings, &mut problems);
+    let shortcut_failed = register_initial(hwnd, &settings, &mut problems);
     tray::add(hwnd, WM_TRAY, &hotkey_label());
-    if !problems.is_empty() {
-        let file = path
-            .as_ref()
-            .map_or("settings.toml".into(), |p| p.display().to_string());
-        let head = if thai_ui() {
-            format!("ค่าบางข้อใน {file} ใช้ไม่ได้:")
-        } else {
-            format!("Some settings in {file} were not used:")
-        };
-        warn_async(format!("{head}\n\n{}", problems.join("\n")));
+    let file = path
+        .as_ref()
+        .map_or("settings.toml".into(), |p| p.display().to_string());
+    let notice = compose(&StartupFacts {
+        problems: &problems,
+        file: &file,
+        shortcut_failed,
+        old_version_running: shortcut_failed && !legacy_proc::running().is_empty(),
+        thai: thai_ui(),
+    });
+    if let Some(n) = notice {
+        ask_async(hwnd, n.text, WM_NOTICE_ACTION, n.action as usize);
     }
     let mut app = App::new(
         hwnd,
@@ -112,6 +127,7 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
     // Drop the app here, not in the thread-local destructor at process exit: tearing down its
     // D3D and capture objects there hung ~1.2 s and ended in a fail-fast (0xC0000409).
     APP.with(|a| drop(a.borrow_mut().take()));
+    applog::info("exit");
     Ok(())
 }
 
@@ -171,6 +187,14 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             let failures = config::take_failures();
             if !failures.is_empty() {
                 warn_async(failures.join("\n"));
+            }
+        }
+        WM_NOTICE_ACTION => {
+            if wparam.0 == NoticeAction::CloseOldVersion as usize {
+                legacy_proc::close_all();
+                with_app(|app| app.retry_shortcuts());
+            } else {
+                with_app(|app| app.open_settings(PrefsPage::Settings));
             }
         }
         WM_TIMER if wparam.0 == WATCHDOG_TIMER => with_app(|app| app.on_watchdog()),

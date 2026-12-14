@@ -102,7 +102,9 @@ fn slots_from(s: &Settings) -> [Option<Hotkey>; rebind::SLOTS] {
     ]
 }
 
-pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<String>) {
+/// Registers every shortcut from the settings; true when at least one could not be taken.
+pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<String>) -> bool {
+    let before = problems.len();
     let wanted = slots_from(settings);
     let mut active: Bindings = [None; rebind::SLOTS];
 
@@ -153,6 +155,16 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
         }
     }
     set_active(active);
+    problems.len() > before
+}
+
+/// Releases every registered shortcut and registers them again (after the old version closed).
+pub fn reregister(hwnd: HWND, settings: &Settings, problems: &mut Vec<String>) -> bool {
+    let active = STATE.with(|s| s.borrow().active);
+    for b in active.into_iter().flatten() {
+        unreg(hwnd, b.id);
+    }
+    register_initial(hwnd, settings, problems)
 }
 
 /// Records what is registered, and tells the capture-key hook to let those keys through.

@@ -2,12 +2,14 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::UI::WindowsAndMessaging::{
-    MessageBoxW, SystemParametersInfoW, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_TOPMOST,
-    MESSAGEBOX_STYLE, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    MessageBoxW, PostMessageW, SystemParametersInfoW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK,
+    MB_TOPMOST, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, SPI_GETCLIENTAREAANIMATION,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
 };
-use windows_core::{w, HSTRING, PCWSTR};
+use windows_core::{HSTRING, PCWSTR};
 
 /// Whether Windows' "Animation effects" setting is on.
 pub fn system_animations() -> bool {
@@ -48,6 +50,7 @@ pub fn pick<'a>(th: &'a str, en: &'a str) -> &'a str {
 }
 
 pub fn warn_async(text: String) {
+    crate::applog::warn(&text);
     static OPEN: AtomicBool = AtomicBool::new(false);
     if OPEN.swap(true, Ordering::SeqCst) {
         return;
@@ -63,16 +66,41 @@ pub fn warn_async(text: String) {
     }
 }
 
+/// A Yes/No box on its own thread; Yes posts `msg` with `wparam` to `owner`.
+pub fn ask_async(owner: HWND, text: String, msg: u32, wparam: usize) {
+    crate::applog::warn(&text);
+    let raw = owner.0 as isize;
+    let _ = std::thread::Builder::new()
+        .name("snaprkaps-ask".into())
+        .spawn(move || {
+            let answer = message_box(&text, MB_ICONWARNING | MB_TOPMOST | MB_YESNO);
+            crate::applog::info(&format!("startup notice answered yes={}", answer == IDYES));
+            if answer == IDYES {
+                let hwnd = HWND(raw as *mut core::ffi::c_void);
+                // SAFETY: PostMessageW is thread-safe; a stale handle only makes the call fail.
+                let _ = unsafe { PostMessageW(Some(hwnd), msg, WPARAM(wparam), LPARAM(0)) };
+            }
+        });
+}
+
 pub fn warn(text: &str) {
+    crate::applog::warn(text);
     message_box(text, MB_ICONWARNING);
 }
 
 pub fn fatal(text: &str) {
+    crate::applog::error(text);
     message_box(text, MB_ICONERROR);
 }
 
-fn message_box(text: &str, icon: MESSAGEBOX_STYLE) {
+fn message_box(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     let text = HSTRING::from(text);
+    let buttons = if style.0 & MB_YESNO.0 != 0 {
+        style
+    } else {
+        MB_OK | style
+    };
+    let caption = HSTRING::from(format!("SnaprKaps{}", crate::config::channel().badge()));
     // SAFETY: a modal message box with valid strings.
-    unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("SnaprKaps"), MB_OK | icon) };
+    unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), &caption, buttons) }
 }

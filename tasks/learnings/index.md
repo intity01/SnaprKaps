@@ -14,3 +14,4 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-12-02 | [On a hybrid-GPU laptop, DXGI outputs cannot tell which adapter drives the screen (the discrete GP...](2026-12-02-on-a-hybrid-gpu-laptop-dxgi-outputs-cannot-tell.md) | SNAPR-011 | directx, gpu, windows |
 | 2026-12-05 | [Use scoped MTA worker thread with RoInitialize for WinRT Windows.Media.Ocr calls from STA UI threads](2026-12-05-use-scoped-mta-worker-thread-with-roinitialize-f.md) | SNAPR-012 | winrt, ocr, threading |
 | 2026-12-05 | [Put task logs and contract YAML in verification.packet_exclude when running tc.py check-packet ag...](2026-12-05-put-task-logs-and-contract-yaml-in-verification.md) | SNAPR-012 | task-contract, verification |
+| 2026-12-14 | [A start-with-Windows check must compare where the Run value points with the running exe, not only...](2026-12-14-a-start-with-windows-check-must-compare-where-th.md) | SNAPR-014 | startup, registry, migration |

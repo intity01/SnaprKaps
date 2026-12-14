@@ -13,8 +13,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
 - Clickable full-resolution **Output Preview** in the Frame Studio panel.
 - Quick **OCR** button on the capture bar.
+- **Local log** at `%LOCALAPPDATA%\SnaprKaps\logs\snaprkaps.log` (three files of at most 1 MB):
+  start, exit, warnings, errors and crashes. Event text only; it never leaves the PC.
+- `tools/install-local.ps1` installs a release build to `%LOCALAPPDATA%\Programs\SnaprKaps` as the
+  everyday copy.
 
 ### Changed
+
+- At start, the old `snapr` start-with-Windows entry left from the rename is removed, and old
+  settings are copied over when SnaprKaps has none yet. This stops the "settings were not used"
+  box that appeared after every restart.
+- The start-up box now says what happened, why, and what to do, with a Yes button: close the old
+  `snapr.exe` and take the shortcuts back, or open Settings > Shortcuts.
+- A build run from cargo's `target\` folder is a separate **dev** copy: its own settings folder,
+  its own single-instance lock, "(dev)" in the tray tooltip, and no start-with-Windows.
+- The tray tooltip is in Thai on a Thai Windows.
 
 - **Icon-first UI** across the editor, Frame Studio panel, and recording bar, following the A2
   direction (`#18181B` ground, `#FFC93C` accent).
