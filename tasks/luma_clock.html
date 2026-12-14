@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- SNAPR-015 luma clock: the whole page is one grey level that encodes the frame's draw time in
+     steps of 1/144 s (50 steps, then it wraps). measure_recording.py reads it back from each
+     recorded frame. Grey = step * 4 / 0.859 so BT.601 limited-range luma is 16 + 4 * step. -->
+<html><head><meta charset="utf-8"><title>luma clock</title>
+<style>html,body{margin:0;height:100%;background:#000;cursor:none;overflow:hidden}</style></head>
+<body><script>
+const STEP_MS = 1000 / 144, STEPS = 50;
+function draw(t) {
+  const step = Math.floor(t / STEP_MS) % STEPS;
+  const g = Math.round(step * 4 / 0.859);
+  document.body.style.background = `rgb(${g},${g},${g})`;
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></body></html>
