@@ -1,15 +1,19 @@
 //! The pieces every Settings section is built from: full-width cards, "Label:" rows with the
 //! label right-aligned in one column, segmented choices and square check boxes (SNAPR-017).
 
+use std::path::PathBuf;
+
 use egui::{pos2, vec2, Color32, CornerRadius, Margin, RichText, Sense, Shape, Stroke, StrokeKind};
 
-use crate::tokens;
+use windows::Win32::Foundation::HWND;
+
+use crate::{dialogs, tokens};
 
 /// Width of the label column (tokens: settings.label_column_px).
 const LABEL_W: f32 = 140.0;
 const ROW_H: f32 = 24.0;
 /// The chosen segment: lighter than the well it sits in, with accent text.
-pub const SEGMENT_ON: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x40);
+const SEGMENT_ON: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x40);
 
 /// Choices inside the Settings window are accent text on a lighter segment, not yellow blocks.
 pub fn quiet_selection(ui: &mut egui::Ui) {
@@ -54,6 +58,43 @@ pub fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, choices
                 ui.selectable_value(value, choice.clone(), *label);
             }
         });
+}
+
+/// `segmented` over plain numbers, each named by `name`.
+pub fn segmented_numbers<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[T],
+    name: impl Fn(T) -> String,
+) {
+    let names: Vec<_> = choices.iter().map(|&c| (c, name(c))).collect();
+    let choices: Vec<_> = names.iter().map(|(c, n)| (*c, n.as_str())).collect();
+    segmented(ui, value, &choices);
+}
+
+/// The folder files go to, with a button to choose another and one to go back to `default`.
+pub fn folder_row(
+    ui: &mut egui::Ui,
+    hwnd: HWND,
+    label: &str,
+    folder: &mut Option<PathBuf>,
+    default: &str,
+    ask: &str,
+) {
+    row(ui, label, |ui| {
+        let shown = folder
+            .as_ref()
+            .map_or_else(|| default.to_string(), |p| p.display().to_string());
+        ui.label(RichText::new(shown).monospace().color(tokens::TEXT_2));
+        if ui.button("Browse...").clicked() {
+            if let Some(dir) = dialogs::pick_folder(hwnd, ask) {
+                *folder = Some(dir);
+            }
+        }
+        if folder.is_some() && ui.button("Use default").clicked() {
+            *folder = None;
+        }
+    });
 }
 
 /// A square check box: accent with a dark tick when on.

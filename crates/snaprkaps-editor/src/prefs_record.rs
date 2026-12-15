@@ -11,8 +11,8 @@ use snaprkaps_settings::{
 use windows::Win32::Foundation::HWND;
 
 use crate::prefs_bridge::PrefsHost;
-use crate::prefs_ui::rows::{card, check, row, segmented};
-use crate::{dialogs, fields, tokens};
+use crate::prefs_ui::rows::{card, check, folder_row, row, segmented, segmented_numbers};
+use crate::{fields, tokens};
 
 pub fn show(
     ui: &mut egui::Ui,
@@ -48,15 +48,10 @@ pub fn show(
         });
         row(ui, "Countdown", |ui| {
             fields::drawn(ui, "record.countdown");
-            let names = COUNTDOWN_CHOICES.map(|s| match s {
+            segmented_numbers(ui, &mut r.countdown_s, &COUNTDOWN_CHOICES, |s| match s {
                 0 => "Off".to_string(),
                 s => format!("{s} seconds"),
             });
-            let choices: Vec<_> = COUNTDOWN_CHOICES
-                .into_iter()
-                .zip(names.iter().map(String::as_str))
-                .collect();
-            segmented(ui, &mut r.countdown_s, &choices);
         });
         row(ui, "Clicking the notice", |ui| {
             fields::drawn(ui, "record.notice_click");
@@ -66,22 +61,15 @@ pub fn show(
             ];
             segmented(ui, &mut r.notice_click, &choices);
         });
-        row(ui, "Clips folder", |ui| {
-            fields::drawn(ui, "record.clips_folder");
-            let shown = r.clips_folder.as_ref().map_or_else(
-                || "Videos\\SnaprKaps (default)".to_string(),
-                |p| p.display().to_string(),
-            );
-            ui.label(RichText::new(shown).monospace().color(tokens::TEXT_2));
-            if ui.button("Browse...").clicked() {
-                if let Some(dir) = dialogs::pick_folder(hwnd, "Choose the clips folder") {
-                    r.clips_folder = Some(dir);
-                }
-            }
-            if r.clips_folder.is_some() && ui.button("Use default").clicked() {
-                r.clips_folder = None;
-            }
-        });
+        fields::drawn(ui, "record.clips_folder");
+        folder_row(
+            ui,
+            hwnd,
+            "Clips folder",
+            &mut r.clips_folder,
+            "Videos\\SnaprKaps (default)",
+            "Choose the clips folder",
+        );
     });
     if *picks != before {
         (host.set_record_picks)(picks.clone());
@@ -150,12 +138,7 @@ fn preview(ui: &mut egui::Ui, picks: &RecordPicks, countdown_s: u32) {
 fn fps_choice(ui: &mut egui::Ui, fps: &mut Option<u32>, choices: &[u32; 2]) {
     let mut now = fps.unwrap_or(choices[0]);
     let was = now;
-    let names = choices.map(|f| format!("{f} fps"));
-    segmented(
-        ui,
-        &mut now,
-        &[(choices[0], &names[0]), (choices[1], &names[1])],
-    );
+    segmented_numbers(ui, &mut now, choices, |f| format!("{f} fps"));
     if now != was {
         *fps = Some(now);
     }

@@ -4,12 +4,11 @@ use egui::RichText;
 use snaprkaps_settings::{can_toggle, is_checked, status_text, Settings};
 use windows::Win32::Foundation::HWND;
 
-use crate::dialogs;
 use crate::fields;
 use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::PrefsHost;
 use crate::prefs_pins::pinned_apps_card;
-use crate::prefs_ui::rows::{card, check, row};
+use crate::prefs_ui::rows::{card, check, folder_row, row};
 use crate::prefs_ui::{see_also, SettingsState, SettingsTab};
 use crate::prefs_widgets::{borderless_card, frame_card};
 use crate::tokens;
@@ -54,19 +53,14 @@ pub fn show_files_tab(
             );
         });
         fields::drawn(ui, "autosave_folder");
-        row(ui, "Screenshots folder", |ui| {
-            let folder = settings
-                .autosave_folder
-                .as_ref()
-                .map(|p| p.display().to_string())
-                .unwrap_or_else(|| default_folder(false).into());
-            ui.label(RichText::new(folder).monospace().color(tokens::TEXT_2));
-            if ui.button("Browse...").clicked() {
-                if let Some(dir) = dialogs::pick_folder(hwnd, "Choose the screenshots folder") {
-                    settings.autosave_folder = Some(dir);
-                }
-            }
-        });
+        folder_row(
+            ui,
+            hwnd,
+            "Screenshots folder",
+            &mut settings.autosave_folder,
+            default_folder(false),
+            "Choose the screenshots folder",
+        );
         see_also(
             ui,
             st,

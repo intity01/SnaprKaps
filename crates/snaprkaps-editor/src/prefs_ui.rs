@@ -154,7 +154,7 @@ pub fn show(
 }
 
 /// Writes changed settings when they are valid; an invalid value says which setting it is.
-pub fn apply_now(
+fn apply_now(
     settings: &mut Settings,
     fingerprint: &mut Option<FileFingerprint>,
     st: &mut SettingsState,

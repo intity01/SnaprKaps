@@ -56,25 +56,36 @@ const KNOWN: [&str; 6] = [
     "animation",
 ];
 
-pub(crate) fn parse_bar(table: &Table, out: &mut BarOptions, problems: &mut Vec<String>) {
-    for k in table.keys().filter(|k| !KNOWN.contains(&k.as_str())) {
-        problems.push(format!("unknown setting \"bar.{k}\" (ignored)"));
-    }
-    for (name, slot) in [
-        ("hint", &mut out.hint),
-        ("dim_idle", &mut out.dim_idle),
-        ("merge_monitors", &mut out.merge_monitors),
-        ("animation", &mut out.animation),
-    ] {
+/// Reads a section's on/off keys; a value that is not one keeps its default.
+pub(crate) fn parse_switches<const N: usize>(
+    table: &Table,
+    section: &str,
+    switches: [(&str, &mut bool); N],
+    problems: &mut Vec<String>,
+) {
+    for (name, slot) in switches {
         if let Some(v) = table.get(name) {
             match v.as_bool() {
-                Some(b) => *slot = b,
+                Some(on) => *slot = on,
                 None => problems.push(format!(
-                    "bar.{name}: expected true or false; using the default"
+                    "{section}.{name}: expected true or false; using the default"
                 )),
             }
         }
     }
+}
+
+pub(crate) fn parse_bar(table: &Table, out: &mut BarOptions, problems: &mut Vec<String>) {
+    for k in table.keys().filter(|k| !KNOWN.contains(&k.as_str())) {
+        problems.push(format!("unknown setting \"bar.{k}\" (ignored)"));
+    }
+    let switches = [
+        ("hint", &mut out.hint),
+        ("dim_idle", &mut out.dim_idle),
+        ("merge_monitors", &mut out.merge_monitors),
+        ("animation", &mut out.animation),
+    ];
+    parse_switches(table, "bar", switches, problems);
     if let Some(v) = table.get("max_apps") {
         match v
             .as_integer()

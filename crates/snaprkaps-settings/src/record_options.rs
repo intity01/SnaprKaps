@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use toml::Table;
 use toml_edit::{DocumentMut, Item, Table as EditTable};
 
+use crate::bar_options::parse_switches;
+
 /// Countdown lengths the Record tab offers, in seconds (0 = off).
 pub const COUNTDOWN_CHOICES: [u32; 3] = [0, 3, 5];
 
@@ -77,19 +79,11 @@ pub(crate) fn parse_record(table: &Table, out: &mut RecordOptions, problems: &mu
     for k in table.keys().filter(|k| !KNOWN.contains(&k.as_str())) {
         problems.push(format!("unknown setting \"record.{k}\" (ignored)"));
     }
-    for (name, slot) in [
+    let switches = [
         ("system_audio", &mut out.system_audio),
         ("mic", &mut out.mic),
-    ] {
-        if let Some(v) = table.get(name) {
-            match v.as_bool() {
-                Some(b) => *slot = b,
-                None => problems.push(format!(
-                    "record.{name}: expected true or false; using the default"
-                )),
-            }
-        }
-    }
+    ];
+    parse_switches(table, "record", switches, problems);
     if let Some(v) = table.get("countdown") {
         match v
             .as_integer()

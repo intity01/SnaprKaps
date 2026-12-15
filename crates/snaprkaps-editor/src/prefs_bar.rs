@@ -3,7 +3,7 @@
 use snaprkaps_settings::{BarOptions, BAR_APP_CHOICES};
 
 use crate::fields;
-use crate::prefs_ui::rows::{card, check, row, segmented};
+use crate::prefs_ui::rows::{card, check, row, segmented, segmented_numbers};
 
 pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions) {
     card(ui, |ui| {
@@ -14,15 +14,10 @@ pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions) {
         });
         row(ui, "Apps on the bar", |ui| {
             fields::drawn(ui, "bar.max_apps");
-            let names = BAR_APP_CHOICES.map(|n| match n {
+            segmented_numbers(ui, &mut bar.max_apps, &BAR_APP_CHOICES, |n| match n {
                 0 => "None".to_string(),
                 n => n.to_string(),
             });
-            let choices: Vec<_> = BAR_APP_CHOICES
-                .into_iter()
-                .zip(names.iter().map(String::as_str))
-                .collect();
-            segmented(ui, &mut bar.max_apps, &choices);
         });
         row(ui, "Show", |ui| {
             fields::drawn(ui, "bar.merge_monitors");
