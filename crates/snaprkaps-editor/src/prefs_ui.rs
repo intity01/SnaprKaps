@@ -2,6 +2,8 @@
 //! and every change applied at once (no Save or Cancel). A change is written when it is valid
 //! and the pointer is up; the external-change guard still stops a write over someone else's.
 
+use std::cell::Cell;
+
 use snaprkaps_settings::{
     describe_error, is_checked, validate_for_save, FileFingerprint, RecordPicks, Settings,
     StartupState,
@@ -17,6 +19,11 @@ use crate::{prefs_windows_keys, tokens};
 
 #[path = "prefs_record.rs"]
 pub mod record;
+#[path = "prefs_rows.rs"]
+pub mod rows;
+#[cfg(test)]
+#[path = "prefs_shots.rs"]
+mod shots;
 #[path = "prefs_toolbar.rs"]
 pub mod toolbar;
 
@@ -28,6 +35,42 @@ pub enum SettingsTab {
     Shortcuts,
     General,
     About,
+}
+
+thread_local! {
+    /// The section to show next time Settings comes up (Library and Settings share a thread).
+    static REQUESTED: Cell<Option<SettingsTab>> = const { Cell::new(None) };
+}
+
+/// Settings opens, or comes forward, at `tab`.
+pub fn request_tab(tab: SettingsTab) {
+    REQUESTED.set(Some(tab));
+}
+
+pub fn take_requested_tab() -> Option<SettingsTab> {
+    REQUESTED.take()
+}
+
+/// The window's frosted fill: #2E2E34 at 86% (tokens: glass.window_fill).
+const FILL: [f32; 3] = [46.0, 46.0, 52.0];
+const FILL_ALPHA: f32 = 0.86;
+
+/// The fill as it looks over `under`; over the ground colour it is the window's solid colour.
+pub fn window_fill_over(under: egui::Color32) -> egui::Color32 {
+    let [r, g, b] = std::array::from_fn(|i| {
+        (FILL[i] * FILL_ALPHA + f32::from(under[i]) * (1.0 - FILL_ALPHA)).round() as u8
+    });
+    egui::Color32::from_rgb(r, g, b)
+}
+
+/// What the window is cleared to, in the linear light the render target takes: the fill with
+/// its alpha when Mica is behind it, otherwise the solid colour.
+pub fn clear_color(mica: bool) -> [f32; 4] {
+    if !mica {
+        return egui::Rgba::from(window_fill_over(tokens::GROUND)).to_array();
+    }
+    let [r, g, b] = FILL.map(|c| egui::ecolor::linear_f32_from_gamma_u8((c * FILL_ALPHA) as u8));
+    [r, g, b, FILL_ALPHA]
 }
 
 pub struct SettingsState {
@@ -51,7 +94,7 @@ pub struct SettingsState {
 impl SettingsState {
     pub fn new(host: &PrefsHost) -> Self {
         Self {
-            tab: SettingsTab::Capture,
+            tab: take_requested_tab().unwrap_or(SettingsTab::Capture),
             apps: (host.open_apps)(),
             startup_state: host.startup_state.clone(),
             startup_desired: is_checked(&host.startup_state),
@@ -77,6 +120,7 @@ pub fn show(
     km: &mut KeyManagerState,
     host: &PrefsHost,
 ) {
+    rows::quiet_selection(ui);
     toolbar::show(ui, &mut st.tab);
     ui.separator();
 
@@ -161,7 +205,7 @@ pub fn draw_tab(
             ui.add_space(8.0);
             show_shortcuts_tab(ui, settings, km, host, false);
         }
-        SettingsTab::General => show_general_tab(ui, st, host, false),
+        SettingsTab::General => show_general_tab(ui, st, host),
         SettingsTab::About => prefs_about::show_about_tab(ui, hwnd, st, host, false),
     }
 }

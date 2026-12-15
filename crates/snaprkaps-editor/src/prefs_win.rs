@@ -40,6 +40,8 @@ pub struct PrefsView {
     opened: Option<(Instant, bool)>,
     report: Option<Reporter>,
     thai: bool,
+    /// Mica is behind the window, so its empty parts are see-through.
+    mica: bool,
     /// Something that went wrong while closing, for the runner to show.
     pub close_problem: Option<String>,
 }
@@ -65,8 +67,10 @@ impl PrefsView {
         report: Option<Reporter>,
     ) -> windows::core::Result<Self> {
         let thai = place::thai_ui();
-        let hwnd = win::create(title_for(page, thai), place::centered(780.0, 560.0))?;
-        place::dark_title(hwnd, tokens::GROUND, tokens::TEXT);
+        let hwnd = win::create(title_for(page, thai), place::centered(780.0, 640.0))?;
+        let solid = prefs_ui::window_fill_over(tokens::GROUND);
+        place::dark_title(hwnd, solid, tokens::TEXT);
+        let mica = place::mica(hwnd);
         let surface = destroy_on_err(hwnd, Surface::new(gpu, hwnd, win::client_size(hwnd)))?;
         let renderer = destroy_on_err(hwnd, egui_directx11::Renderer::new(&gpu.device))?;
         let ctx = egui::Context::default();
@@ -100,6 +104,7 @@ impl PrefsView {
             opened: Some(opened),
             report,
             thai,
+            mica,
             close_problem: None,
         })
     }
@@ -109,6 +114,9 @@ impl PrefsView {
         self.prefs.startup_state = (self.host.refresh_startup)();
         self.setup.startup_state = self.prefs.startup_state.clone();
         self.prefs.apps = (self.host.open_apps)();
+        if let Some(tab) = prefs_ui::take_requested_tab() {
+            self.prefs.tab = tab;
+        }
         self.setup.apps = self.prefs.apps.clone();
         // SAFETY: bringing our own preferences window to front.
         unsafe {
@@ -163,9 +171,7 @@ impl PrefsView {
 
         let mut close_now = false;
         let ctx = self.ctx.clone();
-        let frame = egui::Frame::new()
-            .fill(tokens::GROUND)
-            .inner_margin(egui::Margin::same(16));
+        let frame = egui::Frame::new().inner_margin(egui::Margin::same(16));
         let out = ctx.run(raw, |ctx| {
             egui::CentralPanel::default()
                 .frame(frame)
@@ -216,7 +222,7 @@ impl PrefsView {
             // SAFETY: clearing live swap chain render target on immediate context.
             unsafe {
                 gpu.context
-                    .ClearRenderTargetView(&rtv, &[0.094, 0.094, 0.106, 1.0])
+                    .ClearRenderTargetView(&rtv, &prefs_ui::clear_color(self.mica))
             };
             let _ = self
                 .renderer

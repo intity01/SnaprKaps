@@ -13,6 +13,7 @@ use crate::prefs_key_state::Probe;
 use crate::prefs_slots::{
     clear_slot, default_slot, get_slot, set_slot, KeySlot, BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS,
 };
+use crate::prefs_ui::rows::card;
 use crate::tokens;
 
 #[allow(clippy::too_many_arguments)]
@@ -41,14 +42,14 @@ pub fn show_shortcuts_tab(
         let hint = if thai {
             "คลิกปุ่มคีย์ลัดแล้วกดปุ่มใหม่ (Esc เพื่อยกเลิก)"
         } else {
-            "Click any shortcut pill and press a key combo (Esc cancels global capture)."
+            "Click a shortcut, then press the new keys."
         };
         ui.label(RichText::new(hint).color(tokens::MUTED));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let lbl = if thai {
                 "คืนค่าเริ่มต้นทั้งหมด"
             } else {
-                "Reset all"
+                "Reset all shortcuts"
             };
             if ui.button(lbl).clicked() {
                 let d = Settings::default();
@@ -71,12 +72,12 @@ pub fn show_shortcuts_tab(
     ui.add_space(6.0);
 
     let sections = [
-        ("Global Hotkeys", "ปุ่มลัดระบบ (Global)", GLOBAL_ROWS),
-        ("Capture Bar", "แถบเลือกโหมด", BAR_ROWS),
+        ("Shortcuts anywhere", "ปุ่มลัดระบบ (Global)", GLOBAL_ROWS),
+        ("Capture bar", "แถบเลือกโหมด", BAR_ROWS),
         ("Editor", "หน้าต่าง Editor", EDITOR_ROWS),
     ];
     for (en_title, th_title, rows) in sections {
-        tokens::card_frame().show(ui, |ui| {
+        card(ui, |ui| {
             ui.strong(if thai { th_title } else { en_title });
             ui.add_space(4.0);
             for &slot in rows {
@@ -106,7 +107,11 @@ fn show_row(
     ui.horizontal(|ui| {
         fields::drawn(ui, slot.field());
         let label = field_label(slot.field(), thai);
-        ui.add_sized([200.0, 22.0], egui::Label::new(label));
+        let layout = egui::Layout::right_to_left(egui::Align::Center);
+        ui.allocate_ui_with_layout(egui::vec2(200.0, 24.0), layout, |ui| {
+            ui.set_min_width(200.0);
+            ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT_2));
+        });
         let pill = if is_rec {
             if thai {
                 "กดปุ่ม..."
@@ -209,7 +214,7 @@ fn show_warnings(
             if let Some(probe) = probe.filter(|_| windows_reserved(hk).is_none()) {
                 let (color, msg) = match (probe, thai) {
                     (Probe::Taken, true) => (tokens::ERROR, "  ! แอปอื่นใช้ปุ่มนี้อยู่"),
-                    (Probe::Taken, false) => (tokens::ERROR, "  ! Another app uses this key"),
+                    (Probe::Taken, false) => (tokens::ERROR, "  ! Another app uses this key. Close that app, or click the key and press another."),
                     (Probe::Unknown, true) => (tokens::WARN, "  * ตรวจไม่ได้ว่าปุ่มนี้ว่างไหม"),
                     (Probe::Unknown, false) => {
                         (tokens::WARN, "  * Could not check whether this key is free")
@@ -221,7 +226,7 @@ fn show_warnings(
                 let adv = if thai {
                     "  * หมายเหตุ: บน Windows 11 ปุ่ม PrintScreen อาจถูก Snipping Tool ดักจับไว้"
                 } else {
-                    "  * Note: Windows 11 may intercept PrintScreen unless disabled in settings."
+                    "  * If Windows opens its own tool instead, turn on \"Print Screen opens SnaprKaps\" above."
                 };
                 ui.colored_label(tokens::WARN, adv);
             }

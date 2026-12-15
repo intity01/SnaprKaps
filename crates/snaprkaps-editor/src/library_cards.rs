@@ -35,11 +35,12 @@ pub(crate) fn draw_empty(
             ui.strong(pick("ยังปิดบันทึกอัตโนมัติอยู่", "Auto-save is off"));
             let msg = pick(
                 "เปิดบันทึกอัตโนมัติในตั้งค่าเพื่อให้ภาพจับหน้าจอและวิดีโอเข้ามาแสดงที่นี่",
-                "Enable Auto-save in Settings so captures and recordings appear here automatically.",
+                "Turn it on and every screenshot shows up here. Clips always do.",
             );
             ui.label(RichText::new(msg).color(tokens::TEXT_2));
-            if ui.button(pick("เปิดตั้งค่า", "Open Settings")).clicked() {
-                *act = Some(LibraryAction::OpenSettings);
+            if ui.button(pick("เปิดตั้งค่า", "Open Files settings")).clicked()
+            {
+                *act = Some(LibraryAction::OpenFileSettings);
             }
         } else {
             ui.strong(pick("ยังไม่มีไฟล์ในโฟลเดอร์นี้", "No captures in this folder yet"));

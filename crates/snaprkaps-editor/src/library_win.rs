@@ -20,7 +20,7 @@ use crate::library_thumbs::ThumbPool;
 use crate::library_ui::{self, LibraryAction, LibraryUiState};
 use crate::prefs_win::destroy_on_err;
 use crate::view::Status;
-use crate::{cursor, output, place, tokens, ui, win};
+use crate::{cursor, output, place, prefs_ui, tokens, ui, win};
 
 pub struct LibraryView {
     pub hwnd: HWND,
@@ -207,6 +207,10 @@ impl LibraryView {
                 (self.host.new_record)();
             }
             LibraryAction::OpenSettings => (self.host.open_settings)(),
+            LibraryAction::OpenFileSettings => {
+                prefs_ui::request_tab(prefs_ui::SettingsTab::Files);
+                (self.host.open_settings)();
+            }
             LibraryAction::OpenFolder => {
                 if !self.host.folder.exists() {
                     let _ = std::fs::create_dir_all(&self.host.folder);

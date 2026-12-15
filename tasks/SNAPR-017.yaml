@@ -46,6 +46,8 @@ scope:
     - "crates/snaprkaps-app/src/rec/mod.rs"
     - "crates/snaprkaps-app/src/rec/picks.rs"
     - "crates/snaprkaps-core/src/a2.rs"
+    - "crates/snaprkaps-app/src/hotkey.rs"
+    - "crates/snaprkaps-editor/src/fields.rs"
     - "assets/icon/**"
     - "tasks/SNAPR-017.*"
     - "tasks/check_tests_exist.py"

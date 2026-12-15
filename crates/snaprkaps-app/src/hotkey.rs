@@ -149,7 +149,7 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
                 problems.push(if thai_ui() {
                     format!("ลงทะเบียนปุ่มลัด {key} ไม่ได้ (มีแอปอื่นใช้อยู่)")
                 } else {
-                    format!("Shortcut {key} could not be registered (already in use).")
+                    format!("Another app is using {key}. Close that app, or pick another key in Settings > Shortcuts.")
                 });
             }
         }
@@ -203,7 +203,7 @@ pub fn stage_rebind(
         if thai {
             format!("แอปอื่นใช้ปุ่ม {key} อยู่ ปุ่มเดิมยังใช้ได้")
         } else {
-            format!("Another app uses {key}. Your previous shortcuts still work.")
+            format!("Another app is using {key}, so your previous shortcut still applies. Close that app, or pick another key.")
         }
     })
 }

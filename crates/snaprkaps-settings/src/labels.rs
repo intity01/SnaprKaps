@@ -4,10 +4,10 @@
 const LABELS: [(&str, &str, &str); 48] = [
     (
         "replace_windows_keys",
-        "Replace the Windows capture keys",
+        "Print Screen opens SnaprKaps",
         "ใช้แทนตัวจับภาพของ Windows",
     ),
-    ("hotkey", "Capture (mode bar)", "จับภาพ (แถบเลือกโหมด)"),
+    ("hotkey", "Open the capture bar", "จับภาพ (แถบเลือกโหมด)"),
     ("hotkey_fullscreen", "Capture fullscreen", "จับเต็มหน้าจอทันที"),
     ("hotkey_repeat", "Repeat last region", "จับซ้ำพื้นที่ล่าสุด"),
     (
@@ -54,9 +54,9 @@ const LABELS: [(&str, &str, &str); 48] = [
     ("editor_keys.zoom_actual", "Zoom 100%", "ซูม 100%"),
     ("editor_keys.delete", "Delete selection", "ลบที่เลือก"),
     ("editor_keys.deselect", "Deselect", "ยกเลิกการเลือก"),
-    ("palette", "Palette", "จานสี"),
-    ("width", "Default stroke width", "ความหนาเส้นเริ่มต้น"),
-    ("autosave_folder", "Auto-save folder", "โฟลเดอร์บันทึกอัตโนมัติ"),
+    ("palette", "Editor colours", "จานสี"),
+    ("width", "Editor line width", "ความหนาเส้นเริ่มต้น"),
+    ("autosave_folder", "Screenshots folder", "โฟลเดอร์บันทึกอัตโนมัติ"),
     ("frame.padding", "Frame padding", "ระยะขอบของกรอบ"),
     (
         "frame.corner_radius",

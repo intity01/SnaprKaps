@@ -9,6 +9,7 @@ use crate::about_meta::{
     URL_ISSUES, URL_PRIVACY,
 };
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
+use crate::prefs_ui::rows::card;
 use crate::prefs_ui::SettingsState;
 use crate::tokens;
 
@@ -51,7 +52,7 @@ pub fn show_about_tab(
 }
 
 fn identity_card(ui: &mut egui::Ui, st: &mut SettingsState, thai: bool) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             if let Some(tex) = st.about.icon_texture(ui.ctx()) {
                 ui.image(egui::load::SizedTexture::new(
@@ -81,7 +82,7 @@ fn version_and_links_card(
     host: &PrefsHost,
     thai: bool,
 ) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             let arch = std::env::consts::ARCH;
             ui.strong(format!(
@@ -147,7 +148,7 @@ fn version_and_links_card(
 }
 
 fn license_card(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             let lic_lbl = if thai {
                 format!("สัญญาอนุญาต: {LICENSE_SPDX}")
@@ -187,7 +188,7 @@ fn license_card(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, tha
 }
 
 fn tools_card(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         if let Some(p) = &host.settings_path {
             ui.horizontal_wrapped(|ui| {
                 ui.label(

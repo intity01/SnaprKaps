@@ -1,7 +1,7 @@
 //! The toast after a capture: a thumbnail in the bottom-right corner of the monitor where the
 //! selection ended. It never takes focus, is left out of captures, hides after a few seconds
 //! (not while the pointer is on it), and a click opens the image in the editor. After the
-//! editor saves a file, the toast shows that file instead and a click shows it in Explorer.
+//! editor saves a file, the toast shows that file instead and a click opens it or its folder.
 //! While the pointer is on any toast, a button in its corner closes it; so does a right click.
 //!
 //! Plain GDI on the UI thread, so nothing of the editor or egui loads until the first click.
@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use snaprkaps_settings::{NoticeClick, RecordOptions};
+use snaprkaps_settings::NoticeClick;
 
 use snaprkaps_annotate::Image;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -118,17 +118,11 @@ impl Toast {
         with_state(|s| s.opens = Some(capture));
     }
 
-    /// Shows a file the editor saved: its thumbnail, name and folder. A click shows it in
-    /// Explorer.
-    pub fn show_saved(&self, image: Image, path: PathBuf, at: POINT) {
+    /// Shows a saved screenshot or clip: its thumbnail, name and folder. A click opens what
+    /// Settings > Record > "Clicking the notice" says: the file, or its folder in Explorer.
+    pub fn show_saved(&self, image: Image, path: PathBuf, at: POINT, click: NoticeClick) {
         self.present(Rc::new(image), Some(path), at);
-    }
-
-    /// Shows a finished clip; a click opens what Settings > Record > "Clicking the notice
-    /// opens" says: the clip itself or its folder.
-    pub fn show_clip(&self, image: Image, path: PathBuf, at: POINT, r: &RecordOptions) {
-        self.present(Rc::new(image), Some(path), at);
-        with_state(|s| s.saved_opens_file = notice_opens_file(r.notice_click));
+        with_state(|s| s.saved_opens_file = notice_opens_file(click));
     }
 
     pub fn show_notice(&self, title: impl Into<String>, body: impl Into<String>, at: POINT) {
@@ -214,9 +208,24 @@ fn hide(hwnd: HWND) {
     });
 }
 
-/// Whether clicking a clip's notice opens the clip (rather than its folder).
-pub(crate) fn notice_opens_file(c: NoticeClick) -> bool {
+/// Whether clicking a saved file's notice opens the file (rather than its folder).
+fn notice_opens_file(c: NoticeClick) -> bool {
     c == NoticeClick::Clip
+}
+
+/// An error from Windows with what to do about it.
+pub fn with_next_step(error: &str) -> String {
+    let e = error.to_ascii_lowercase();
+    let step = if e.contains("80070005") || e.contains("access is denied") {
+        "Windows does not let SnaprKaps write there. Choose another clips folder in Settings > Record."
+    } else if e.contains("80070070") || e.contains("not enough space") {
+        "The disk is full. Free some space, or choose another clips folder in Settings > Record."
+    } else if e.contains("80070003") || e.contains("cannot find the path") {
+        "The clips folder is missing. Choose another in Settings > Record."
+    } else {
+        "Try again. If it keeps happening, report it from Settings > About."
+    };
+    format!("{step}\n{error}")
 }
 
 #[cfg(test)]
@@ -227,6 +236,14 @@ mod notice_tests {
     fn notice_click_follows_the_record_setting() {
         assert!(notice_opens_file(NoticeClick::Clip));
         assert!(!notice_opens_file(NoticeClick::Folder));
-        assert!(notice_opens_file(RecordOptions::default().notice_click));
+        let default = snaprkaps_settings::RecordOptions::default();
+        assert!(notice_opens_file(default.notice_click));
+    }
+
+    #[test]
+    fn notice_click_errors_say_what_to_do_next() {
+        let full = with_next_step("There is not enough space on the disk. (0x80070070)");
+        assert!(full.starts_with("The disk is full.") && full.contains("0x80070070"));
+        assert!(with_next_step("odd").contains("Settings > About"));
     }
 }

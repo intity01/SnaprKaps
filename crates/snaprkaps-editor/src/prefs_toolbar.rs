@@ -17,9 +17,10 @@ pub const TABS: [(SettingsTab, &str); 6] = [
     (SettingsTab::About, "About"),
 ];
 
-/// White at 9% (the chosen tab) and 5% (hover), premultiplied.
-const PLATE: Color32 = Color32::from_rgba_premultiplied(23, 23, 23, 23);
-const HOVER: Color32 = Color32::from_rgba_premultiplied(13, 13, 13, 13);
+/// White at 9% (the chosen tab and its ears) and 5% (hover) over the window's fill, as solid
+/// colours: the renderer blends in linear light, where those alphas all but vanish.
+pub const PLATE: Color32 = Color32::from_rgb(0x41, 0x41, 0x46);
+pub const HOVER: Color32 = Color32::from_rgb(0x38, 0x38, 0x3D);
 const TAB_W: f32 = 80.0;
 const TAB_H: f32 = 54.0;
 const GAP: f32 = 4.0;
@@ -57,6 +58,10 @@ pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab) {
                 egui::FontId::proportional(12.5),
                 fg,
             );
+            if resp.has_focus() {
+                let ring = Stroke::new(1.0_f32, tokens::TEXT);
+                p.rect_stroke(r, CornerRadius::same(9), ring, egui::StrokeKind::Inside);
+            }
             if resp.clicked() {
                 *current = tab;
             }

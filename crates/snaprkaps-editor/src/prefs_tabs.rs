@@ -1,9 +1,7 @@
 //! Individual Settings tabs backed by shared widgets in `prefs_widgets.rs`.
 
 use egui::RichText;
-use snaprkaps_settings::{
-    can_toggle, is_checked, needs_system_settings_link, status_text, Settings,
-};
+use snaprkaps_settings::{can_toggle, is_checked, status_text, Settings};
 use windows::Win32::Foundation::HWND;
 
 use crate::dialogs;
@@ -11,7 +9,7 @@ use crate::fields;
 use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::PrefsHost;
 use crate::prefs_pins::pinned_apps_card;
-use crate::prefs_ui::record::row;
+use crate::prefs_ui::rows::{card, check, row};
 use crate::prefs_ui::{see_also, SettingsState, SettingsTab};
 use crate::prefs_widgets::{borderless_card, frame_card};
 use crate::tokens;
@@ -24,7 +22,7 @@ pub fn show_capture_tab(
     st: &mut SettingsState,
     host: &PrefsHost,
 ) {
-    bar_card(ui, &mut settings.bar, false);
+    bar_card(ui, &mut settings.bar);
     ui.add_space(8.0);
     pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, false);
     ui.add_space(8.0);
@@ -45,10 +43,16 @@ pub fn show_files_tab(
     settings: &mut Settings,
     st: &mut SettingsState,
 ) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.strong("Screenshots");
         fields::drawn(ui, "autosave");
-        ui.checkbox(&mut settings.autosave, "Auto-save every screenshot");
+        row(ui, "Auto-save", |ui| {
+            check(
+                ui,
+                &mut settings.autosave,
+                "Save every screenshot to the folder",
+            );
+        });
         fields::drawn(ui, "autosave_folder");
         row(ui, "Screenshots folder", |ui| {
             let folder = settings
@@ -71,7 +75,7 @@ pub fn show_files_tab(
         );
     });
     ui.add_space(8.0);
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.strong("Editor");
         fields::drawn(ui, "width");
         row(ui, "Line width", |ui| {
@@ -105,33 +109,30 @@ pub fn default_folder(thai: bool) -> &'static str {
     }
 }
 
-pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai: bool) {
-    tokens::card_frame().show(ui, |ui| {
-        let mut checked = is_checked(&st.startup_state);
-        let lbl = if thai {
-            "เปิด SnaprKaps เมื่อเริ่ม Windows"
-        } else {
-            "Start SnaprKaps with Windows"
-        };
-        ui.add_enabled_ui(can_toggle(&st.startup_state), |ui| {
-            if ui.checkbox(&mut checked, lbl).changed() {
-                st.startup_desired = checked;
-                match (host.set_startup)(checked) {
-                    Ok(new_state) => st.startup_state = new_state,
-                    Err(e) => st.status = Some(Err(e)),
+pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost) {
+    card(ui, |ui| {
+        row(ui, "Start", |ui| {
+            let mut checked = is_checked(&st.startup_state);
+            ui.add_enabled_ui(can_toggle(&st.startup_state), |ui| {
+                if check(ui, &mut checked, "Start SnaprKaps with Windows").changed() {
+                    st.startup_desired = checked;
+                    match (host.set_startup)(checked) {
+                        Ok(new_state) => st.startup_state = new_state,
+                        Err(e) => st.status = Some(Err(e)),
+                    }
                 }
-            }
+            });
         });
-        ui.label(RichText::new(status_text(&st.startup_state, thai)).color(tokens::MUTED));
-        if needs_system_settings_link(&st.startup_state) {
-            let link = if thai {
-                "เปิดหน้า Startup ของ Windows"
-            } else {
-                "Open Windows Startup Settings"
-            };
-            if ui.link(link).clicked() {
+        let status = status_text(&st.startup_state, false);
+        if !status.is_empty() {
+            row(ui, "", |ui| {
+                ui.label(RichText::new(status).color(tokens::MUTED));
+            });
+        }
+        row(ui, "", |ui| {
+            if ui.button("Open Windows startup apps").clicked() {
                 (host.open_windows_startup)();
             }
-        }
+        });
     });
 }

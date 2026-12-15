@@ -23,7 +23,7 @@ pub mod tests {
     use windows::Win32::Foundation::HWND;
 
     use crate::prefs_bridge::PrefsHost;
-    use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
+    use crate::prefs_keys::KeyManagerState;
     use crate::prefs_slots::KeySlot;
     use crate::prefs_ui::{draw_tab, toolbar::TABS, SettingsState};
 
@@ -31,7 +31,7 @@ pub mod tests {
     #[derive(Clone, Default)]
     pub struct Drawn(pub Vec<&'static str>);
 
-    fn host() -> PrefsHost {
+    pub fn host() -> PrefsHost {
         PrefsHost {
             settings_path: None,
             settings: Settings::default(),

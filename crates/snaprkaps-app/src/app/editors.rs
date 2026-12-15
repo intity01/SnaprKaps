@@ -59,7 +59,8 @@ impl App {
             let mut at = POINT::default();
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
-            self.toast.show_saved(img, path, at);
+            let click = self.settings.record.notice_click;
+            self.toast.show_saved(img, path, at, click);
         }
     }
 }

@@ -10,6 +10,7 @@ use windows::Win32::Foundation::HWND;
 use crate::dialogs;
 use crate::fields;
 use crate::prefs_bridge::{AppCandidate, AppPicture};
+use crate::prefs_ui::rows::card;
 use crate::tokens;
 
 const ICON: f32 = 16.0;
@@ -23,7 +24,7 @@ pub fn pinned_apps_card(
     thai: bool,
 ) {
     let pick = |th: &'static str, en: &'static str| if thai { th } else { en };
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.strong(pick("แอปที่ปักหมุด", "Pinned apps"));
             if ui.button(pick("รีเฟรช", "Refresh")).clicked() {

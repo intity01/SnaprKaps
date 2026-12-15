@@ -6,10 +6,13 @@ use std::ffi::c_void;
 use snaprkaps_annotate::Image;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DwmEnableBlurBehindWindow, DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMWA_CAPTION_COLOR,
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWM_BB_BLURREGION,
+    DWM_BB_ENABLE, DWM_BLURBEHIND,
 };
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    CreateRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromPoint, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW};
@@ -103,6 +106,36 @@ fn with_panel((w, h): (i32, i32), ppp: f32, max: (i32, i32)) -> (i32, i32) {
 
 fn colorref(c: egui::Color32) -> COLORREF {
     COLORREF(c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16)
+}
+
+/// Puts Mica behind the window and lets its pixels' alpha show it. `false` before Windows 11
+/// 22H2, where the window has to stay opaque. With "Transparency effects" off, Windows draws
+/// its own solid colour in place of Mica.
+pub fn mica(hwnd: HWND) -> bool {
+    let kind = DWMSBT_MAINWINDOW;
+    // SAFETY: each pointer is to a live local of the size passed; the region is freed here.
+    unsafe {
+        let set = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            std::ptr::from_ref(&kind).cast(),
+            4,
+        );
+        if set.is_err() {
+            return false;
+        }
+        // An empty blur region turns on per-pixel alpha without any blur of its own.
+        let region = CreateRectRgn(0, 0, -1, -1);
+        let alpha = DWM_BLURBEHIND {
+            dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+            fEnable: true.into(),
+            hRgnBlur: region,
+            ..Default::default()
+        };
+        let on = DwmEnableBlurBehindWindow(hwnd, &alpha).is_ok();
+        let _ = DeleteObject(region.into());
+        on
+    }
 }
 
 /// A dark title bar in the toolbar's colour (Windows 11; older builds ignore the colours).

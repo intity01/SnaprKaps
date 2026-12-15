@@ -9,6 +9,7 @@ use windows::Win32::Foundation::HWND;
 
 use crate::fields;
 use crate::frame_preview::draw_frame_preview;
+use crate::prefs_ui::rows::{card, check};
 use crate::{frame_swatches, tokens};
 
 pub fn frame_card(
@@ -18,7 +19,7 @@ pub fn frame_card(
     full_controls: bool,
     thai: bool,
 ) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         frame_controls(ui, hwnd, style, full_controls, false, thai);
         ui.add_space(6.0);
         draw_frame_preview(ui, style);
@@ -41,7 +42,7 @@ pub fn frame_controls(
         (false, true) => "ใส่กรอบอัตโนมัติ",
         (false, false) => "Frame every capture",
     };
-    let cb = ui.checkbox(&mut style.enabled, enabled_lbl);
+    let cb = check(ui, &mut style.enabled, enabled_lbl);
     if compact {
         cb.on_hover_text(if thai {
             "มีผลกับภาพนี้เท่านั้น ใส่กรอบตอนคัดลอกหรือบันทึก"
@@ -111,7 +112,8 @@ pub fn frame_controls(
             }),
         );
         fields::drawn(ui, "frame.window_bar");
-        ui.checkbox(
+        check(
+            ui,
             &mut style.window_bar,
             if thai {
                 "แถบหัวหน้าต่าง"
@@ -128,16 +130,16 @@ pub fn borderless_card(
     request: &dyn Fn() -> Result<(), String>,
     thai: bool,
 ) {
-    tokens::card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         let heading = if thai {
             "สิทธิ์จับภาพหน้าต่างแบบไร้ขอบ (Windows 11)"
         } else {
-            "Borderless Window Capture Permission (Windows 11)"
+            "Yellow border"
         };
         let desc = if thai {
             "เมื่อเปิดสิทธิ์นี้ Windows จะไม่ใส่กรอบสีเหลืองรอบหน้าต่างระหว่างจับภาพเฉพาะแอป"
         } else {
-            "Allows Windows Graphics Capture to capture windows without the yellow border."
+            "Windows draws a yellow border around a window while it is captured. Windows 11 lets you turn it off."
         };
         ui.strong(heading);
         ui.label(RichText::new(desc).color(tokens::TEXT_2));
@@ -145,13 +147,13 @@ pub fn borderless_card(
             let btn = if thai {
                 "ขอสิทธิ์ไร้กรอบจาก Windows"
             } else {
-                "Grant borderless access"
+                "Hide the yellow border Windows adds"
             };
             if ui.button(btn).clicked() {
                 let ok_msg = if thai {
                     "อัปเดตสิทธิ์แล้ว"
                 } else {
-                    "Access updated"
+                    "Windows will leave the border out"
                 };
                 *status = Some(request().map(|()| ok_msg.into()));
             }

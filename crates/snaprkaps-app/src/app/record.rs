@@ -183,7 +183,7 @@ impl App {
             Ok(ctrl) => self.record = Some(ctrl),
             Err(e) => self.show_record_notice(
                 host::pick("เริ่มบันทึกหน้าจอไม่ได้", "Could not open recorder"),
-                &e.to_string(),
+                &crate::toast::with_next_step(&e.to_string()),
             ),
         }
     }
@@ -260,16 +260,14 @@ impl App {
                 let mut at = POINT::default();
                 // SAFETY: plain query with live pointer.
                 let _ = unsafe { GetCursorPos(&mut at) };
-                self.toast
-                    .show_clip(out.thumbnail, out.path, at, &self.settings.record);
+                let click = self.settings.record.notice_click;
+                self.toast.show_saved(out.thumbnail, out.path, at, click);
             }
             Err(msg) if msg == "Recording cancelled" => {}
-            Err(msg) => {
-                self.show_record_notice(
-                    host::pick("บันทึกหน้าจอไม่สำเร็จ", "Screen recording failed"),
-                    &msg,
-                );
-            }
+            Err(msg) => self.show_record_notice(
+                host::pick("บันทึกหน้าจอไม่สำเร็จ", "Screen recording failed"),
+                &crate::toast::with_next_step(&msg),
+            ),
         }
     }
 
