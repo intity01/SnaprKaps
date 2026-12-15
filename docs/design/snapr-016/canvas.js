@@ -1,28 +1,29 @@
 {
 const P = {
-  region:'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4', window:'M3 4h14v12H3zM3 7h14', full:'M2 4h16v11H2zM7 18h6',
-  mic:'M10 3a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-5 0v-4A2.5 2.5 0 0 1 10 3zM5 9.5a5 5 0 0 0 10 0M10 14.5V17',
-  micoff:'M10 3a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-5 0v-4A2.5 2.5 0 0 1 10 3zM5 9.5a5 5 0 0 0 10 0M10 14.5V17M3 3l14 14',
-  spk:'M3 8h3l4-3v10l-4-3H3zM13 7.5a3.5 3.5 0 0 1 0 5M15 5a7 7 0 0 1 0 10', pause:'M7 4v12M13 4v12', stop:'M5 5h10v10H5z',
-  pen:'M4 16l2.5-.5L15 7l-2-2-8.5 8.5zM12 6l2 2', x:'M5 5l10 10M15 5L5 15', arrow:'M4 16L15 5M8 5h7v7', rect:'M4 5h12v10H4z',
-  text:'M5 5h10M10 5v11', sel:'M5 3l9 6-4 1-2 4z', hl:'M4 16h12M6 12l6-8 3 2-6 8z', step:'M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM9 7l1.5-1v8',
-  blur:'M4 4h3v3H4zM9 4h3v3H9zM14 4h2v3h-2zM4 9h3v3H4zM9 9h3v3H9zM4 14h3v2H4z', trash:'M5 6h10M8 6V4h4v2M6 6l1 10h6l1-10',
-  folder:'M3 6h5l2 2h7v8H3z', search:'M9 4a5 5 0 1 0 0 10a5 5 0 0 0 0-10zM13 13l4 4', chev:'M6 8l4 4 4-4', updown:'M7 8l3-3 3 3M7 12l3 3 3-3', monitor:'M3 4h14v10H3zM8 17h4',
-  copy:'M7 7h9v9H7zM4 13V4h9', frame:'M3 3h14v14H3zM6 6h8v8H6z', ocr:'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 8h6M10 8v5',
-  rec:'M10 4a6 6 0 1 0 0 12a6 6 0 0 0 0-12z', keys:'M2 6h16v9H2zM5 9h1M8 9h1M11 9h1M14 9h1M6 12h8',
+  // one icon family: 20 grid, 1.5 stroke, square corners, butt ends; drawn sharp, never filled (the bear logo is the only picture)
+  region:'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4', window:'M3 4h14v12H3zM3 7.5h14', full:'M2.5 3.5h15v11h-15zM6 6.5h8v5H6zM7 17.5h6', monitor:'M2.5 3.5h15v11h-15zM7 17.5h6',
+  mic:'M7.5 5.5a2.5 2.5 0 0 1 5 0v4a2.5 2.5 0 0 1-5 0zM4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3',
+  micoff:'M7.5 5.5a2.5 2.5 0 0 1 5 0v4a2.5 2.5 0 0 1-5 0zM4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3M3 3l14 14',
+  spk:'M3 7.5h3l4-3.5v12l-4-3.5H3zM13 7a4 4 0 0 1 0 6M15 4.5a7.5 7.5 0 0 1 0 11', pause:'M7 4v12M13 4v12', stop:'M5 5h10v10H5z',
+  pen:'M4 16l1-4 8.5-8.5 3 3L8 15zM11.5 5.5l3 3', x:'M5 5l10 10M15 5L5 15', arrow:'M4 16L16 4M9 4h7v7', rect:'M3 5h14v10H3z',
+  text:'M4 4h12M10 4v12M7 16h6', sel:'M5 3v13l3.5-3.5 2.5 5 2-1-2.5-5H15z', hl:'M5 13l7-9 4 3-7 9H5zM3 18h14', step:'M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM8.5 7.5L10.5 6v8',
+  blur:'M3 3h4v4H3zM13 3h4v4h-4zM8 8h4v4H8zM3 13h4v4H3zM13 13h4v4h-4z', trash:'M3.5 5.5h13M8 5.5V3h4v2.5M5.5 5.5l1 11.5h7l1-11.5',
+  folder:'M2.5 5h5.5l2 2h7.5v9h-15z', search:'M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM12.5 12.5L17 17', chev:'M6 8l4 4 4-4', updown:'M7 8l3-3 3 3M7 12l3 3 3-3',
+  copy:'M7 7h10v10H7zM13 7V3H3v10h4', frame:'M3 3h14v14H3zM6 6h8v8H6z', ocr:'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 7.5h6M10 7.5V13',
+  rec:'M10 4a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM10 8a2 2 0 1 0 0 4a2 2 0 0 0 0-4z', keys:'M2 5h16v10H2zM5 8h2M9 8h2M13 8h2M6 12h8',
   gear:'M10 7a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM10 2v3M10 15v3M2 10h3M15 10h3M4.3 4.3l2.1 2.1M13.6 13.6l2.1 2.1M4.3 15.7l2.1-2.1M13.6 6.4l2.1-2.1',
-  info:'M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM10 9v5M10 6.5v.5', save:'M4 4h10l2 2v10H4zM7 4v4h6V4M7 16v-5h6v5', min:'M5 10h10', max:'M5 5h10v10H5z',
-  video:'M3 5h10v10H3zM13 9l4-3v8l-4-3'
+  info:'M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM10 9v5M10 6v1.5', save:'M3 3h11l3 3v11H3zM6 3v4h7V3M6 17v-6h8v6', min:'M5 10h10', max:'M5 5h10v10H5z',
+  video:'M2.5 5h11v10h-11zM13.5 8.5l4-2.5v8l-4-2.5'
 };
-const I = (n, s = 16) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const I = (n, s = 20) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 // Round 2: three mixes of "smoked lens" (thin dark glass) and "frosted slab" (thick, heavy frost), owner verdict 2026-12-15.
 const D = [
-  {id:'a', num:'1', name:'Dusk & Frost', form:'capsule',
-   thesis:'Small floating bars are thin smoked glass so your work shows through; big windows are thick frosted slabs so every word stays easy to read.',
-   facts:[['Material', 'Smoked capsule bars, frosted windows'], ['Signature', 'A warm yellow glow under whatever is active'], ['Motion', 'Bars condense in 160 ms; windows never move'],
-          ['Build', 'Bars: DWM Acrylic popup. Capture bar: D2D blur. Windows: Mica + egui']],
-   chips:[['Ground','#18181B'],['Smoke','rgb(26 26 30/.72)'],['Frost','rgb(44 44 50/.9)'],['Text','#E6E3DC'],['Muted','#9C9991'],['Yellow','#FFC93C'],['Live','#FF7A66']]},
+  {id:'a', num:'1', name:'Dusk & Frost', form:'capsule', logo:true, picked:true,
+   thesis:'Small floating bars are a thin smoked lens inside a soft frosted rim, so your work shows through; big windows are thick frosted slabs, so every word stays easy to read.',
+   facts:[['Material', 'Smoked core with a frosted rim; frosted windows'], ['Signature', 'The bear is the grip of every bar; the chosen tab wears its ears'], ['Icons', 'One sharp family: 20 grid, 1.5 stroke, square corners'],
+          ['Motion', 'Bars condense in 160 ms; windows never move; nothing glows'], ['Build', 'Bars: DWM Acrylic popup. Capture bar: D2D blur. Windows: Mica + egui']],
+   chips:[['Ground','#18181B'],['Smoke','rgb(26 26 30/.72)'],['Rim','rgb(255 255 255/.1)'],['Frost','rgb(46 46 52/.86)'],['Text','#E6E3DC'],['Muted','#9C9991'],['Yellow','#FFC93C'],['Live','#FF7A66']]},
   {id:'b', num:'2', name:'Pebbles', form:'islands',
    thesis:'Every group of controls floats as its own soft frosted pebble, so a bar reads at a glance and feels as friendly as the widgets on a phone.',
    facts:[['Material', 'Round frosted pebbles with a smoky tint'], ['Signature', 'A round yellow Record pebble'], ['Motion', 'Pebbles slide together into one bar when recording starts'],
@@ -49,6 +50,7 @@ const MAP = {
 };
 
 const G = (d, cls, style, inner) => `<div class="glass ${cls}" style="${style}">${inner}</div>`;
+const grip = d => d.logo ? `<span class="grip" title="SnaprKaps: drag to move"><img src="logo-20.svg" alt="" width="20" height="20"></span>` : '';
 const tip = t => `<span class="tip">${t}</span>`;
 // icon-first button: label only when given; tooltip text goes to title + aria-label
 const btn = (ic, name, t = '', x = '', extra = '') => `<button type="button" class="btn ${t ? '' : 'icon'} ${x}" title="${name}" aria-label="${name}">${ic ? I(ic) : ''}${t ? `<span>${t}</span>` : ''}${extra}</button>`;
@@ -96,20 +98,20 @@ function backdrop(kind) {
 }
 
 const setupBar = (d, top, w) => bar(d, cx(top, w), [
-  btn('region', 'Change area'),
+  grip(d) + btn('region', 'Change area'),
   seg([['', 'MP4 video', 'MP4'], ['', 'GIF', 'GIF']], 0) + btn('', 'Size and frame rate', '1080p 30', 'opt', I('chev', 14)),
   btn('spk', 'System sound: on', '', 'on') + btn('micoff', 'Microphone: off', '', 'off', tip('Microphone: off')),
   recBtn(d, false),
   btn('x', 'Close')]);
 const liveBar = (d, top, w) => bar(d, cx(top, w), [
-  `<span class="time"><i class="dot"></i>00:12.4</span>${meter}`,
+  grip(d) + `<span class="time"><i class="dot"></i>00:12.4</span>${meter}`,
   btn('pause', 'Pause') + btn('pen', 'Draw') + btn('mic', 'Microphone'),
   recBtn(d, true),
   btn('trash', 'Discard')], 'live');
 const sel = (x, y, w, h, dim) => `<div class="selr ${dim ? 'dim' : ''}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><i class="cmk tl"></i><i class="cmk tr"></i><i class="cmk bl"></i><i class="cmk br"></i></div>`;
 const apps = [['C', '#5BA3F5', '#0E1A2B', 'Chrome'], ['F', '#F2C14E', '#2A1E05', 'Figma'], ['N', '#7FD18B', '#0D2412', 'Notepad']].map(([l, bg, fg, n]) => `<span class="app" title="${n}" style="background:${bg};color:${fg}">${l}</span>`).join('');
 const toolbar = (d, top, w) => bar(d, cx(top, w), [
-  seg([['region', 'Area'], ['window', 'Window'], ['full', 'Full screen']], 0),
+  grip(d) + seg([['region', 'Area'], ['window', 'Window'], ['full', 'Full screen']], 0),
   apps,
   seg([['monitor', 'Screen 1', '1'], ['monitor', 'Screen 2', '2']], 0),
   btn('rec', 'Record this area') + btn('ocr', 'Copy text'),
@@ -130,7 +132,7 @@ const pop = t => `<span class="pop">${t}${I('updown', 14)}</span>`;
 const tg = (on, name) => `<span class="tg ${on ? 'on' : ''}" role="img" aria-label="${name}: ${on ? 'on' : 'off'}"></span>`;
 const sg = (items, on) => `<span class="seg2">${items.map((t, k) => `<button type="button" class="${k === on ? 'sel' : ''}">${t}</button>`).join('')}</span>`;
 const fr = (id, lb, ctl) => `<div class="fr" data-setting="${id}"><span class="fl">${lb}:</span><span class="fc">${ctl}</span></div>`;
-const winBar = (t, center) => `<div class="tbar ${center ? 'c' : ''}"><span class="tt">${t}</span><span class="wb"><span>${I('min', 14)}</span><span>${I('max', 14)}</span><span>${I('x', 14)}</span></span></div>`;
+const winBar = (t, center, d) => `<div class="tbar ${center ? 'c' : ''}">${d && d.logo ? '<img class="wlogo" src="logo-16.svg" alt="" width="16" height="16">' : ''}<span class="tt">${t}</span><span class="wb"><span>${I('min', 14)}</span><span>${I('max', 14)}</span><span>${I('x', 14)}</span></span></div>`;
 const preview = d => `<div class="pv content" aria-label="Live preview">${sel(30, 22, 200, 104)}<span class="pvl">1920 × 1080 · 30 fps</span>` +
   bar(d, 'left:50%;top:140px;transform:translateX(-50%)', [btn('region', 'Change area'), btn('spk', 'System sound') + btn('micoff', 'Microphone'), recBtn(d, false)], 'mini') + `</div>`;
 
@@ -149,20 +151,20 @@ function boardSettings(d, bd) {
     <div class="form wide">${fr('clips-folder', 'Clips folder', `<span class="path">Videos\\SnaprKaps</span><span class="pop">${I('folder', 14)}Change</span>`)}
       ${fr('toast-click', 'Clicking the notice opens', pop('The clip'))}</div>
   </div>`;
-  return backdrop(bd) + `<div class="win mica set" data-scope="settings-${d.id}" style="left:110px;top:30px;width:740px;height:660px">${winBar('Record', true)}${tabs}${body}</div>`;
+  return backdrop(bd) + `<div class="win mica set" data-scope="settings-${d.id}" style="left:110px;top:30px;width:740px;height:660px">${winBar('Record', true, d)}${tabs}${body}</div>`;
 }
 
 function boardEditor(d, bd) {
   const tools = [['sel', 'Select'], ['arrow', 'Arrow'], ['rect', 'Box'], ['pen', 'Pen'], ['hl', 'Highlighter'], ['text', 'Text'], ['step', 'Step number'], ['blur', 'Blur']];
   const thumbs = ['#c9d6e8', '#e9dcc4', '#2c3440', '#f3f3f3', '#5a7a5f', '#d8c7e6', '#3b2f2a', '#e6e2d6'].map((c, k) => `<div class="th content"><i style="background:${c}"></i><span>${k < 3 ? 'Today' : 'Yesterday'} ${14 - k}:0${k}</span></div>`).join('');
   return backdrop(bd) +
-    `<div class="win mica" style="left:20px;top:20px;width:610px;height:500px">${winBar('Editor · Shot 14:32')}<div class="canvas content">
+    `<div class="win mica" style="left:20px;top:20px;width:610px;height:500px">${winBar('Editor · Shot 14:32', false, d)}<div class="canvas content">
       <div class="shot"><b>Price quote</b>Item 1: meeting table set × 2<br>Item 2: office chair × 12<br>Delivery within 14 days of approval<br>Prices include VAT
         <i class="anno" style="left:14px;top:40px;width:250px;height:28px"></i><i class="stepn" style="left:270px;top:42px">1</i></div>
       ${bar(d, 'left:50%;top:12px;transform:translateX(-50%)', [tools.map(([ic, n], k) => btn(ic, n, '', k === 1 ? 'sel' : '')).join('')])}
       ${bar(d, 'left:50%;bottom:12px;transform:translateX(-50%)', [`<button type="button" class="btn pri" title="Copy">${I('copy')}<span>Copy</span></button>`, btn('save', 'Save as file') + btn('frame', 'Frame') + btn('ocr', 'Copy text')])}
     </div></div>` +
-    `<div class="win mica" style="left:650px;top:20px;width:290px;height:500px">${winBar('Library')}<div class="lib content"><div class="thumbs" style="padding-top:62px">${thumbs}</div>
+    `<div class="win mica" style="left:650px;top:20px;width:290px;height:500px">${winBar('Library', false, d)}<div class="lib content"><div class="thumbs" style="padding-top:62px">${thumbs}</div>
       ${bar(d, 'left:8px;right:8px;top:8px', [btn('search', 'Search', 'Search'), seg([['', 'Screenshots', 'Shots'], ['', 'Clips', 'Clips']], 0)], 'spread')}</div></div>`;
 }
 
@@ -188,7 +190,7 @@ function mapHTML() {
 
 function dirHTML(d, bd) {
   return `<section class="dir dir-${d.id}" id="dir-${d.id}" data-direction="${d.id}">
-  <div class="dh"><span class="letter">${d.num}</span><h2>${d.name}</h2><p class="thesis">${d.thesis}</p></div>
+  <div class="dh"><span class="letter">${d.num}</span><h2>${d.name}${d.picked ? ' <span class="picked">Picked · round 3</span>' : ''}</h2><p class="thesis">${d.thesis}</p></div>
   <div class="facts">${d.facts.map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}
   <span class="chips">${d.chips.map(([n, c]) => `<span class="chip"><i style="background:${c}"></i>${n}</span>`).join('')}</span></div>
   <div class="boards">${BOARDS.map(([k, t, fn, sz]) => `<figure class="board" data-board="${k}" style="margin:0"><h3>${t}</h3><div class="fit"><div class="stage ${sz}" data-bd-host="${k !== 'contrast'}">${fn(d, bd)}</div></div></figure>`).join('')}</div></section>`;
