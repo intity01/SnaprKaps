@@ -115,12 +115,28 @@
   const map = document.querySelector('[data-scope=map]');
   const secs = map ? [...map.querySelectorAll('[data-section]')].map(e => e.dataset.section).join(',') : '';
   if (secs !== 'capture,record,files,keys,general,about') add(`settings: map sections are "${secs}"`);
-  const navs = [...document.querySelectorAll('[data-scope^=settings] [data-nav]')].map(e => e.dataset.nav).sort().join(',');
-  if (navs !== 'search,sidebar,tabs') add(`settings: navigation models are "${navs}"`);
+  // owner's round-2 reference: icon tabs on top in every option, Windows caption buttons on the right
+  for (const s of document.querySelectorAll('[data-scope^=settings]')) {
+    const nav = s.querySelector('[data-nav]');
+    if (!nav || nav.dataset.nav !== 'toolbar') add(`settings: ${s.dataset.scope} has no top toolbar of tabs`);
+    else if (nav.querySelectorAll('svg').length < 6 || nav.getBoundingClientRect().top > s.querySelector('.sbody, .content').getBoundingClientRect().top) add(`settings: ${s.dataset.scope} tabs lack icons or sit below the content`);
+    const wb = s.querySelector('.wb'); if (!wb || wb.getBoundingClientRect().right < s.getBoundingClientRect().right - 2) add(`settings: ${s.dataset.scope} caption buttons are not on the right`);
+  }
 
   // R6: wording
   const txt = document.body.innerText;
   for (const w of ['Global Hotkeys', 'Borderless Window Capture Permission', 'shortcut pill', 'lorem', 'ipsum']) if (txt.toLowerCase().includes(w.toLowerCase())) add(`wording: "${w}" on the page`);
+  // English only (owner, round 2): no Thai script in text, titles or labels
+  const thai = /[\u0E00-\u0E7F]/;
+  if (thai.test(txt)) add(`wording: Thai text on the page ("${(txt.match(/[^\n]*[\u0E00-\u0E7F][^\n]*/) || [''])[0].trim().slice(0, 30)}")`);
+  for (const e of document.querySelectorAll('[title],[aria-label]')) if (thai.test((e.getAttribute('title') || '') + (e.getAttribute('aria-label') || ''))) { add('wording: Thai in a tooltip or label'); break; }
+  if (document.documentElement.lang !== 'en') add(`wording: page language is "${document.documentElement.lang}"`);
+  // icon-first floating bars: words only on the main action, times and short codes
+  for (const g of document.querySelectorAll('[data-board=record] .glass, [data-board=capture] .glass')) {
+    const words = [...g.querySelectorAll('.btn:not(.pri) > span:not(.tip)')].map(x => x.textContent.trim()).filter(t => /[a-z]{4,}/i.test(t));
+    if (words.length) add(`wording: bar buttons carry words (${words.slice(0, 3).join(', ')}) where an icon would do`);
+  }
+  for (const b of document.querySelectorAll('.btn.icon')) if (!b.title) add('wording: an icon button has no tooltip');
 
   // backdrop switch works
   if (C && C.setBackdrop) {

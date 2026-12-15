@@ -39,3 +39,11 @@ Ideas sorted into categories, then one direction per category:
   conservative) → glass fill → sheen → nested fills → text colour, and needs 4.5:1 (icons 3:1).
 - "Bigger is thicker": for any two glass pieces in a row, if one has more than twice the area, its blur must not be
   smaller.
+
+## Round 1 verdict and round 2 (2026-12-15)
+- Owner did not pick one. Likes A (smoked lens) and C (frosted slab); wants several creative, new, inviting, mass-market mixes of the two, logical for users.
+- Too much text: icons (with tooltips) where a symbol is enough. English only, app and canvas.
+- Settings: Apple-style top toolbar of icon tabs (owner sent a macOS prefs reference: icon+label tabs, right-aligned "Label:" rows, pop-ups, live preview left). Windows caption buttons stay on the right.
+- No alternate themes.
+- Contract amended to match: R1 (three A+C mixes), R5 (top icon toolbar in every option, no three-nav comparison), R6 (English, icon-first, no Thai on the page).
+- Round 2 directions: 1 Dusk & Frost (thin smoked bars, frosted windows), 2 Pebbles (each control group its own frosted pebble, round yellow Record), 3 Lens (smoked core in frosted bezel, shutter Record, yellow focus ring).
