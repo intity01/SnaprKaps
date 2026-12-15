@@ -97,8 +97,10 @@ impl App {
             ed.update_config(self.editor_config.clone());
         }
         crate::rec::set_countdown_seconds(new_settings.record.countdown_s);
-        if new_settings.record != self.settings.record {
-            self.last_rec_audio = config::start_audio(&new_settings.record);
+        // Only a new sound choice replaces what the recording bar was last left at.
+        let (new, old) = (&new_settings.record, &self.settings.record);
+        if (new.system_audio, new.mic) != (old.system_audio, old.mic) {
+            self.last_rec_audio = config::start_audio(new);
         }
         self.settings = new_settings.clone();
         self.sync_takeover();

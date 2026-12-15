@@ -124,7 +124,7 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
                 problems.push(if thai_ui() {
                     format!("แอปอื่นใช้ปุ่ม {wanted} อยู่ จึงใช้ {used} แทน")
                 } else {
-                    format!("{wanted} is already used by another app; using {used} instead.")
+                    format!("Another app is using {wanted}, so SnaprKaps uses {used}. Pick another key in Settings > Shortcuts.")
                 });
             } else {
                 let wanted = main_key.label();
@@ -132,7 +132,7 @@ pub fn register_initial(hwnd: HWND, settings: &Settings, problems: &mut Vec<Stri
                     format!("แอปอื่นใช้ปุ่ม {wanted} อยู่ จับภาพจากไอคอน tray ได้")
                 } else {
                     format!(
-                        "{wanted} is already used by another app. Use the tray icon to capture."
+                        "Another app is using {wanted}. Capture from the tray icon, or pick another key in Settings > Shortcuts."
                     )
                 });
             }
@@ -267,7 +267,7 @@ pub fn arm_try(hwnd: HWND, target: Option<Hotkey>) {
         crate::host::warn_async(if thai_ui() {
             format!("ปุ่มลัด {key} ใช้ไม่ได้แล้ว เพราะแอปอื่นนำไปใช้ระหว่างที่ลองกด")
         } else {
-            format!("Shortcut {key} stopped working: another app took it during Try.")
+            format!("Another app took {key} while you were trying it. Close that app, or pick another key in Settings > Shortcuts.")
         });
     }
 }

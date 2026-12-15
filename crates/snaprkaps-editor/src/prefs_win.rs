@@ -114,6 +114,7 @@ impl PrefsView {
         self.prefs.startup_state = (self.host.refresh_startup)();
         self.setup.startup_state = self.prefs.startup_state.clone();
         self.prefs.apps = (self.host.open_apps)();
+        self.prefs.picks = (self.host.record_picks)();
         if let Some(tab) = prefs_ui::take_requested_tab() {
             self.prefs.tab = tab;
         }

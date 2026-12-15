@@ -20,3 +20,5 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-12-15 | [A probe negative control is caught only when the expected reason is an exact element of reasons; ...](2026-12-15-a-probe-negative-control-is-caught-only-when-the.md) | SNAPR-016 | probe, negative-control |
 | 2026-12-15 | [Diff file gates against git merge-base HEAD <base>, not the base tip, when other sessions commit ...](2026-12-15-diff-file-gates-against-git-merge-base-head-base.md) | SNAPR-016 | git, scope |
 | 2026-12-15 | [Design interview round 1 must ask UI language, words vs icons on floating bars, and for a referen...](2026-12-15-design-interview-round-1-must-ask-ui-language-wo.md) | SNAPR-016 | design, interview |
+| 2026-12-15 | [egui on an sRGB render target blends low-alpha white in linear light, so a 5-9% white plate is ne...](2026-12-15-egui-on-an-srgb-render-target-blends-low-alpha-w.md) | SNAPR-017 | egui, ui |
+| 2026-12-15 | [Mica shows behind an HWND blt-model swap chain (DXGI_SWAP_EFFECT_DISCARD) after DwmEnableBlurBehi...](2026-12-15-mica-shows-behind-an-hwnd-blt-model-swap-chain-d.md) | SNAPR-017 | dwm, ui |

@@ -72,7 +72,19 @@ pub fn show(
         );
     });
     if *picks != before {
+        // The recording bar may have changed its picks since this window opened.
+        *picks = on_top_of((host.record_picks)(), picks);
         (host.set_record_picks)(picks.clone());
+    }
+}
+
+/// `latest` with the choices this tab shows; the rest (the bar's format) stays as it is.
+fn on_top_of(latest: RecordPicks, shown: &RecordPicks) -> RecordPicks {
+    RecordPicks {
+        size: shown.size.clone(),
+        mp4_fps: shown.mp4_fps,
+        gif_fps: shown.gif_fps,
+        ..latest
     }
 }
 
@@ -141,5 +153,26 @@ fn fps_choice(ui: &mut egui::Ui, fps: &mut Option<u32>, choices: &[u32; 2]) {
     segmented_numbers(ui, &mut now, choices, |f| format!("{f} fps"));
     if now != was {
         *fps = Some(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_here_keeps_the_format_picked_on_the_bar() {
+        let on_bar = RecordPicks {
+            format: Some("gif".into()),
+            ..Default::default()
+        };
+        let shown = RecordPicks {
+            format: Some("mp4".into()),
+            mp4_fps: Some(60),
+            ..Default::default()
+        };
+        let saved = on_top_of(on_bar, &shown);
+        assert_eq!(saved.format.as_deref(), Some("gif"));
+        assert_eq!(saved.mp4_fps, Some(60));
     }
 }

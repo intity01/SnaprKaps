@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::gfx::{Gpu, Surface};
 use crate::library_bridge::LibraryHost;
-use crate::library_data::{scan_both, LibraryItem, MediaKind};
+use crate::library_data::{scan_both, FilterKind, LibraryItem, MediaKind};
 use crate::library_thumbs::ThumbPool;
 use crate::library_ui::{self, LibraryAction, LibraryUiState};
 use crate::prefs_win::destroy_on_err;
@@ -212,10 +212,14 @@ impl LibraryView {
                 (self.host.open_settings)();
             }
             LibraryAction::OpenFolder => {
-                if !self.host.folder.exists() {
-                    let _ = std::fs::create_dir_all(&self.host.folder);
+                let folder = match self.ui.kind {
+                    FilterKind::Recordings => &self.host.clips_folder,
+                    _ => &self.host.folder,
+                };
+                if !folder.exists() {
+                    let _ = std::fs::create_dir_all(folder);
                 }
-                (self.host.open_external)(&self.host.folder);
+                (self.host.open_external)(folder);
             }
             LibraryAction::Refresh => {
                 self.thumbs.clear();
