@@ -20,3 +20,4 @@
 - Not taken from agy: resetting the bar's sound switches for every recording. The bar keeps them within one run on purpose, and a reset would drop a microphone switched on before picking another area. Left for the owner.
 - The first agy run got the packet before check-packet had really run (wrong arguments, error hidden by a pipe). Run afterwards on the same files: all OK.
 - Blind verifier round 2 (Sonnet 5.5): ACCEPT_WITH_FIXES. Fixed: taking the screenshots folder back to the default in a file without [record] moved the clips; diagonal resize at the top corners; the title band's height after a move to a monitor with another scale. Left: blur-behind stays on if the title band cannot be taken over (nothing visible breaks).
+- Blind verifier round 3: ACCEPT. Open: the owner's checks 5 and 6 on a real window.
