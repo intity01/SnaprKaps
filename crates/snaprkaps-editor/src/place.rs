@@ -108,10 +108,10 @@ fn colorref(c: egui::Color32) -> COLORREF {
     COLORREF(c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16)
 }
 
-/// Puts Mica behind the window and lets its pixels' alpha show it. `false` before Windows 11
-/// 22H2, where the window has to stay opaque. With "Transparency effects" off, Windows draws
-/// its own solid colour in place of Mica.
-pub fn mica(hwnd: HWND) -> bool {
+/// Puts Windows' frosted glass (Mica) behind the window and lets its pixels' alpha show it. `false`
+/// before Windows 11 22H2, where the window has to stay opaque. With "Transparency effects"
+/// off, Windows draws its own solid colour instead.
+pub fn glass(hwnd: HWND) -> bool {
     let kind = DWMSBT_MAINWINDOW;
     // SAFETY: each pointer is to a live local of the size passed; the region is freed here.
     unsafe {

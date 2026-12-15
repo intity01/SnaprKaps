@@ -12,11 +12,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::gfx::{Gpu, Surface};
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
 use crate::prefs_keys::KeyManagerState;
-use crate::prefs_ui::{self, SettingsState};
+use crate::prefs_ui::{self, titlebar, SettingsState};
 use crate::record_hook::Recorder;
 use crate::setup_ui::SetupState;
 use crate::view::Status;
-use crate::{cursor, ms, place, tokens, ui, win, Report, Reporter};
+use crate::{cursor, ms, place, tokens, win, Report, Reporter};
 
 #[path = "prefs_win_setup.rs"]
 mod setup_page;
@@ -40,8 +40,8 @@ pub struct PrefsView {
     opened: Option<(Instant, bool)>,
     report: Option<Reporter>,
     thai: bool,
-    /// Mica is behind the window, so its empty parts are see-through.
-    mica: bool,
+    /// Windows' glass is behind the window, so its empty parts are see-through.
+    glass: bool,
     /// Something that went wrong while closing, for the runner to show.
     pub close_problem: Option<String>,
 }
@@ -67,21 +67,22 @@ impl PrefsView {
         report: Option<Reporter>,
     ) -> windows::core::Result<Self> {
         let thai = place::thai_ui();
-        let hwnd = win::create(title_for(page, thai), place::centered(780.0, 640.0))?;
+        let hwnd = win::create(title_for(page, thai), size_for(page))?;
         let solid = prefs_ui::window_fill_over(tokens::GROUND);
         place::dark_title(hwnd, solid, tokens::TEXT);
-        let mica = place::mica(hwnd);
+        let glass = place::glass(hwnd) && titlebar::take_over(hwnd);
         let surface = destroy_on_err(hwnd, Surface::new(gpu, hwnd, win::client_size(hwnd)))?;
         let renderer = destroy_on_err(hwnd, egui_directx11::Renderer::new(&gpu.device))?;
         let ctx = egui::Context::default();
         tokens::apply_a2(&ctx);
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        ui::install_fonts(&ctx);
+        prefs_ui::fonts::apply(&ctx);
 
         let settings = host.settings.clone();
         let fingerprint = host.fingerprint;
         let setup = SetupState::new(&host);
-        let prefs = SettingsState::new(&host);
+        let mut prefs = SettingsState::new(&host);
+        prefs.own_title = glass;
         let mut km = KeyManagerState::default();
         km.refresh_probes(&settings, &host);
 
@@ -104,7 +105,7 @@ impl PrefsView {
             opened: Some(opened),
             report,
             thai,
-            mica,
+            glass,
             close_problem: None,
         })
     }
@@ -172,7 +173,7 @@ impl PrefsView {
 
         let mut close_now = false;
         let ctx = self.ctx.clone();
-        let frame = egui::Frame::new().inner_margin(egui::Margin::same(16));
+        let frame = egui::Frame::new();
         let out = ctx.run(raw, |ctx| {
             egui::CentralPanel::default()
                 .frame(frame)
@@ -190,7 +191,7 @@ impl PrefsView {
 
     fn draw_body(&mut self, ui: &mut egui::Ui) -> bool {
         match self.page {
-            PrefsPage::Setup => self.draw_setup(ui),
+            PrefsPage::Setup => self.draw_setup_page(ui),
             PrefsPage::Settings => {
                 prefs_ui::show(
                     ui,
@@ -223,7 +224,7 @@ impl PrefsView {
             // SAFETY: clearing live swap chain render target on immediate context.
             unsafe {
                 gpu.context
-                    .ClearRenderTargetView(&rtv, &prefs_ui::clear_color(self.mica))
+                    .ClearRenderTargetView(&rtv, &prefs_ui::clear_color(self.glass))
             };
             let _ = self
                 .renderer
@@ -262,6 +263,14 @@ impl PrefsView {
         // SAFETY: destroying our own window on its owning thread.
         let _ = unsafe { DestroyWindow(self.hwnd) };
         win::forget(self.hwnd);
+    }
+}
+
+/// Setup's steps need the wider window; Settings has the board's size.
+fn size_for(page: PrefsPage) -> windows::Win32::Foundation::RECT {
+    match page {
+        PrefsPage::Setup => place::centered(780.0, 640.0),
+        PrefsPage::Settings => place::centered(740.0, 640.0),
     }
 }
 

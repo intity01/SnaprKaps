@@ -9,6 +9,7 @@ use crate::about_meta::{
     URL_ISSUES, URL_PRIVACY,
 };
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
+use crate::prefs_ui::fonts::semibold;
 use crate::prefs_ui::rows::card;
 use crate::prefs_ui::SettingsState;
 use crate::tokens;
@@ -62,7 +63,7 @@ fn identity_card(ui: &mut egui::Ui, st: &mut SettingsState, thai: bool) {
                 ui.add_space(6.0);
             }
             ui.vertical(|ui| {
-                ui.label(RichText::new(APP_NAME).size(17.0).strong());
+                ui.label(semibold(ui, APP_NAME, 17.0).color(tokens::TEXT));
                 let tagline = if thai {
                     "เครื่องมือจับภาพหน้าจอที่เร็วและออฟไลน์ 100% สำหรับ Windows 11"
                 } else {
@@ -85,10 +86,8 @@ fn version_and_links_card(
     card(ui, |ui| {
         ui.horizontal(|ui| {
             let arch = std::env::consts::ARCH;
-            ui.strong(format!(
-                "v{} ({}) · Windows {arch}",
-                host.version, host.git_hash
-            ));
+            let version = format!("v{} ({}) · Windows {arch}", host.version, host.git_hash);
+            ui.label(semibold(ui, version, 14.0).color(tokens::TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let copy_lbl = match (st.about.copied_info, thai) {
                     (true, true) => "คัดลอกแล้ว",

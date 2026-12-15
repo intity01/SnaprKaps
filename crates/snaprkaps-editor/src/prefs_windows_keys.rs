@@ -3,6 +3,7 @@
 use egui::RichText;
 
 use crate::fields;
+use crate::prefs_ui::fonts::semibold;
 use crate::prefs_ui::rows::{self, check};
 use crate::tokens;
 
@@ -20,7 +21,7 @@ fn explanation(thai: bool) -> [&'static str; 3] {
             "PrintScreen and Win+Shift+S open the capture bar · Alt+PrintScreen captures the \
              window in front · Win+PrintScreen captures every screen to a file (a key set as one of \
              SnaprKaps's own shortcuts keeps doing that)",
-            "Only while SnaprKaps runs: quit it, or clear the box, and the keys are Windows' again. \
+            "Only while SnaprKaps runs: quit it, or turn this off, and the keys are Windows' again. \
              No Windows setting is changed.",
             "While a window running as administrator is in front, the keys stay Windows'.",
         ]
@@ -38,11 +39,12 @@ pub fn card(ui: &mut egui::Ui, replace: &mut bool, starts_with_windows: bool, th
             "Print Screen opens SnaprKaps"
         };
         fields::drawn(ui, "replace_windows_keys");
-        check(ui, replace, RichText::new(label).strong());
+        let label = semibold(ui, label, 14.0);
+        check(ui, replace, label);
         let [keys, scope, admin] = explanation(thai);
-        ui.label(RichText::new(keys).color(tokens::TEXT_2));
-        ui.label(RichText::new(scope).color(tokens::MUTED));
-        ui.label(RichText::new(admin).color(tokens::MUTED));
+        ui.label(RichText::new(keys).size(13.0).color(tokens::TEXT_2));
+        ui.label(RichText::new(scope).size(13.0).color(tokens::MUTED));
+        ui.label(RichText::new(admin).size(13.0).color(tokens::MUTED));
         if *replace && !starts_with_windows {
             ui.horizontal(|ui| {
                 ui.label(if thai {

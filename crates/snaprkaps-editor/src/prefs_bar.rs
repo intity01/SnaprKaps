@@ -3,11 +3,11 @@
 use snaprkaps_settings::{BarOptions, BAR_APP_CHOICES};
 
 use crate::fields;
-use crate::prefs_ui::rows::{card, check, row, segmented, segmented_numbers};
+use crate::prefs_ui::rows::{card, check, heading, row, segmented, segmented_numbers};
 
 pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions) {
     card(ui, |ui| {
-        ui.strong("Capture bar");
+        heading(ui, "Capture bar");
         row(ui, "Bar position", |ui| {
             fields::drawn(ui, "bar.position");
             segmented(ui, &mut bar.bottom, &[(false, "Top"), (true, "Bottom")]);

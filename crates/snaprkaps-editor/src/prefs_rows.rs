@@ -1,92 +1,96 @@
-//! The pieces every Settings section is built from: full-width cards, "Label:" rows with the
-//! label right-aligned in one column, segmented choices and square check boxes (SNAPR-017).
+//! The pieces every Settings section is built from: plain headings with a muted line under
+//! them, and "Label:" rows with the label right-aligned in one column (SNAPR-016 board).
 
 use std::path::PathBuf;
 
-use egui::{pos2, vec2, Color32, CornerRadius, Margin, RichText, Sense, Shape, Stroke, StrokeKind};
-
+use egui::{vec2, RichText, TextStyle, TextWrapMode, WidgetText};
 use windows::Win32::Foundation::HWND;
 
+use crate::prefs_ui::fonts::semibold;
 use crate::{dialogs, tokens};
 
-/// Width of the label column (tokens: settings.label_column_px).
-const LABEL_W: f32 = 140.0;
-const ROW_H: f32 = 24.0;
-/// The chosen segment: lighter than the well it sits in, with accent text.
-const SEGMENT_ON: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x40);
+#[path = "prefs_controls.rs"]
+pub mod controls;
+use controls::icons::{self, Icon};
+pub use controls::{check, pop_up, segmented, segmented_numbers, slide, switch};
 
-/// Choices inside the Settings window are accent text on a lighter segment, not yellow blocks.
-pub fn quiet_selection(ui: &mut egui::Ui) {
-    let v = ui.visuals_mut();
-    v.selection.bg_fill = SEGMENT_ON;
-    v.selection.stroke = Stroke::new(1.0_f32, tokens::ACCENT);
-}
+/// Width of the label column (tokens: settings.label_column_px), and of the one on Record,
+/// where the live picture stands beside it.
+const LABEL_W: f32 = 200.0;
+pub const LABEL_W_WIDE: f32 = 414.0;
+const ROW_H: f32 = 28.0;
 
-/// A card as wide as the window.
+/// One group of settings. On the Settings body it is plain, set apart by its heading; on
+/// other backgrounds (Setup) it stands on a card.
 pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    if ui.visuals().panel_fill == tokens::RAISED {
+        ui.scope(add);
+        return;
+    }
     tokens::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         add(ui);
     });
 }
 
+/// A group's heading.
+pub fn heading(ui: &mut egui::Ui, text: &str) {
+    ui.label(semibold(ui, text, 15.0).color(tokens::TEXT));
+}
+
+/// A heading with one muted line that says what the group is about.
+pub fn heading_with_help(ui: &mut egui::Ui, text: &str, help: &str) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        heading(ui, text);
+        ui.label(RichText::new(help).size(13.0).color(tokens::MUTED));
+    });
+}
+
 /// One row: the label right-aligned in its column, then the control. An empty label keeps the
 /// control in line with the rows above.
 pub fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    row_at(ui, LABEL_W, label, add);
+}
+
+/// `row` with the label column `width` wide.
+pub fn row_at(ui: &mut egui::Ui, width: f32, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
+        ui.set_min_height(ROW_H);
         let layout = egui::Layout::right_to_left(egui::Align::Center);
-        ui.allocate_ui_with_layout(vec2(LABEL_W, ROW_H), layout, |ui| {
-            ui.set_min_width(LABEL_W);
+        ui.allocate_ui_with_layout(vec2(width, ROW_H), layout, |ui| {
+            ui.set_min_width(width);
             if !label.is_empty() {
-                ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT_2));
+                ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT));
             }
         });
         add(ui);
     });
 }
 
-/// Sets `value` to one of a few choices drawn as one segmented control.
-pub fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) {
-    egui::Frame::new()
-        .fill(tokens::WELL)
-        .corner_radius(CornerRadius::same(7))
-        .inner_margin(Margin::same(2))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.spacing_mut().button_padding = vec2(12.0, 3.0);
-            for (choice, label) in choices {
-                ui.selectable_value(value, choice.clone(), *label);
-            }
-        });
-}
-
-/// `segmented` over plain numbers, each named by `name`.
-pub fn segmented_numbers<T: PartialEq + Copy>(
-    ui: &mut egui::Ui,
-    value: &mut T,
-    choices: &[T],
-    name: impl Fn(T) -> String,
-) {
-    let names: Vec<_> = choices.iter().map(|&c| (c, name(c))).collect();
-    let choices: Vec<_> = names.iter().map(|(c, n)| (*c, n.as_str())).collect();
-    segmented(ui, value, &choices);
-}
-
 /// The folder files go to, with a button to choose another and one to go back to `default`.
 pub fn folder_row(
     ui: &mut egui::Ui,
     hwnd: HWND,
-    label: &str,
+    (width, label): (f32, &str),
     folder: &mut Option<PathBuf>,
     default: &str,
     ask: &str,
 ) {
-    row(ui, label, |ui| {
+    row_at(ui, width, label, |ui| {
         let shown = folder
             .as_ref()
             .map_or_else(|| default.to_string(), |p| p.display().to_string());
-        ui.label(RichText::new(shown).monospace().color(tokens::TEXT_2));
-        if ui.button("Browse...").clicked() {
+        // A long path shortens so the buttons stay in the window; the whole path is a hover away.
+        let buttons = if folder.is_some() { 210.0 } else { 100.0 };
+        let path = RichText::new(shown.as_str())
+            .monospace()
+            .color(tokens::TEXT_2);
+        let room = (ui.available_width() - buttons).max(60.0);
+        let path = WidgetText::from(path);
+        let text = path.into_galley(ui, Some(TextWrapMode::Truncate), room, TextStyle::Monospace);
+        ui.label(text).on_hover_text(shown);
+        if icon_button(ui, Icon::Folder, "Change").clicked() {
             if let Some(dir) = dialogs::pick_folder(hwnd, ask) {
                 *folder = Some(dir);
             }
@@ -97,62 +101,27 @@ pub fn folder_row(
     });
 }
 
-/// A square check box: accent with a dark tick when on.
-pub fn check(
-    ui: &mut egui::Ui,
-    on: &mut bool,
-    label: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    let text = label.into();
-    let name = text.text().to_owned();
-    let galley = text.into_galley(ui, None, ui.available_width(), egui::TextStyle::Body);
-    let size = vec2(16.0 + 8.0 + galley.size().x, galley.size().y.max(20.0));
-    let (r, mut resp) = ui.allocate_exact_size(size, Sense::click());
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    let enabled = ui.is_enabled();
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, *on, &name)
-    });
-    let b = egui::Rect::from_center_size(pos2(r.left() + 8.0, r.center().y), vec2(16.0, 16.0));
-    let (fill, edge) = match (*on, resp.hovered() || resp.has_focus()) {
-        (true, _) => (tokens::ACCENT, tokens::ACCENT),
-        (false, true) => (tokens::WELL, tokens::ACCENT),
-        (false, false) => (tokens::WELL, tokens::MUTED),
-    };
-    let p = ui.painter();
-    p.rect(
-        b,
-        CornerRadius::same(3),
-        fill,
-        Stroke::new(1.0_f32, edge),
-        StrokeKind::Inside,
-    );
-    if *on {
-        let at = |x: f32, y: f32| pos2(b.left() + x, b.top() + y);
-        let tick = vec![at(3.5, 8.0), at(6.7, 11.2), at(12.5, 5.0)];
-        p.add(Shape::line(tick, Stroke::new(2.0_f32, tokens::ON_ACCENT)));
-    }
-    if resp.has_focus() {
-        let ring = Stroke::new(1.0_f32, tokens::TEXT);
-        p.rect_stroke(
-            b.expand(2.0),
-            CornerRadius::same(5),
-            ring,
-            StrokeKind::Outside,
-        );
-    }
-    let at = pos2(r.left() + 24.0, r.center().y - galley.size().y / 2.0);
-    p.galley(at, galley, tokens::TEXT);
+/// A button with a small icon before its label.
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
+    // The spaces leave room for the icon, which is painted over the finished button.
+    let resp = ui.button(format!("      {label}"));
+    let at = egui::pos2(resp.rect.left() + 19.0, resp.rect.center().y);
+    let at = egui::Rect::from_center_size(at, vec2(14.0, 14.0));
+    icons::draw(ui.painter(), at, icon, false, tokens::TEXT);
     resp
+}
+
+/// The label column of the tabs without a picture beside it.
+pub const fn column(label: &str) -> (f32, &str) {
+    (LABEL_W, label)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::controls::SEGMENT_ON;
     use super::*;
     use crate::prefs_ui::toolbar;
+    use egui::Color32;
 
     fn luminance(c: Color32) -> f32 {
         let l = egui::Rgba::from(c);
@@ -167,18 +136,24 @@ mod tests {
     #[test]
     fn theme_contrast_settings_text_is_at_least_4_5() {
         use tokens::*;
-        // Mica behind the window fill: dark Mica stays under #404040 even on a white desktop.
-        let mica = crate::prefs_ui::window_fill_over(Color32::from_gray(0x40));
+        // Dark Mica keeps the brightness of #202020 under any wallpaper; #2A leaves room. The
+        // veil and the chosen tab's plate (8% and 9% white) lie on it.
+        let lift = |under: f32, by: f32| under + (255.0 - under) * by;
+        let glass = lift(42.0, 0.08);
+        let plate = Color32::from_gray(lift(glass, 0.09) as u8);
+        let glass = Color32::from_gray(glass as u8);
         for (name, text, under) in [
-            ("body on a card", TEXT, RAISED),
-            ("label on a card", TEXT_2, RAISED),
-            ("hint on a card", MUTED, RAISED),
-            ("error on a card", ERROR, RAISED),
-            ("choice", TEXT, WELL),
-            ("chosen segment", ACCENT, SEGMENT_ON),
-            ("tick", ON_ACCENT, ACCENT),
-            ("tab on Mica", TEXT_2, mica),
-            ("hint on Mica", MUTED, mica),
+            ("body", TEXT, RAISED),
+            ("path", TEXT_2, RAISED),
+            ("hint", MUTED, RAISED),
+            ("error", ERROR, RAISED),
+            ("choice", TEXT_2, WELL),
+            ("chosen segment", TEXT, SEGMENT_ON),
+            ("pop-up and button", TEXT, CONTROL),
+            ("Record on the picture's bar", ON_ACCENT, ACCENT),
+            ("title on the glass", TEXT, glass),
+            ("tab on the glass", TEXT_2, glass),
+            ("chosen tab on the glass", ACCENT, plate),
             ("hovered tab", TEXT_2, toolbar::HOVER),
             ("chosen tab", ACCENT, toolbar::PLATE),
         ] {

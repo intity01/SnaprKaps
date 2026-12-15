@@ -17,6 +17,8 @@ use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
 use crate::prefs_tabs::{show_capture_tab, show_files_tab, show_general_tab};
 use crate::{prefs_windows_keys, tokens};
 
+#[path = "prefs_fonts.rs"]
+pub mod fonts;
 #[path = "prefs_record.rs"]
 pub mod record;
 #[path = "prefs_rows.rs"]
@@ -24,6 +26,8 @@ pub mod rows;
 #[cfg(test)]
 #[path = "prefs_shots.rs"]
 mod shots;
+#[path = "prefs_titlebar.rs"]
+pub mod titlebar;
 #[path = "prefs_toolbar.rs"]
 pub mod toolbar;
 
@@ -51,7 +55,8 @@ pub fn take_requested_tab() -> Option<SettingsTab> {
     REQUESTED.take()
 }
 
-/// The window's frosted fill: #2E2E34 at 86% (tokens: glass.window_fill).
+/// The band behind the title and the tabs where the window has no glass: #2E2E34 at 86%
+/// (tokens: glass.window_fill).
 const FILL: [f32; 3] = [46.0, 46.0, 52.0];
 const FILL_ALPHA: f32 = 0.86;
 
@@ -63,14 +68,13 @@ pub fn window_fill_over(under: egui::Color32) -> egui::Color32 {
     egui::Color32::from_rgb(r, g, b)
 }
 
-/// What the window is cleared to, in the linear light the render target takes: the fill with
-/// its alpha when Mica is behind it, otherwise the solid colour.
-pub fn clear_color(mica: bool) -> [f32; 4] {
-    if !mica {
-        return egui::Rgba::from(window_fill_over(tokens::GROUND)).to_array();
+/// What the window is cleared to, in the linear light the render target takes: nothing when
+/// Windows draws its glass there, otherwise the solid colour.
+pub fn clear_color(glass: bool) -> [f32; 4] {
+    if glass {
+        return [0.0; 4];
     }
-    let [r, g, b] = FILL.map(|c| egui::ecolor::linear_f32_from_gamma_u8((c * FILL_ALPHA) as u8));
-    [r, g, b, FILL_ALPHA]
+    egui::Rgba::from(window_fill_over(tokens::GROUND)).to_array()
 }
 
 pub struct SettingsState {
@@ -89,6 +93,8 @@ pub struct SettingsState {
     pub saved: Settings,
     /// Values a write was refused for; not tried again until something changes.
     pub refused: Option<Settings>,
+    /// The window draws its own title over the toolbar (see `titlebar`).
+    pub own_title: bool,
 }
 
 impl SettingsState {
@@ -106,6 +112,7 @@ impl SettingsState {
             picks: (host.record_picks)(),
             saved: host.settings.clone(),
             refused: None,
+            own_title: false,
         }
     }
 }
@@ -120,10 +127,46 @@ pub fn show(
     km: &mut KeyManagerState,
     host: &PrefsHost,
 ) {
-    rows::quiet_selection(ui);
-    toolbar::show(ui, &mut st.tab);
-    ui.separator();
+    let band = ui.max_rect();
+    if st.own_title {
+        let height = titlebar::HEIGHT + toolbar::HEIGHT;
+        let glass = egui::Rect::from_min_size(band.min, egui::vec2(band.width(), height));
+        ui.painter().rect_filled(glass, 0.0, titlebar::veil());
+        let title = toolbar::TABS.iter().find(|(tab, _)| *tab == st.tab);
+        titlebar::draw(ui, band, title.map_or("Settings", |(_, name)| name));
+        ui.add_space(titlebar::HEIGHT);
+    } else {
+        ui.add_space(6.0); // room for the ears above the chosen tab
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    toolbar::show(ui, &mut st.tab, st.own_title);
+    let body = egui::Rect::from_min_max(egui::pos2(band.left(), ui.cursor().top()), band.max);
+    ui.painter().rect_filled(body, 0.0, tokens::RAISED);
+    let line = egui::Stroke::new(1.0_f32, tokens::LINE);
+    ui.painter().hline(body.x_range(), body.top() + 0.5, line);
 
+    let inner = body.shrink2(egui::vec2(BODY_MARGIN, 0.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+        ui.visuals_mut().panel_fill = tokens::RAISED;
+        ui.spacing_mut().item_spacing.y = 8.0;
+        show_body(ui, hwnd, settings, fingerprint, st, km, host);
+    });
+}
+
+/// Space left and right of the settings (the board's 28 points).
+const BODY_MARGIN: f32 = 28.0;
+
+#[allow(clippy::too_many_arguments)]
+fn show_body(
+    ui: &mut egui::Ui,
+    hwnd: HWND,
+    settings: &mut Settings,
+    fingerprint: &mut Option<FileFingerprint>,
+    st: &mut SettingsState,
+    km: &mut KeyManagerState,
+    host: &PrefsHost,
+) {
+    ui.add_space(1.0);
     let (conflict_before, values_before) = (st.conflict, settings.clone());
     if prefs_conflict::show(ui, settings, fingerprint, st, km, host, false) {
         st.saved = settings.clone();
@@ -135,22 +178,26 @@ pub fn show(
         st.refused = Some(settings.clone());
     }
 
-    let footer = 26.0;
+    let footer = if st.status.is_some() { 32.0 } else { 0.0 };
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .max_height((ui.available_height() - footer).max(120.0))
-        .show(ui, |ui| draw_tab(ui, hwnd, settings, st, km, host));
+        .show(ui, |ui| {
+            ui.add_space(20.0);
+            draw_tab(ui, hwnd, settings, st, km, host);
+            ui.add_space(12.0);
+        });
 
     let pointer_up = !ui.input(|i| i.pointer.any_down());
     if pointer_up && km.recording.is_none() {
         apply_now(settings, fingerprint, st, host);
     }
 
-    ui.horizontal(|ui| match &st.status {
-        Some(Ok(msg)) => ui.label(egui::RichText::new(msg).color(tokens::MUTED)),
-        Some(Err(err)) => ui.colored_label(tokens::ERROR, err),
-        None => ui.label(""),
-    });
+    match &st.status {
+        Some(Ok(msg)) => drop(ui.label(egui::RichText::new(msg).color(tokens::MUTED))),
+        Some(Err(err)) => drop(ui.colored_label(tokens::ERROR, err)),
+        None => {}
+    }
 }
 
 /// Writes changed settings when they are valid; an invalid value says which setting it is.
@@ -189,7 +236,7 @@ pub fn draw_tab(
     match st.tab {
         SettingsTab::Capture => show_capture_tab(ui, hwnd, settings, st, host),
         SettingsTab::Record => record::show(ui, hwnd, settings, &mut st.picks, host),
-        SettingsTab::Files => show_files_tab(ui, hwnd, settings, st),
+        SettingsTab::Files => show_files_tab(ui, hwnd, settings),
         SettingsTab::Shortcuts => {
             let replace = &mut settings.replace_windows_keys;
             // Start with Windows lives in General; the card only points there.

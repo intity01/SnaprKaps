@@ -13,7 +13,7 @@ use crate::prefs_key_state::Probe;
 use crate::prefs_slots::{
     clear_slot, default_slot, get_slot, set_slot, KeySlot, BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS,
 };
-use crate::prefs_ui::rows::card;
+use crate::prefs_ui::rows::{card, heading};
 use crate::tokens;
 
 #[allow(clippy::too_many_arguments)]
@@ -78,7 +78,7 @@ pub fn show_shortcuts_tab(
     ];
     for (en_title, th_title, rows) in sections {
         card(ui, |ui| {
-            ui.strong(if thai { th_title } else { en_title });
+            heading(ui, if thai { th_title } else { en_title });
             ui.add_space(4.0);
             for &slot in rows {
                 show_row(ui, slot, settings, km, host, &issues, thai);
@@ -110,7 +110,7 @@ fn show_row(
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         ui.allocate_ui_with_layout(egui::vec2(200.0, 24.0), layout, |ui| {
             ui.set_min_width(200.0);
-            ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT_2));
+            ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT));
         });
         let pill = if is_rec {
             if thai {

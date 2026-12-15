@@ -4,6 +4,7 @@
 
 use egui::{pos2, vec2, Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke};
 
+use crate::prefs_ui::titlebar::over_glass;
 use crate::prefs_ui::SettingsTab;
 use crate::tokens;
 
@@ -22,13 +23,27 @@ pub const TABS: [(SettingsTab, &str); 6] = [
 pub const PLATE: Color32 = Color32::from_rgb(0x41, 0x41, 0x46);
 pub const HOVER: Color32 = Color32::from_rgb(0x38, 0x38, 0x3D);
 const TAB_W: f32 = 80.0;
-const TAB_H: f32 = 54.0;
+const TAB_H: f32 = 60.0;
 const GAP: f32 = 4.0;
+const BELOW: f32 = 10.0;
+/// The toolbar with the space under it.
+pub const HEIGHT: f32 = TAB_H + BELOW;
 
-/// Draws the toolbar and switches `current` when a tab is clicked.
-pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab) {
+/// The chosen tab and the hovered one. On the glass they are the same 9% and 5% white, over the
+/// band's veil.
+fn plates(glass: bool) -> [Color32; 2] {
+    if glass {
+        [over_glass(34, 23), over_glass(22, 13)]
+    } else {
+        [PLATE, HOVER]
+    }
+}
+
+/// Draws the toolbar and switches `current` when a tab is clicked. `glass` says the window is
+/// see-through behind it.
+pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab, glass: bool) {
+    let [plate, hover] = plates(glass);
     let total = TABS.len() as f32 * (TAB_W + GAP) - GAP;
-    ui.add_space(6.0); // room for the ears above the chosen tab
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
@@ -41,11 +56,11 @@ pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab) {
             let p = ui.painter();
             if on {
                 for x in [r.left() + 12.0, r.right() - 12.0] {
-                    p.circle_filled(pos2(x, r.top() + 1.0), 6.0, PLATE);
+                    p.circle_filled(pos2(x, r.top() + 1.0), 6.0, plate);
                 }
-                p.rect_filled(r, CornerRadius::same(9), PLATE);
+                p.rect_filled(r, CornerRadius::same(9), plate);
             } else if resp.hovered() {
-                p.rect_filled(r, CornerRadius::same(9), HOVER);
+                p.rect_filled(r, CornerRadius::same(9), hover);
             }
             let fg = if on { tokens::ACCENT } else { tokens::TEXT_2 };
             let icon =
@@ -68,7 +83,7 @@ pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab) {
             resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
     });
-    ui.add_space(4.0);
+    ui.add_space(BELOW);
 }
 
 /// The tab's icon, drawn from the same 20-unit paths as the SNAPR-016 board.
@@ -184,7 +199,7 @@ mod tests {
             let out = ctx.run(input, |ctx| {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new())
-                    .show(ctx, |ui| show(ui, &mut tab));
+                    .show(ctx, |ui| show(ui, &mut tab, false));
             });
             shapes = out.shapes.len();
         }

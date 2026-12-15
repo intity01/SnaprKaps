@@ -10,7 +10,7 @@ use windows::Win32::Foundation::HWND;
 use crate::dialogs;
 use crate::fields;
 use crate::prefs_bridge::{AppCandidate, AppPicture};
-use crate::prefs_ui::rows::card;
+use crate::prefs_ui::rows::{card, heading};
 use crate::tokens;
 
 const ICON: f32 = 16.0;
@@ -26,7 +26,7 @@ pub fn pinned_apps_card(
     let pick = |th: &'static str, en: &'static str| if thai { th } else { en };
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.strong(pick("แอปที่ปักหมุด", "Pinned apps"));
+            heading(ui, pick("แอปที่ปักหมุด", "Pinned apps"));
             if ui.button(pick("รีเฟรช", "Refresh")).clicked() {
                 *apps = refresh();
             }
@@ -39,6 +39,7 @@ pub fn pinned_apps_card(
                 "แอปที่ปักหมุดขึ้นบนแถบจับภาพก่อน ตามลำดับนี้ เมื่อแอปเปิดอยู่",
                 "Pinned apps come first on the capture bar, in this order, while they are open.",
             ))
+            .size(13.0)
             .color(tokens::MUTED),
         );
         fields::drawn(ui, "pinned_apps");
