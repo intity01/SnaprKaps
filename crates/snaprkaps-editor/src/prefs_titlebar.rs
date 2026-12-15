@@ -1,6 +1,6 @@
 //! The Settings window's own title bar, one frosted band with the toolbar under it: the bear at
 //! the left and the section's name in the middle. Windows still draws and runs the three
-//! buttons at the right (snap layouts included), moves the window and resizes it.
+//! buttons at the right, moves the window and resizes it; it cannot be maximised.
 
 use std::cell::Cell;
 
@@ -34,6 +34,9 @@ unsafe extern "system" {
 /// The title bar's height in points.
 pub const HEIGHT: f32 = 34.0;
 
+/// The middle of Windows' own buttons, which the bear and the name line up with.
+const BUTTONS_MIDDLE: f32 = 15.0;
+
 /// The bear head drawn for each size it can show at (16 points at 100, 125, 150 and 200%).
 const LOGOS: [(usize, &str); 4] = [
     (16, include_str!("../../../assets/icon/snaprkaps-16.svg")),
@@ -45,6 +48,16 @@ const LOGOS: [(usize, &str); 4] = [
 thread_local! {
     /// The editor windows' shared procedure, which `band_proc` passes everything else to.
     static NEXT: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Keeps the window from filling the screen: its content has one width. The maximise button goes
+/// grey, and a double click on the title or a drag to the screen's top does nothing.
+pub fn no_maximise(hwnd: HWND) {
+    // SAFETY: plain style change on our own live window.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_MAXIMIZEBOX.0 as isize));
+    }
 }
 
 /// Gives the title bar's area to the window's content. `false` leaves the normal title bar.
@@ -172,7 +185,7 @@ pub fn veil() -> Color32 {
 
 /// Draws the bear and the section's name over the top of `r`.
 pub fn draw(ui: &egui::Ui, r: Rect, title: &str) {
-    let middle = r.top() + HEIGHT / 2.0;
+    let middle = r.top() + BUTTONS_MIDDLE;
     if let Some(logo) = logo(ui.ctx()) {
         let at = Rect::from_center_size(pos2(r.left() + 20.0, middle), vec2(16.0, 16.0));
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -252,5 +265,19 @@ mod tests {
         assert_eq!(hit_test(client, 60, 34, 8, false), HTCLIENT);
         assert_eq!(hit_test(HTLEFT as i32, 20, 34, 8, false), HTLEFT);
         assert_eq!(hit_test(HTLEFT as i32, 2, 34, 8, false), HTTOPLEFT);
+    }
+
+    #[test]
+    fn the_settings_window_cannot_be_maximised() {
+        let hwnd = win::create("test", windows::Win32::Foundation::RECT::default()).unwrap();
+        no_maximise(hwnd);
+        // SAFETY: the hidden window made above, on this thread.
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        // SAFETY: as above; it is not used afterwards.
+        let _ = unsafe { DestroyWindow(hwnd) };
+        win::forget(hwnd);
+        assert_eq!(style & WS_MAXIMIZEBOX.0, 0);
+        assert_ne!(style & WS_MINIMIZEBOX.0, 0);
+        assert_ne!(style & WS_THICKFRAME.0, 0);
     }
 }

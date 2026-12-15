@@ -70,6 +70,7 @@ impl PrefsView {
         let hwnd = win::create(title_for(page, thai), size_for(page))?;
         let solid = prefs_ui::window_fill_over(tokens::GROUND);
         place::dark_title(hwnd, solid, tokens::TEXT);
+        titlebar::no_maximise(hwnd);
         let glass = place::glass(hwnd) && titlebar::take_over(hwnd);
         let surface = destroy_on_err(hwnd, Surface::new(gpu, hwnd, win::client_size(hwnd)))?;
         let renderer = destroy_on_err(hwnd, egui_directx11::Renderer::new(&gpu.device))?;

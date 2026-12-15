@@ -2,6 +2,7 @@
 //! (Dusk & Frost, SNAPR-016). The chosen tab is accent text on a faint white plate that wears
 //! two small "ears"; the icons are one sharp family on a 20 grid with a 1.5 stroke.
 
+use egui::emath::GuiRounding as _;
 use egui::{pos2, vec2, Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke};
 
 use crate::prefs_ui::titlebar::over_glass;
@@ -26,6 +27,10 @@ const TAB_W: f32 = 80.0;
 const TAB_H: f32 = 60.0;
 const GAP: f32 = 4.0;
 const BELOW: f32 = 10.0;
+/// An ear's radius, and how far its middle is from the plate's side: past the round corner, so
+/// the ear stands on the flat edge.
+const EAR: f32 = 7.0;
+const EAR_IN: f32 = 16.0;
 /// The toolbar with the space under it.
 pub const HEIGHT: f32 = TAB_H + BELOW;
 
@@ -55,10 +60,7 @@ pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab, glass: bool) {
             });
             let p = ui.painter();
             if on {
-                for x in [r.left() + 12.0, r.right() - 12.0] {
-                    p.circle_filled(pos2(x, r.top() + 1.0), 6.0, plate);
-                }
-                p.rect_filled(r, CornerRadius::same(9), plate);
+                draw_chosen(p, r, plate);
             } else if resp.hovered() {
                 p.rect_filled(r, CornerRadius::same(9), hover);
             }
@@ -84,6 +86,18 @@ pub fn show(ui: &mut egui::Ui, current: &mut SettingsTab, glass: bool) {
         }
     });
     ui.add_space(BELOW);
+}
+
+/// The chosen tab's plate and ears as one shape. The fill is see-through on the glass, so the
+/// ears are cut off where the plate starts: drawn over it they would show as two brighter discs.
+fn draw_chosen(p: &Painter, r: Rect, plate: Color32) {
+    let r = r.round_to_pixels(p.pixels_per_point());
+    let above = Rect::from_min_max(pos2(r.left(), r.top() - 2.0 * EAR), r.right_top());
+    let ears = p.with_clip_rect(above.intersect(p.clip_rect()));
+    for x in [r.left() + EAR_IN, r.right() - EAR_IN] {
+        ears.circle_filled(pos2(x, r.top() + 1.0), EAR, plate);
+    }
+    p.rect_filled(r, CornerRadius::same(9), plate);
 }
 
 /// The tab's icon, drawn from the same 20-unit paths as the SNAPR-016 board.
