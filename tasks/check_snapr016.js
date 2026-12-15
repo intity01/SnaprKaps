@@ -16,7 +16,7 @@
   const vis = e => e.getClientRects().length > 0;
   const dirOf = e => (e.closest('[data-direction]') || {dataset: {}}).dataset.direction || 'page';
   const surfaces = () => [...document.querySelectorAll('.glass,.mica')].filter(vis);
-  let minRatio = 99;
+  let minRatio = 99, minAt = '';
 
   function contrast(tag) {
     for (const S of surfaces()) {
@@ -42,7 +42,7 @@
         }
         const big = parseFloat(cs(el).fontSize) >= 24;
         const need = isIcon || big ? 3 : 4.5;
-        minRatio = Math.min(minRatio, worst);
+        if (worst < minRatio) { minRatio = worst; minAt = `${isIcon ? 'icon' : big ? 'large text' : 'text'} need ${need}, dir ${dirOf(S)}: ${(el.getAttribute('title') || el.textContent || el.tagName).trim().slice(0, 24)}`; }
         if (worst < need) add(`contrast ${worst.toFixed(2)} < ${need} (${tag}, dir ${dirOf(S)}): "${(el.textContent || el.tagName).trim().slice(0, 24)}"`);
       }
     }
@@ -152,5 +152,5 @@
   // exact category tags first, so a negative control can name one (the probe matches a whole reason)
   const tags = [...new Set(R.map(r => r.split(/[ :]/)[0]))];
   const out = tags.concat(R);
-  return {ok: R.length === 0, reasons: out, minRatio: Math.round(minRatio * 100) / 100, glass: document.querySelectorAll('.glass').length};
+  return {ok: R.length === 0, reasons: out, minRatio: Math.round(minRatio * 100) / 100, minAt, glass: document.querySelectorAll('.glass').length};
 })()
