@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnaprKaps glass directions</title>
+<meta name="claude:search" content="Design mock-ups for a Windows screenshot and screen-recording app: three named glass directions shown side by side on a dark graphite ground with a yellow accent. Each row shows the recording bar, the capture toolbar over a selection, a restructured settings window, the editor and library, and a readability strip over white, dark and colourful backdrops. Viewers switch the backdrop and simulate reduced transparency.">
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body>
+<header class="top">
+  <h1>SnaprKaps · กระจกและหน้าตั้งค่าใหม่</h1>
+  <p class="lede">สามทิศทาง ใช้พื้น A2 สีเทาเข้มและเหลืองหมีเหมือนกัน ต่างกันที่เนื้อกระจกและวิธีนำทางในหน้าตั้งค่า ทุกแถวมีบอร์ดชุดเดียวกัน เลือกหนึ่งแบบ หรือบอกว่าจะผสมอะไรจากแบบไหน</p>
+  <div class="ctl" role="group" aria-label="พื้นหลังใต้กระจก">
+    <span class="ctl-l">พื้นหลัง</span>
+    <button type="button" id="bd-photo" data-bd="photo" aria-pressed="true">รูปสี</button>
+    <button type="button" id="bd-white" data-bd="white" aria-pressed="false">เอกสารขาว</button>
+    <button type="button" id="bd-code" data-bd="code" aria-pressed="false">โค้ดมืด</button>
+    <button type="button" id="tr-off" class="sw" aria-pressed="false">จำลอง Windows ปิดความโปร่งใส</button>
+  </div>
+  <nav class="jump" aria-label="ไปที่"><a href="#map">โครงตั้งค่า</a><a href="#dir-a">A เลนส์ควัน</a><a href="#dir-b">B ช่องมองภาพ</a><a href="#dir-c">C กระจกฝ้า</a></nav>
+  <p class="small">พื้นหลังทุกภาพวาดขึ้นเอง ไม่ใช่หน้าจอจริง · ข้อความในเอกสารและโค้ดเป็นตัวอย่าง</p>
+</header>
+<main id="app"></main>
+<script src="canvas.js"></script>
+</body>
+</html>
