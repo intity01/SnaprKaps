@@ -49,16 +49,10 @@ thread_local! {
 
 /// Gives the title bar's area to the window's content. `false` leaves the normal title bar.
 pub fn take_over(hwnd: HWND) -> bool {
-    let margins = Margins {
-        left: 0,
-        right: 0,
-        top: (HEIGHT * win::dpi(hwnd) as f32 / 96.0).ceil() as i32,
-        bottom: 0,
-    };
     // SAFETY: our own live window on its own thread; the replacement procedure is static and
     // passes on what it does not handle to the one it replaces.
     unsafe {
-        if DwmExtendFrameIntoClientArea(hwnd, &margins).is_err() {
+        if !extend(hwnd, win::dpi(hwnd)) {
             return false;
         }
         let old = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, band_proc as *const () as isize);
@@ -75,6 +69,18 @@ pub fn take_over(hwnd: HWND) -> bool {
         let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, flags);
     }
     true
+}
+
+/// Windows draws its buttons over the top `HEIGHT` of the client area.
+fn extend(hwnd: HWND, dpi: u32) -> bool {
+    let margins = Margins {
+        left: 0,
+        right: 0,
+        top: (HEIGHT * dpi as f32 / 96.0).ceil() as i32,
+        bottom: 0,
+    };
+    // SAFETY: our own live window; `margins` outlives the call.
+    unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) }.is_ok()
 }
 
 /// The resize border above the client area, in pixels.
@@ -125,6 +131,9 @@ extern "system" fn band_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             LRESULT(hit_test(hit.0 as i32, y, band, border(hwnd), zoomed) as isize)
         }
         _ => {
+            if msg == WM_DPICHANGED {
+                extend(hwnd, (wp.0 & 0xFFFF) as u32);
+            }
             let next = NEXT.get();
             // SAFETY: `next` is the procedure this one replaced (the null option is refused by
             // Windows and cannot happen: it is set before any message can arrive here).
@@ -140,6 +149,8 @@ extern "system" fn band_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
 fn hit_test(default: i32, y: i32, band: i32, border: i32, zoomed: bool) -> u32 {
     match default as u32 {
         HTCLIENT if y < border && !zoomed => HTTOP,
+        HTLEFT if y < border => HTTOPLEFT,
+        HTRIGHT if y < border => HTTOPRIGHT,
         HTCLIENT if y < band => HTCAPTION,
         other => other,
     }
@@ -240,5 +251,6 @@ mod tests {
         assert_eq!(hit_test(client, 20, 34, 8, false), HTCAPTION);
         assert_eq!(hit_test(client, 60, 34, 8, false), HTCLIENT);
         assert_eq!(hit_test(HTLEFT as i32, 20, 34, 8, false), HTLEFT);
+        assert_eq!(hit_test(HTLEFT as i32, 2, 34, 8, false), HTTOPLEFT);
     }
 }

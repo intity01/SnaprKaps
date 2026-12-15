@@ -117,7 +117,8 @@ pub(crate) fn parse_record(table: &Table, out: &mut RecordOptions, problems: &mu
 pub(crate) fn write_record_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
     // Without [record] the clips folder is read from autosave_folder (see `parse`), so a file
     // with one gets the table, and the clips folder in words.
-    let split = doc.get("record").is_none() && new.autosave_folder.is_some();
+    let split = doc.get("record").is_none()
+        && (new.autosave_folder.is_some() || new.record.clips_folder.is_some());
     if split {
         doc["record"] = Item::Table(EditTable::new());
     }
@@ -194,6 +195,12 @@ mod tests {
         moved.autosave_folder = Some(PathBuf::from(r"E:\New"));
         let saved = update_toml(Some(&saved), &new, &moved).unwrap();
         assert_eq!(parse(&saved).0, moved);
+
+        // Taking the screenshots folder back to the default leaves the clips where they are.
+        let mut shots = old.clone();
+        shots.autosave_folder = None;
+        let saved = update_toml(Some(text), &old, &shots).unwrap();
+        assert_eq!(parse(&saved).0, shots);
 
         // "Use default" lasts too.
         let mut default = old.clone();
