@@ -9,7 +9,7 @@ use snaprkaps_settings::{
 use crate::fields;
 use crate::prefs_bridge::PrefsHost;
 pub use crate::prefs_key_state::KeyManagerState;
-use crate::prefs_key_state::Probe;
+use crate::prefs_key_state::{all_default, Probe};
 use crate::prefs_slots::{
     clear_slot, default_slot, get_slot, set_slot, KeySlot, BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS,
 };
@@ -51,18 +51,14 @@ pub fn show_shortcuts_tab(
             } else {
                 "Reset all shortcuts"
             };
-            if ui.button(lbl).clicked() {
-                let d = Settings::default();
-                settings.hotkey = d.hotkey;
-                settings.hotkey_fullscreen = d.hotkey_fullscreen;
-                settings.hotkey_repeat = d.hotkey_repeat;
-                settings.hotkey_last_editor = d.hotkey_last_editor;
-                settings.hotkey_record = d.hotkey_record;
-                settings.bar_keys = d.bar_keys;
-                settings.editor_keys = d.editor_keys;
-                km.recording = None;
-                km.record_error = None;
-                km.refresh_probes(settings, host);
+            // Undo sits beside Reset, not in its place, so a double click does not undo.
+            let can_undo = km.can_undo_reset(settings);
+            let reset = egui::Button::new(lbl);
+            if ui.add_enabled(!all_default(settings), reset).clicked() {
+                km.reset_all(settings, host);
+            }
+            if can_undo && ui.button("Undo reset").clicked() {
+                km.undo_reset(settings, host);
             }
         });
     });
