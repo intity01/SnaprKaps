@@ -130,7 +130,7 @@ crop if the window cannot be grabbed individually).
 
 ### Replace the Windows capture keys
 
-Tick **Replace the Windows capture keys** in setup or **Settings → Shortcuts** (off by
+Tick **Print Screen opens SnaprKaps** in setup or **Settings → Shortcuts** (off by
 default):
 
 | Key | With the box ticked |
@@ -154,14 +154,14 @@ hover:
 - **Region, Window, Full screen** (keys 1, 2, 3).
 - **Screen buttons**, one per monitor and one for all of them. They have no key until you set
   one in **Settings → Shortcuts** (screens 1–4 and all screens).
-- **App buttons** (keys 4–9), off by default (turn them on in **Settings → Capture Bar**): pinned apps first, then the others from the front window back. A click captures
+- **App buttons** (keys 4–9), off by default (turn them on in **Settings → Capture**): pinned apps first, then the others from the front window back. A click captures
   that app's window even when other windows cover it. Right click an app with several windows
   to pick one; apps that do not fit are in the **more** list.
 - **Record MP4 / GIF** (`Ctrl+Alt+V`) and **Copy text (OCR)**: toggle screen recording mode or
   1-step offline OCR straight to the clipboard from any selected region, window, or app button.
 - **Close**.
 
-**Tab** hides or shows the bar for the current capture. **Settings → Capture Bar** sets the
+**Tab** hides or shows the bar for the current capture. **Settings → Capture** sets the
 hint line under the bar (off by default), fading it until the pointer is on it, one screen button instead of
 one per monitor, no app buttons (the default) or 4 or 6, top or bottom, and the short animations.
 

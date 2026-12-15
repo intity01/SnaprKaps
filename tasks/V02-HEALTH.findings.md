@@ -24,7 +24,7 @@ Source: owner report (startup popup, choppy recordings, unoptimised GIF, unclear
 | SNAPR-014 | A: clean startup, rename migration, local log, dev/installed split | done (b140d22); owner reboot check passed |
 | SNAPR-015 | B: real frame timestamps, GIF timing/palette, size setting (encode stays on the capture thread, see its log) | implemented; DoD and review pending |
 | SNAPR-016 | Glass + settings-structure mock-ups (design canvas, apple-design liquid-glass rules) | done: owner picked Dusk & Frost (round 3), see SNAPR-016.direction.md + tokens.json |
-| SNAPR-017 | C1/C2: UX fixes and settings restructure in the picked look (settings window only) | drafted, validated; owner must confirm |
+| SNAPR-017 | C1/C2: UX fixes and settings restructure in the picked look (settings window only) | built on fix/snapr-017-settings; owner checks the real window |
 | SNAPR-018 | Glass on the recording bar and capture toolbar (DWM Acrylic / D2D blur) | to write after 017 |
 
 ## A — startup popup (confirmed on the owner's PC)

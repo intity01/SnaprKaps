@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Settings → Record**: size and frame rate, a clips folder of its own (default
+  `Videos\SnaprKaps`), which sound is on at the start, the countdown (off, 3 or 5 seconds) and
+  what a click on the "saved" notice opens.
 - **Library Hub**: an offline window, opened from the tray, for browsing captures saved in your
   capture folder. Open, copy, or reveal a file, and move it to the Recycle Bin in two steps
   (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
@@ -24,6 +27,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **Settings** has six tabs along the top (Capture, Record, Files, Shortcuts, General, About), each
+  setting in one place, and no Save button: a change applies at once. Old settings files still read.
+- Clips no longer go to the screenshots folder; the Library shows both folders.
+- Clicking the notice after saving a picture opens the picture instead of its folder (Settings →
+  Record changes it back).
+- The app is in English on every Windows language.
+- Messages about a shortcut another app uses, and recording errors, say what to do next.
 - At start, the old `snapr` start-with-Windows entry left from the rename is removed, and old
   settings are copied over when SnaprKaps has none yet. This stops the "settings were not used"
   box that appeared after every restart.

@@ -12,3 +12,4 @@
 - Mica checked on a real window (temporary test, removed): title bar and body share one colour; the body takes a faint tint from the wallpaper at 86% fill, as in the tokens.
 - Deviation: the window keeps Windows 11's own corner radius (8), not 14. 14 would need a custom frame, which loses the native caption buttons and snap layouts.
 - The Record tab has the direction's live preview (size, frame rate, countdown). The mini bar in it was left out: the glass bar is SNAPR-018.
+- Cleanup (/ai-code-cleanup): no dead code or unused dependency; merged three duplicates this task had made (folder row, numbered choices, on/off keys). Older duplicates (window paint loops, Thai strings) left for their own task.
