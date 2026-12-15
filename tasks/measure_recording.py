@@ -15,7 +15,7 @@ brightness of each recorded frame says when it was really drawn. Runs the ignore
   cpu_core_pct   CPU used while recording, as % of one core (so a fix cannot just spin)
 
 usage: python tasks/measure_recording.py --format mp4 --fps 30 [--w 1920 --h 1080] [--secs 8]
-         [--max-dup 0.05] [--max-speed-error 0.03] [--json out.json] [--keep]
+         [--max-dup 0.02] [--max-speed-error 0.02] [--pause-ms 1500] [--json out.json] [--keep]
 Exit 1 with "stutter" or "speed" in the output when a limit is broken. `--fake-dup N` makes every
 Nth frame a duplicate in the analysis, as a negative control for the checker itself.
 """
@@ -48,18 +48,35 @@ CLOCK_HZ, CLOCK_STEPS, CLOCK_STEP = 144, 50, 4  # must match tasks/luma_clock.ht
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
 
-def clock_ticks(path):
-    """Clock tick (0..CLOCK_STEPS-1) read from each frame's mean brightness."""
+def _levels(path, crop):
     out = run(["ffmpeg", "-v", "error", "-i", path, "-map", "0:v:0", "-vf",
-               "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"]).stdout
+               f"crop={crop},signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-",
+               "-f", "null", "-"]).stdout
     vals = [float(l.split("=")[1]) for l in out.splitlines() if "YAVG=" in l]
     return [int(round((v - 16) / CLOCK_STEP)) % CLOCK_STEPS for v in vals]
+
+
+def clock_ticks(path):
+    """Clock tick (0..CLOCK_STEPS-1) read from each frame's mean brightness (top of the page)."""
+    return _levels(path, "iw:ih*3/4:0:0")
+
+
+def paint_count(path):
+    """Paint counter from the bottom strip of the page (one step per page repaint)."""
+    return _levels(path, "iw:ih/16:0:ih*15/16")
+
+
+def source_hz(clock, paints):
+    """How often the page really repainted: paints counted per clock time passed."""
+    steps = sum((b - a) % CLOCK_STEPS for a, b in zip(clock, clock[1:]))
+    count = sum((b - a) % CLOCK_STEPS for a, b in zip(paints, paints[1:]))
+    return round(count * CLOCK_HZ / steps, 1) if steps else 0.0
 
 
 def judder(ticks, shown):
     """Capture time (unwrapped clock) against show time, after a least-squares line fit."""
     if len(ticks) < 3 or len(shown) < len(ticks):
-        return [], 0, []
+        return [], 0, [], 0.0
     cap, total, dups = [0.0], 0, 0
     for a, b in zip(ticks, ticks[1:]):
         d = (b - a) % CLOCK_STEPS
@@ -75,7 +92,7 @@ def judder(ticks, shown):
     adv = [(b - a) % CLOCK_STEPS for a, b in zip(ticks, ticks[1:])]
     mean = sum(adv) / len(adv)
     jit = sorted(abs(d - mean) * 1000 / CLOCK_HZ for d in adv)
-    return res, dups, jit
+    return res, dups, jit, k
 
 
 def analyze(path, wall_ms, fmt, fake_dup):
@@ -89,7 +106,7 @@ def analyze(path, wall_ms, fmt, fake_dup):
         for d in durs:
             shown.append(acc)
             acc += d
-    res, dups, jit = judder(ticks, shown)
+    res, dups, jit, k = judder(ticks, shown)
     gaps = sorted((b - a) * 1000 for a, b in zip(ts, ts[1:]))
     if fmt == "gif":
         # A GIF shows each frame for its own delay; the file's length is the sum of the delays.
@@ -109,6 +126,10 @@ def analyze(path, wall_ms, fmt, fake_dup):
         "length_s": round(length_s, 3),
         "wall_s": round(wall_ms / 1000, 3),
         "speed_error": round(abs(length_s / (wall_ms / 1000) - 1), 4) if wall_ms else 1,
+        # The test page's own clock against the file's show times: 1.0 when the file plays at real
+        # speed. Independent of the recorder's clock, which speed_error is measured against.
+        "clock_speed_error": round(abs(k - 1), 4) if k else 1,
+        "source_hz": source_hz(ticks, paint_count(path)),
     }
 
 
@@ -148,9 +169,13 @@ def main():
     ap.add_argument("--w", type=int, default=1920)
     ap.add_argument("--h", type=int, default=1080)
     ap.add_argument("--secs", type=int, default=8)
-    ap.add_argument("--max-dup", type=float, default=0.05)
+    ap.add_argument("--max-dup", type=float, default=0.02)
     ap.add_argument("--max-jitter-ms", type=float, default=8.0)
-    ap.add_argument("--max-speed-error", type=float, default=0.03)
+    ap.add_argument("--max-speed-error", type=float, default=0.02)
+    ap.add_argument("--pause-ms", type=int, default=0,
+                    help="pause the recording this long in the middle; the file must leave it out")
+    ap.add_argument("--fake-pause-ms", type=int, default=-1,
+                    help="check the gauge itself: judge the length as if this pause had been made")
     ap.add_argument("--json")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--fake-dup", type=int, default=0)
@@ -184,7 +209,8 @@ def main():
             time.sleep(2.0)
             env = dict(os.environ, SNAPR_BENCH_DIR=out_dir, SNAPR_BENCH_FORMAT=a.format,
                        SNAPR_BENCH_FPS=str(a.fps), SNAPR_BENCH_SECS=str(a.secs),
-                       SNAPR_BENCH_W=str(a.w), SNAPR_BENCH_H=str(a.h))
+                       SNAPR_BENCH_W=str(a.w), SNAPR_BENCH_H=str(a.h),
+                       SNAPR_BENCH_PAUSE_MS=str(a.pause_ms))
             if a.reference:
                 # Positive control: ffmpeg's own GDI screen capture of the same clock.
                 ref = os.path.join(out_dir, "reference.mp4")
@@ -213,13 +239,37 @@ def main():
     if bench.get("cpu_ms") is not None and bench.get("elapsed_ms"):
         # Share of one CPU core used while recording (100 = one core busy all the time).
         m["cpu_core_pct"] = round(100 * bench["cpu_ms"] / bench["elapsed_ms"], 1)
+    if bench.get("out_w"):
+        # What was actually written: output size, encoder (true = GPU H.264), frames dropped.
+        m.update(out_size=f"{bench['out_w']}x{bench['out_h']}", hw_encoder=bench.get("hw"),
+                 dropped=bench.get("dropped"))
     reasons = []
+    if not a.file and not a.synthetic and m.get("source_hz", 0) < 120:
+        # The recorder only samples the page, so it cannot change how often the page painted per
+        # unit of the page's own clock: a low rate means the test page stalled (throttled or
+        # covered), and this run says nothing about the recorder. Still a failure; run it again.
+        m["source_stalled"] = True
+        reasons.append(f"source: test page painted at {m.get('source_hz')} Hz, not ~144; "
+                       "the run is not valid, run it again with the screen left alone")
     if m["jitter_p95_ms"] > a.max_jitter_ms:
         reasons.append(f"stutter: frame spacing off by {m['jitter_p95_ms']} ms (p95, limit {a.max_jitter_ms})")
     if m["dup_ratio"] > a.max_dup:
         reasons.append(f"stutter: {m['dup_ratio']:.1%} duplicate frames (limit {a.max_dup:.0%})")
     if m["speed_error"] > a.max_speed_error:
         reasons.append(f"speed: length {m['length_s']}s vs recorded {m['wall_s']}s")
+    pause_ms = bench.get("pause_ms") or 0
+    if pause_ms:
+        # The clock fit spans the pause, so judge the length against the bench's own watch
+        # instead: first frame to stop, less the pause. Stop is seen within one loop turn.
+        judged = pause_ms if a.fake_pause_ms < 0 else a.fake_pause_ms
+        expect_s = (bench["stop_ms"] - bench["first_ms"] - judged) / 1000
+        lo, hi = expect_s - 0.1, expect_s + 0.15
+        m.update(pause_ms=pause_ms, expect_s=round(expect_s, 3))
+        if not lo <= m["length_s"] <= hi:
+            reasons.append(f"pause: length {m['length_s']}s, expected {lo:.2f}-{hi:.2f}s "
+                           f"(first frame to stop, less a {judged} ms pause)")
+    elif m["clock_speed_error"] > a.max_speed_error:
+        reasons.append(f"speed: the page clock in the file runs {m['clock_speed_error']:.1%} off real time")
     m["ok"], m["reasons"] = not reasons, reasons
     print(json.dumps(m))
     for key in ("jitter_p95_ms", "dup_ratio", "speed_error", "cpu_core_pct"):

@@ -11,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindow, 
 use super::bar_flow::rebuild_and_draw;
 use super::record_devices::{load_audio_devices, save_audio_devices};
 use super::{trim_memory, App};
+use crate::rec::picks::{load_bar_picks, save_bar_picks, BarPicks};
 use crate::rec::{window_rect, Action, RecordController, SetupParams};
 use crate::{config, host};
 
@@ -162,14 +163,17 @@ impl App {
         self.cancel_recording();
         let dir = config::recordings_folder(&self.settings);
         let thai = host::thai_ui();
+        let picks = load_bar_picks();
         match RecordController::open_setup(SetupParams {
             owner: self.owner,
             cmd_msg: host::WM_RECORD_CMD,
             target,
             rect,
             output_dir: dir,
-            format: self.last_rec_format,
-            fps: self.last_rec_fps,
+            format: picks.format,
+            fps: picks.fps(picks.format),
+            other_fps: picks.other_fps(),
+            size: picks.size,
             audio: self.last_rec_audio,
             audio_devices: load_audio_devices(),
             thai,
@@ -184,6 +188,19 @@ impl App {
         }
     }
 
+    /// Keep the bar's picks for the next recording (audio toggles only for this run of the app).
+    fn remember_bar_picks(&mut self, ctrl: &RecordController) {
+        self.last_rec_audio = ctrl.current_audio();
+        save_audio_devices(ctrl.current_audio_devices());
+        let (mp4_fps, gif_fps) = ctrl.current_fps_pair();
+        save_bar_picks(BarPicks {
+            format: ctrl.current_format(),
+            mp4_fps,
+            gif_fps,
+            size: ctrl.current_size(),
+        });
+    }
+
     pub fn on_record_cmd(&mut self, raw: usize) {
         let Some(ctrl) = self.record.as_mut() else {
             return;
@@ -193,19 +210,13 @@ impl App {
             Action::None => {}
             Action::Cancelled => {
                 if let Some(ctrl) = self.record.take() {
-                    self.last_rec_format = ctrl.current_format();
-                    self.last_rec_fps = ctrl.current_fps();
-                    self.last_rec_audio = ctrl.current_audio();
-                    save_audio_devices(ctrl.current_audio_devices());
+                    self.remember_bar_picks(&ctrl);
                 }
                 trim_memory();
             }
             Action::Reselect => {
                 if let Some(ctrl) = self.record.take() {
-                    self.last_rec_format = ctrl.current_format();
-                    self.last_rec_fps = ctrl.current_fps();
-                    self.last_rec_audio = ctrl.current_audio();
-                    save_audio_devices(ctrl.current_audio_devices());
+                    self.remember_bar_picks(&ctrl);
                 }
                 trim_memory();
                 self.begin_record();
@@ -221,7 +232,7 @@ impl App {
 
     fn cancel_recording(&mut self) {
         if let Some(mut ctrl) = self.record.take() {
-            save_audio_devices(ctrl.current_audio_devices());
+            self.remember_bar_picks(&ctrl);
             ctrl.cancel();
             trim_memory();
         }
@@ -230,15 +241,13 @@ impl App {
     pub fn on_record_done(&mut self) {
         let res = RECORD_DONE.lock().ok().and_then(|mut g| g.take());
         if let Some(ctrl) = self.record.take() {
-            self.last_rec_format = ctrl.current_format();
-            self.last_rec_fps = ctrl.current_fps();
-            self.last_rec_audio = ctrl.current_audio();
-            save_audio_devices(ctrl.current_audio_devices());
+            self.remember_bar_picks(&ctrl);
         }
         trim_memory();
         let Some(res) = res else { return };
         match res {
             Ok(out) => {
+                log_recording(&out);
                 if let Err(e) = snaprkaps_clipboard::copy_file(self.owner, &out.path) {
                     host::warn_async(format!(
                         "{}: {e}",
@@ -269,4 +278,23 @@ impl App {
         let _ = unsafe { GetCursorPos(&mut at) };
         self.toast.show_notice(title, body, at);
     }
+}
+
+/// One log line per finished recording: what was actually written (no file or window names).
+fn log_recording(out: &RecordOutput) {
+    let encoder = match out.hardware_encoder {
+        Some(true) => "hardware H.264",
+        Some(false) => "software H.264",
+        None => "gif",
+    };
+    crate::applog::info(&format!(
+        "recorded {:?} {}x{} {} fps, {encoder}, {} frames, {} dropped, {} ms",
+        out.format,
+        out.size.0,
+        out.size.1,
+        out.fps,
+        out.frames,
+        out.dropped_frames,
+        out.duration_ms
+    ));
 }

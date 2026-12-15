@@ -1,7 +1,7 @@
 //! Types, command encoding/decoding, hit-testing, and monitor-safe docking for the bar.
 
 use snaprkaps_core::Rect;
-use snaprkaps_record::{format_elapsed, AudioConfig, InkTool, RecordFormat};
+use snaprkaps_record::{format_elapsed, AudioConfig, InkTool, RecordFormat, RecordSize};
 use windows::Win32::Foundation::RECT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +17,8 @@ pub enum BarPhase {
 pub enum BarCmd {
     SelectFormat(RecordFormat),
     SelectFps(u32),
+    /// Next output size (Auto, 1080p, 720p, original).
+    CycleSize,
     ToggleSystemAudio,
     ToggleMicAudio,
     OpenSystemDevices,
@@ -57,6 +59,7 @@ impl BarCmd {
             Self::PickDevice(idx) => 60 + idx.min(MAX_MENU_DEVICES),
             Self::ToggleMicMute => 13,
             Self::Discard => 14,
+            Self::CycleSize => 15,
             Self::SelectTool(InkTool::Pen) => 20,
             Self::SelectTool(InkTool::Arrow) => 21,
             Self::SelectTool(InkTool::Rect) => 22,
@@ -83,6 +86,7 @@ impl BarCmd {
             12 => Some(Self::OpenMicDevices),
             13 => Some(Self::ToggleMicMute),
             14 => Some(Self::Discard),
+            15 => Some(Self::CycleSize),
             20 => Some(Self::SelectTool(InkTool::Pen)),
             21 => Some(Self::SelectTool(InkTool::Arrow)),
             22 => Some(Self::SelectTool(InkTool::Rect)),
@@ -196,6 +200,7 @@ pub struct BarViewState {
     pub target_label: String,
     pub format: RecordFormat,
     pub fps: u32,
+    pub size: RecordSize,
     pub audio: AudioConfig,
     pub system_device: Option<String>,
     pub mic_device: Option<String>,
@@ -258,6 +263,7 @@ mod tests {
             BarCmd::SelectFormat(RecordFormat::Mp4),
             BarCmd::SelectFormat(RecordFormat::Gif),
             BarCmd::SelectFps(60),
+            BarCmd::CycleSize,
             BarCmd::ToggleSystemAudio,
             BarCmd::ToggleMicAudio,
             BarCmd::OpenSystemDevices,

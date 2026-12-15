@@ -20,6 +20,7 @@ pub mod rebind;
 #[cfg(test)]
 mod rebind_tests;
 mod record_devices;
+mod record_picks;
 pub mod schema;
 pub mod shortcut_rules;
 pub mod startup;
@@ -39,6 +40,9 @@ pub use parse::{load, parse};
 pub use record_devices::{
     format_record_devices, load_record_devices, parse_record_devices, save_record_devices,
     RecordDevices,
+};
+pub use record_picks::{
+    format_record_picks, load_record_picks, parse_record_picks, save_record_picks, RecordPicks,
 };
 pub use schema::{
     BarShortcuts, EditorShortcuts, FrameAspect, FrameBg, FrameSettings, DEFAULT_GRADIENT,

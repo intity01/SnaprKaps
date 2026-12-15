@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use snaprkaps_capture::monitors;
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    AudioConfig, AudioDeviceSelection, InkBoard, RecordConfig, RecordFormat, RecordTarget, Recorder,
+    AudioConfig, AudioDeviceSelection, InkBoard, RecordConfig, RecordFormat, RecordSize,
+    RecordTarget, Recorder,
 };
 
 /// CPU time (user + kernel) this process has used so far, in ms.
@@ -66,6 +67,11 @@ fn stutter_bench_records_primary_monitor() {
         },
         audio: AudioConfig::default(),
         audio_devices: AudioDeviceSelection::default(),
+        // Original by default so runs compare like for like; SNAPR_BENCH_SIZE=auto|1080p|720p.
+        size: std::env::var("SNAPR_BENCH_SIZE")
+            .ok()
+            .and_then(|k| RecordSize::from_key(&k))
+            .unwrap_or(RecordSize::Original),
     };
     let ink = Arc::new(Mutex::new(InkBoard::new()));
     let (tx, rx) = mpsc::channel();
@@ -74,8 +80,25 @@ fn stutter_bench_records_primary_monitor() {
     let rec = Recorder::start(cfg, ink, t0, move |res| {
         let _ = tx.send(res);
     });
-    std::thread::sleep(Duration::from_secs(u64::from(secs)));
+    // Time to the first frame (opening capture and the encoder), on the bench's own watch.
+    while rec.stats().frames == 0 && t0.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let first_ms = t0.elapsed().as_millis();
+    // SNAPR_BENCH_PAUSE_MS: pause that long in the middle (the file must leave it out).
+    let pause_ms = u64::from(env_u32("SNAPR_BENCH_PAUSE_MS", 0));
+    let half = Duration::from_millis(u64::from(secs) * 500);
+    if pause_ms > 0 {
+        std::thread::sleep(half);
+        rec.set_paused(true);
+        std::thread::sleep(Duration::from_millis(pause_ms));
+        rec.set_paused(false);
+        std::thread::sleep(half);
+    } else {
+        std::thread::sleep(Duration::from_secs(u64::from(secs)));
+    }
     let stats = rec.stats();
+    let stop_ms = t0.elapsed().as_millis();
     let cpu = cpu_ms().saturating_sub(cpu0);
     rec.stop();
     let out = rx
@@ -83,7 +106,7 @@ fn stutter_bench_records_primary_monitor() {
         .expect("worker completion")
         .expect("recording succeeded");
     println!(
-        "BENCH {{\"path\": {:?}, \"wall_ms\": {}, \"elapsed_ms\": {}, \"frames\": {}, \"fps\": {}, \"w\": {}, \"h\": {}, \"cpu_ms\": {}}}",
+        "BENCH {{\"path\": {:?}, \"wall_ms\": {}, \"elapsed_ms\": {}, \"frames\": {}, \"fps\": {}, \"w\": {}, \"h\": {}, \"cpu_ms\": {}, \"out_w\": {}, \"out_h\": {}, \"hw\": {}, \"dropped\": {}, \"first_ms\": {}, \"stop_ms\": {}, \"pause_ms\": {}}}",
         out.path.display().to_string(),
         t0.elapsed().as_millis(),
         stats.elapsed_ms,
@@ -91,6 +114,13 @@ fn stutter_bench_records_primary_monitor() {
         fps,
         w,
         h,
-        cpu
+        cpu,
+        out.size.0,
+        out.size.1,
+        out.hardware_encoder.map_or("null".to_string(), |h| h.to_string()),
+        out.dropped_frames,
+        first_ms,
+        stop_ms,
+        pause_ms
     );
 }

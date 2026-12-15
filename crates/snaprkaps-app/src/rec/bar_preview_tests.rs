@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use snaprkaps_annotate::{png, Image};
-use snaprkaps_record::{AudioConfig, InkBoard, InkTool, RecordFormat, INK_COLORS};
+use snaprkaps_record::{AudioConfig, InkBoard, InkTool, RecordFormat, RecordSize, INK_COLORS};
 use windows::Win32::Graphics::Gdi::*;
 
 use super::super::bar_layout::{layout_bar, BarCmd, BarIcon, BarPhase, BarViewState, BtnKind};
@@ -55,6 +55,7 @@ fn renders_setup_and_live_recording_bar_previews() {
         target_label: "1280×720".into(),
         format: RecordFormat::Mp4,
         fps: 60,
+        size: RecordSize::Auto,
         audio: AudioConfig {
             system: true,
             mic: false,
@@ -87,6 +88,7 @@ fn renders_setup_and_live_recording_bar_previews() {
         target_label: "1280×720".into(),
         format: RecordFormat::Mp4,
         fps: 60,
+        size: RecordSize::Auto,
         audio: AudioConfig {
             system: true,
             mic: true,
@@ -193,6 +195,7 @@ fn setup_device_tag_and_live_mic_mute_button_layout() {
         target_label: "1280×720".into(),
         format: RecordFormat::Mp4,
         fps: 30,
+        size: RecordSize::Auto,
         audio: AudioConfig {
             system: true,
             mic: true,

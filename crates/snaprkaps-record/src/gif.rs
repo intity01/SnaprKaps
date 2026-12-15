@@ -5,7 +5,8 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use crate::gif_lzw::encode_image_data;
-use crate::gif_quant::{compute_patch, GifPatch, TRANSPARENT_INDEX};
+use crate::gif_quant::{compute_patch, GifPatch, QuantScratch, TRANSPARENT_INDEX};
+use crate::gif_scale::{gif_delay_cs, AreaScaler};
 
 const MAX_GIF_WIDTH: u32 = 1280;
 
@@ -16,13 +17,22 @@ pub struct GifEncoder {
     fps: u32,
     prev: Option<Vec<u8>>,
     scaled_buf: Vec<u8>,
+    scaler: Option<AreaScaler>,
+    quant: QuantScratch,
     pending_patch: Option<GifPatch>,
-    pending_cs: u16,
+    /// Grid slot where the pending frame starts showing.
+    pending_start: u64,
+    next_slot: u64,
 }
 
 impl GifEncoder {
     pub fn create(path: &Path, src_w: u32, src_h: u32, fps: u32) -> Result<Self, String> {
         let (out_w, out_h) = scaled_gif_dims(src_w, src_h);
+        Self::create_sized(path, out_w, out_h, fps)
+    }
+
+    /// A GIF of exactly `out_w`x`out_h`; frames of another size are shrunk to it.
+    pub fn create_sized(path: &Path, out_w: u32, out_h: u32, fps: u32) -> Result<Self, String> {
         let file = File::create(path).map_err(|e| format!("create gif: {e}"))?;
         let mut out = BufWriter::new(file);
         write_header(&mut out, out_w as u16, out_h as u16)
@@ -34,46 +44,91 @@ impl GifEncoder {
             fps: fps.max(1),
             prev: None,
             scaled_buf: Vec::new(),
+            scaler: None,
+            quant: QuantScratch::default(),
             pending_patch: None,
-            pending_cs: 0,
+            pending_start: 0,
+            next_slot: 0,
         })
     }
 
+    /// Add the next frame of an evenly spaced sequence.
     pub fn write_bgra(&mut self, bgra: &[u8], src_w: u32, src_h: u32) -> Result<(), String> {
-        let frame_cs = (100 / self.fps).max(2) as u16;
+        self.write_bgra_at(bgra, src_w, src_h, self.next_slot)
+    }
+
+    /// Add a frame that starts showing at grid slot `slot` (slots are `1/fps` s apart; skipped
+    /// slots make the previous frame stay longer, so the GIF keeps real speed).
+    pub fn write_bgra_at(
+        &mut self,
+        bgra: &[u8],
+        src_w: u32,
+        src_h: u32,
+        slot: u64,
+    ) -> Result<(), String> {
+        let slot = slot.max(self.next_slot);
         let curr: &[u8] = if (src_w, src_h) == (self.out_w, self.out_h) {
             bgra
         } else {
-            downsample_bgra(
-                bgra,
-                src_w,
-                src_h,
-                self.out_w,
-                self.out_h,
-                &mut self.scaled_buf,
-            );
+            let (ow, oh) = (self.out_w, self.out_h);
+            let scaler = match &mut self.scaler {
+                Some(s) if s.fits(src_w, src_h, ow, oh) => s,
+                empty => empty.insert(AreaScaler::new(src_w, src_h, ow, oh)),
+            };
+            scaler.run(bgra, &mut self.scaled_buf);
             &self.scaled_buf
         };
 
-        if let Some(patch) = compute_patch(self.prev.as_deref(), curr, self.out_w, self.out_h) {
-            flush_pending_raw(&mut self.out, &mut self.pending_patch, &mut self.pending_cs)?;
+        if let Some(patch) = compute_patch(
+            self.prev.as_deref(),
+            curr,
+            self.out_w,
+            self.out_h,
+            &mut self.quant,
+        ) {
+            flush(
+                &mut self.out,
+                &mut self.pending_patch,
+                self.pending_start,
+                slot,
+                self.fps,
+            )?;
             let len = curr.len();
             let prev = self.prev.get_or_insert_with(|| Vec::with_capacity(len));
             prev.resize(len, 0);
             prev.copy_from_slice(curr);
             self.pending_patch = Some(patch);
-            self.pending_cs = frame_cs;
-        } else {
-            self.pending_cs = self.pending_cs.saturating_add(frame_cs);
-            if self.pending_cs >= 500 {
-                flush_pending_raw(&mut self.out, &mut self.pending_patch, &mut self.pending_cs)?;
-            }
+            self.pending_start = slot;
+        } else if gif_delay_cs(self.pending_start, slot + 1, self.fps) >= 500 {
+            // Long still stretch: show it for 5 s and cut the rest (unchanged behaviour).
+            let end = slot + 1;
+            flush(
+                &mut self.out,
+                &mut self.pending_patch,
+                self.pending_start,
+                end,
+                self.fps,
+            )?;
         }
+        self.next_slot = slot + 1;
         Ok(())
     }
 
-    pub fn finish(mut self) -> Result<(), String> {
-        flush_pending_raw(&mut self.out, &mut self.pending_patch, &mut self.pending_cs)?;
+    pub fn finish(self) -> Result<(), String> {
+        let end = self.next_slot;
+        self.finish_at(end)
+    }
+
+    /// Close the file; the last frame shows until grid slot `end_slot`.
+    pub fn finish_at(mut self, end_slot: u64) -> Result<(), String> {
+        let end = end_slot.max(self.next_slot);
+        flush(
+            &mut self.out,
+            &mut self.pending_patch,
+            self.pending_start,
+            end,
+            self.fps,
+        )?;
         self.out
             .write_all(&[0x3B])
             .map_err(|e| format!("gif trailer: {e}"))?;
@@ -81,16 +136,18 @@ impl GifEncoder {
     }
 }
 
-fn flush_pending_raw(
+/// Write the pending frame, shown from slot `start` until slot `end`.
+fn flush(
     out: &mut BufWriter<File>,
-    pending_patch: &mut Option<GifPatch>,
-    pending_cs: &mut u16,
+    pending: &mut Option<GifPatch>,
+    start: u64,
+    end: u64,
+    fps: u32,
 ) -> Result<(), String> {
-    let Some(patch) = pending_patch.take() else {
+    let Some(patch) = pending.take() else {
         return Ok(());
     };
-    let delay_cs = (*pending_cs).max(2);
-    *pending_cs = 0;
+    let delay_cs = gif_delay_cs(start, end, fps).max(2);
     write_frame(out, &patch, delay_cs).map_err(|e| format!("write gif frame: {e}"))
 }
 
@@ -101,22 +158,6 @@ pub fn scaled_gif_dims(w: u32, h: u32) -> (u32, u32) {
     let nw = MAX_GIF_WIDTH & !1;
     let nh = (((u64::from(h) * u64::from(nw)) / u64::from(w.max(1))) as u32 & !1).max(2);
     (nw, nh)
-}
-
-fn downsample_bgra(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32, dst: &mut Vec<u8>) {
-    dst.resize(dw as usize * dh as usize * 4, 0);
-    let sw_stride = sw as usize * 4;
-    let dw_stride = dw as usize * 4;
-    for y in 0..dh {
-        let sy = (y as u64 * sh as u64 / dh as u64) as usize;
-        let srow = &src[sy * sw_stride..(sy + 1) * sw_stride];
-        let drow = &mut dst[y as usize * dw_stride..(y as usize + 1) * dw_stride];
-        for x in 0..dw {
-            let sx = (x as u64 * sw as u64 / dw as u64) as usize * 4;
-            let dx = x as usize * 4;
-            drow[dx..dx + 4].copy_from_slice(&srow[sx..sx + 4]);
-        }
-    }
 }
 
 fn write_header(out: &mut impl Write, w: u16, h: u16) -> std::io::Result<()> {

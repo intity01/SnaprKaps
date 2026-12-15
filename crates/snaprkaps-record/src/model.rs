@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use snaprkaps_annotate::Image;
+
+pub use crate::record_size::RecordSize;
 use snaprkaps_core::Rect;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -82,6 +84,7 @@ pub struct RecordConfig {
     pub target: RecordTarget,
     pub audio: AudioConfig,
     pub audio_devices: AudioDeviceSelection,
+    pub size: RecordSize,
 }
 
 #[derive(Clone, Debug)]
@@ -90,6 +93,13 @@ pub struct RecordOutput {
     pub thumbnail: Image,
     pub duration_ms: u64,
     pub frames: u64,
+    /// Frames skipped because encoding fell behind (the file still plays at real speed).
+    pub dropped_frames: u64,
+    /// Output size in pixels.
+    pub size: (u32, u32),
+    pub fps: u32,
+    /// `Some(true)` hardware H.264 encoder, `Some(false)` software, `None` for GIF.
+    pub hardware_encoder: Option<bool>,
     pub format: RecordFormat,
 }
 

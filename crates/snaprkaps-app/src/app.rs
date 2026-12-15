@@ -10,7 +10,7 @@ use snaprkaps_capture::{monitors, Gpu};
 use snaprkaps_core::apps_list::AppGroup;
 use snaprkaps_core::{CaptureMode, Point, Rect, Selection};
 use snaprkaps_overlay::Overlay;
-use snaprkaps_record::{AudioConfig, RecordFormat};
+use snaprkaps_record::AudioConfig;
 use snaprkaps_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
@@ -64,8 +64,6 @@ pub struct App {
     pub(super) known_apps: Vec<AppGroup>,
     pub(super) initial_bar: Option<app_capture::FirstBar>,
     pub(super) record: Option<RecordController>,
-    pub(super) last_rec_format: RecordFormat,
-    pub(super) last_rec_fps: u32,
     pub(super) last_rec_audio: AudioConfig,
     pub(super) pending_record_mode: bool,
 }
@@ -121,8 +119,6 @@ impl App {
             takeover: None,
             initial_bar: Some(first_bar),
             record: None,
-            last_rec_format: RecordFormat::Mp4,
-            last_rec_fps: RecordFormat::Mp4.default_fps(),
             last_rec_audio: AudioConfig {
                 system: true,
                 mic: false,

@@ -8,17 +8,17 @@ use std::time::{Duration, Instant};
 use snaprkaps_annotate::Image;
 
 use crate::audio::AudioMixer;
-use crate::gif::GifEncoder;
+use crate::frame_clock::{ActiveTime, FrameClock};
 use crate::ink::InkBoard;
 use crate::model::{next_output_path, RecordConfig, RecordFormat, RecordOutput, RecordStats};
 use crate::mp4::Mp4Encoder;
 use crate::mp4_types::ComGuard;
-use crate::source::{CaptureSource, PollStatus};
+use crate::session_out::Output;
+use crate::source::{qpc_now_100ns, CaptureSource, PollStatus};
 
-enum ActiveEncoder {
-    Mp4(Mp4Encoder),
-    Gif(Box<GifEncoder>),
-}
+/// How long after a slot starts the frame for it is picked: half a refresh on a 60 Hz screen, so
+/// the frame drawn nearest the slot time has arrived even when it was drawn just after it.
+const LOOKAHEAD_NS: u128 = 8_000_000;
 
 struct Controls {
     paused: AtomicBool,
@@ -150,112 +150,120 @@ fn run_worker(
         None
     };
 
-    let mut enc = match cfg.format {
-        RecordFormat::Mp4 => ActiveEncoder::Mp4(Mp4Encoder::create_with_com(
-            &path,
-            w,
-            h,
-            fps,
-            audio.is_some(),
-            None,
-        )?),
-        RecordFormat::Gif => ActiveEncoder::Gif(Box::new(GifEncoder::create(&path, w, h, fps)?)),
-    };
+    let mut out = Output::open(&cfg, &path, w, h, audio.is_some())?;
 
     let mut comp_bgra = Vec::new();
-    let frame_dur_100ns = 10_000_000i64 / i64::from(fps);
-    let frame_period = Duration::from_nanos(1_000_000_000 / u64::from(fps));
-    let mut active_ns = 0u128;
-    let mut frame_idx = 0u64;
-
-    if !ctrl.cancel.load(Ordering::SeqCst) {
-        let send_buf = composite_frame(&raw_bgra, &mut comp_bgra, w, h, ink, ink_t0);
-        match &mut enc {
-            ActiveEncoder::Mp4(m) => m.write_bgra(send_buf, 0, frame_dur_100ns)?,
-            ActiveEncoder::Gif(g) => g.write_bgra(send_buf, w, h)?,
-        }
-        frame_idx = 1;
-        ctrl.frames.store(1, Ordering::SeqCst);
+    let mut clock = FrameClock::new(fps);
+    let mut time = ActiveTime::default();
+    let origin = Instant::now();
+    let now_ns = || origin.elapsed().as_nanos();
+    // Sound captured while the encoder opened would play before the first frame.
+    if let Some(a) = &mut audio {
+        a.discard();
     }
+    time.tick(now_ns(), false);
+    let mut frames = 0u64;
+    let mut was_paused = false;
 
-    let mut last_tick = Instant::now();
     loop {
-        if ctrl.stop.load(Ordering::SeqCst) {
+        if ctrl.stop.load(Ordering::SeqCst) || ctrl.cancel.load(Ordering::SeqCst) {
             break;
         }
-        let now = Instant::now();
-        let dt = now.saturating_duration_since(last_tick);
-        last_tick = now;
-
-        if ctrl.paused.load(Ordering::SeqCst) {
+        let paused = ctrl.paused.load(Ordering::SeqCst);
+        if paused {
+            let active_ns = time.tick(now_ns(), true);
+            if let (Some(a), Some(m)) = (&mut audio, out.mp4()) {
+                if !was_paused {
+                    // Sound up to the pause belongs in the file, as the time it covers counts.
+                    write_audio(a, m, ctrl, active_ns)?;
+                }
+                a.discard();
+            }
+            was_paused = true;
+            ctrl.mic_level_milli.store(0, Ordering::SeqCst);
+            ctrl.system_level_milli.store(0, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        // Wait until just past the next slot of the frame grid, so the frame drawn nearest the
+        // slot has arrived. std's sleep uses a high-resolution timer (about 1 ms); long waits are
+        // cut so stop and pause stay quick.
+        if std::mem::take(&mut was_paused) {
+            // Sound from the last moments of the pause is not part of the recording.
             if let Some(a) = &mut audio {
                 a.discard();
             }
-            ctrl.mic_level_milli.store(0, Ordering::SeqCst);
-            ctrl.system_level_milli.store(0, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(40));
-            last_tick = Instant::now();
+        }
+        let wait_ns = time.wait_until(clock.due_ns() + LOOKAHEAD_NS, now_ns());
+        if wait_ns > 0 {
+            std::thread::sleep(Duration::from_nanos(wait_ns.min(20_000_000) as u64));
             continue;
         }
-        active_ns += dt.as_nanos();
+        let active_ns = time.tick(now_ns(), false);
+        let now_qpc = qpc_now_100ns();
         ctrl.elapsed_ms
             .store((active_ns / 1_000_000) as u64, Ordering::SeqCst);
-
-        match source.poll_latest(&mut raw_bgra)? {
+        let Some(slot) = clock.take(active_ns.saturating_sub(LOOKAHEAD_NS)) else {
+            continue;
+        };
+        // Every slot, the first too (the frame grabbed before the encoder opened is old by now).
+        // The slot's start, on the clock Windows stamps frames with.
+        let since_slot = active_ns.saturating_sub(clock.slot_start_ns(slot)) / 100;
+        match source.poll_nearest(&mut raw_bgra, now_qpc - since_slot as i64)? {
             PollStatus::NewFrame | PollStatus::Unchanged => {}
             PollStatus::TargetClosed => break,
         }
-
         let send_buf = composite_frame(&raw_bgra, &mut comp_bgra, w, h, ink, ink_t0);
-        let pts_100ns = (frame_idx as i64) * frame_dur_100ns;
-        match &mut enc {
-            ActiveEncoder::Mp4(m) => {
-                m.write_bgra(send_buf, pts_100ns, frame_dur_100ns)?;
-                if let Some(a) = &mut audio {
-                    let muted = ctrl.mic_muted.load(Ordering::SeqCst);
-                    let (chunks, mic_level, sys_level) = a.drain_chunks(active_ns, muted);
-                    if !chunks.is_empty() {
-                        ctrl.system_level_milli.store(sys_level, Ordering::SeqCst);
-                    }
-                    if muted {
-                        ctrl.mic_level_milli.store(0, Ordering::SeqCst);
-                    } else if !chunks.is_empty() {
-                        ctrl.mic_level_milli.store(mic_level, Ordering::SeqCst);
-                    }
-                    for (pcm, a_pts, a_dur) in chunks {
-                        m.write_pcm_i16(&pcm, a_pts, a_dur)?;
-                    }
-                }
-            }
-            ActiveEncoder::Gif(g) => g.write_bgra(send_buf, w, h)?,
+        out.write_video(send_buf, slot)?;
+        if let (Some(a), Some(m)) = (&mut audio, out.mp4()) {
+            write_audio(a, m, ctrl, active_ns)?;
         }
-        frame_idx += 1;
-        ctrl.frames.store(frame_idx, Ordering::SeqCst);
-
-        let target_ns = u128::from(frame_idx) * u128::from(frame_period.as_nanos() as u64);
-        if target_ns > active_ns {
-            let sleep_ns = (target_ns - active_ns).min(50_000_000) as u64;
-            std::thread::sleep(Duration::from_nanos(sleep_ns));
-        }
+        frames += 1;
+        ctrl.frames.store(frames, Ordering::SeqCst);
     }
 
     let cancelled = ctrl.cancel.load(Ordering::SeqCst);
-    if cancelled || frame_idx == 0 {
-        drop(enc);
+    if cancelled || frames == 0 {
+        drop(out);
         let _ = std::fs::remove_file(&path);
         return Err("Recording cancelled".into());
     }
-    match enc {
-        ActiveEncoder::Mp4(m) => m.finish()?,
-        ActiveEncoder::Gif(g) => g.finish()?,
-    }
+    let (size, hardware_encoder) = (out.size(), out.hardware_encoder());
+    out.finish(clock.slots())?;
     Ok(RecordOutput {
         path,
         thumbnail: thumb,
         duration_ms: ctrl.elapsed_ms.load(Ordering::SeqCst),
-        frames: frame_idx,
+        frames,
+        dropped_frames: clock.dropped(),
+        size,
+        fps,
+        hardware_encoder,
         format: cfg.format,
     })
+}
+
+/// Encode the audio that has arrived up to `active_ns`, on the same clock as the video.
+fn write_audio(
+    a: &mut AudioMixer,
+    m: &mut Mp4Encoder,
+    ctrl: &Controls,
+    active_ns: u128,
+) -> Result<(), String> {
+    let muted = ctrl.mic_muted.load(Ordering::SeqCst);
+    let (chunks, mic_level, sys_level) = a.drain_chunks(active_ns, muted);
+    if !chunks.is_empty() {
+        ctrl.system_level_milli.store(sys_level, Ordering::SeqCst);
+    }
+    if muted {
+        ctrl.mic_level_milli.store(0, Ordering::SeqCst);
+    } else if !chunks.is_empty() {
+        ctrl.mic_level_milli.store(mic_level, Ordering::SeqCst);
+    }
+    for (pcm, a_pts, a_dur) in chunks {
+        m.write_pcm_i16(&pcm, a_pts, a_dur)?;
+    }
+    Ok(())
 }
 
 fn composite_frame<'a>(

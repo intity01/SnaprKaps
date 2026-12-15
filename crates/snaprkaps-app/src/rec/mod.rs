@@ -19,6 +19,7 @@ mod guards;
 mod ink_win;
 mod layered;
 mod palette;
+pub mod picks;
 mod win_util;
 
 pub use win_util::window_rect;
@@ -30,7 +31,7 @@ use std::time::Instant;
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
     list_audio_devices, AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool,
-    RecordConfig, RecordFormat, RecordOutput, RecordTarget, Recorder,
+    RecordConfig, RecordFormat, RecordOutput, RecordSize, RecordTarget, Recorder,
 };
 use windows::Win32::Foundation::HWND;
 
@@ -56,6 +57,9 @@ pub struct SetupParams {
     pub output_dir: PathBuf,
     pub format: RecordFormat,
     pub fps: u32,
+    /// Rate last picked for the other format, restored when the bar switches to it.
+    pub other_fps: u32,
+    pub size: RecordSize,
     pub audio: AudioConfig,
     pub audio_devices: AudioDeviceSelection,
     pub thai: bool,
@@ -85,6 +89,7 @@ pub struct RecordController {
     countdown_t0: Option<Instant>,
     last_disk_check: Instant,
     trash_armed_at: Option<Instant>,
+    other_fps: u32,
 }
 
 impl RecordController {
@@ -129,6 +134,7 @@ impl RecordController {
             target_label,
             format: p.format,
             fps: valid_fps,
+            size: p.size,
             audio: p.audio,
             system_device,
             mic_device,
@@ -179,6 +185,7 @@ impl RecordController {
             countdown_t0: None,
             last_disk_check: Instant::now(),
             trash_armed_at: None,
+            other_fps: p.other_fps,
         };
         // Forget an Esc pressed before setup opened (e.g. in the region picker).
         let _ = countdown::key_hit(windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE.0);
@@ -196,8 +203,16 @@ impl RecordController {
         self.view.format
     }
 
-    pub fn current_fps(&self) -> u32 {
-        self.view.fps
+    /// Rates picked for MP4 and for GIF.
+    pub fn current_fps_pair(&self) -> (u32, u32) {
+        match self.view.format {
+            RecordFormat::Mp4 => (self.view.fps, self.other_fps),
+            RecordFormat::Gif => (self.other_fps, self.view.fps),
+        }
+    }
+
+    pub fn current_size(&self) -> RecordSize {
+        self.view.size
     }
 
     pub fn current_audio(&self) -> AudioConfig {
@@ -224,6 +239,7 @@ impl RecordController {
                 AudioConfig::default()
             },
             audio_devices: self.audio_devices.clone(),
+            size: self.view.size,
         };
         self.view.phase = BarPhase::Recording;
         self.view.paused = false;

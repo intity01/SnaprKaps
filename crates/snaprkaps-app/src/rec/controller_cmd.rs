@@ -58,7 +58,11 @@ impl RecordController {
         }
         match cmd {
             BarCmd::SelectFormat(fmt) if self.view.phase == BarPhase::Setup => {
-                self.view.format = fmt;
+                if fmt != self.view.format {
+                    // Each format keeps the rate picked for it.
+                    std::mem::swap(&mut self.view.fps, &mut self.other_fps);
+                    self.view.format = fmt;
+                }
                 if !fmt.fps_options().contains(&self.view.fps) {
                     self.view.fps = fmt.default_fps();
                 }
@@ -67,6 +71,9 @@ impl RecordController {
                 if self.view.format.fps_options().contains(&fps) {
                     self.view.fps = fps;
                 }
+            }
+            BarCmd::CycleSize if self.view.phase == BarPhase::Setup => {
+                self.view.size = self.view.size.next();
             }
             BarCmd::ToggleSystemAudio
                 if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>

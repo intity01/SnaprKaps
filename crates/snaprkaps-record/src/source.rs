@@ -3,11 +3,11 @@
 #[path = "source_d3d.rs"]
 mod d3d;
 
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use snaprkaps_capture::Gpu;
-use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureSession,
 };
@@ -19,9 +19,14 @@ use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
 use windows_core::Interface;
 
+use crate::frame_store::{FrameStore, KEPT_FRAMES};
 use crate::model::RecordTarget;
 use crate::scale::fit_bgra_letterbox;
+pub use d3d::qpc_now_100ns;
 use d3d::{create_staging, open_capture_item, readback_box};
+
+/// Capture buffers: the frames kept plus one free for Windows to draw into.
+const POOL_BUFFERS: i32 = KEPT_FRAMES as i32 + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollStatus {
@@ -36,6 +41,9 @@ pub struct CaptureSource {
     pool_size: SizeInt32,
     session: GraphicsCaptureSession,
     arrived: Receiver<()>,
+    /// Newest frames with their draw times, taken out of the pool as soon as they arrive. Frames
+    /// left in the pool make Windows hold back newer ones, so a poll got a stale picture.
+    frames: Arc<Mutex<FrameStore<Direct3D11CaptureFrame>>>,
     staging: ID3D11Texture2D,
     staging_w: u32,
     staging_h: u32,
@@ -63,22 +71,21 @@ impl CaptureSource {
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
             &gpu.winrt,
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
+            POOL_BUFFERS,
             size,
         )
         .map_err(|e| format!("FramePool: {e}"))?;
-        let (tx, arrived) = channel::<()>();
-        pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
-            let _ = tx.send(());
-            Ok(())
-        }))
-        .map_err(|e| format!("FrameArrived: {e}"))?;
+        let (frames, arrived) = d3d::collect_frames(&pool)?;
 
         let session = pool
             .CreateCaptureSession(&item)
             .map_err(|e| format!("CaptureSession: {e}"))?;
         let _ = session.SetIsCursorCaptureEnabled(true);
         let _ = session.SetIsBorderRequired(false);
+        // Windows spaces capture frames at least ~16.7 ms apart by default, which on a 144 Hz
+        // screen means every 3rd refresh (48 Hz) and uneven 30/60 fps video. Ask for every
+        // refresh; older Windows without this setting keeps its default.
+        let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: 10_000 });
         session
             .StartCapture()
             .map_err(|e| format!("StartCapture: {e}"))?;
@@ -90,6 +97,7 @@ impl CaptureSource {
             pool_size: size,
             session,
             arrived,
+            frames,
             staging,
             staging_w: w,
             staging_h: h,
@@ -123,6 +131,11 @@ impl CaptureSource {
     }
 
     pub fn poll_latest(&mut self, out_bgra: &mut [u8]) -> Result<PollStatus, String> {
+        self.poll_nearest(out_bgra, i64::MAX)
+    }
+
+    /// Copy the frame drawn closest to `target` (`qpc_now_100ns` clock) into `out_bgra`.
+    pub fn poll_nearest(&mut self, out_bgra: &mut [u8], target: i64) -> Result<PollStatus, String> {
         if let Some(hwnd) = self.window_hwnd {
             // SAFETY: live window handle validity & minimized state check.
             unsafe {
@@ -131,21 +144,20 @@ impl CaptureSource {
                 }
                 if IsIconic(hwnd).as_bool() {
                     while self.arrived.try_recv().is_ok() {}
-                    while let Ok(frame) = self.pool.TryGetNextFrame() {
-                        let _ = frame.Close();
-                    }
+                    self.close_all();
                     return Ok(PollStatus::Unchanged);
                 }
             }
         }
         while self.arrived.try_recv().is_ok() {}
-        let mut latest = None;
-        while let Ok(frame) = self.pool.TryGetNextFrame() {
-            if let Some(prev) = latest.replace(frame) {
-                let _ = prev.Close();
-            }
+        let (picked, older) = match self.frames.lock() {
+            Ok(mut s) => s.take_nearest(target),
+            Err(_) => (None, Vec::new()),
+        };
+        for old in older {
+            let _ = old.Close();
         }
-        let Some(frame) = latest else {
+        let Some((frame, _)) = picked else {
             return Ok(PollStatus::Unchanged);
         };
         let content = frame
@@ -163,13 +175,24 @@ impl CaptureSource {
             let _ = self.pool.Recreate(
                 &self.gpu.winrt,
                 DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                2,
+                POOL_BUFFERS,
                 content,
             );
             self.pool_size = content;
         }
         copy_res?;
         Ok(PollStatus::NewFrame)
+    }
+
+    fn close_all(&self) {
+        let all = self
+            .frames
+            .lock()
+            .map(|mut s| s.drain_all())
+            .unwrap_or_default();
+        for frame in all {
+            let _ = frame.Close();
+        }
     }
 
     fn ensure_staging(&mut self, w: u32, h: u32) -> Result<(), String> {
@@ -268,6 +291,7 @@ impl CaptureSource {
 impl Drop for CaptureSource {
     fn drop(&mut self) {
         let _ = self.session.Close();
+        self.close_all();
         let _ = self.pool.Close();
     }
 }

@@ -22,10 +22,6 @@ fn key5(r: u8, g: u8, b: u8) -> usize {
     (usize::from(r >> 3) << 10) | (usize::from(g >> 3) << 5) | usize::from(b >> 3)
 }
 
-fn chan(key: u16, shift: u8) -> u8 {
-    (((key >> shift) & 0x1F) as u8) << 3 | 4
-}
-
 fn changed_bbox(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
     let Some(prev) = prev else {
         return Some((0, 0, w, h));
@@ -50,7 +46,10 @@ fn changed_bbox(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option<(u32
     Some((min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
 }
 
-fn median_cut(hist: &[u32; HIST_SIZE]) -> ([[u8; 3]; 256], Vec<u8>) {
+/// `sums` holds the exact R, G, B totals of the pixels in each 5-bit bucket, so a palette entry is
+/// the true average colour of what it covers (flat colours and greys stay exact instead of being
+/// rounded to steps of 8).
+fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> [[u8; 3]; 256] {
     let mut entries: Vec<Entry> = hist
         .iter()
         .enumerate()
@@ -61,7 +60,7 @@ fn median_cut(hist: &[u32; HIST_SIZE]) -> ([[u8; 3]; 256], Vec<u8>) {
         })
         .collect();
     if entries.is_empty() {
-        return ([[0, 0, 0]; 256], vec![0u8; HIST_SIZE]);
+        return [[0, 0, 0]; 256];
     }
     let mut boxes: Vec<std::ops::Range<usize>> = Vec::with_capacity(255);
     boxes.push(0..entries.len());
@@ -83,21 +82,21 @@ fn median_cut(hist: &[u32; HIST_SIZE]) -> ([[u8; 3]; 256], Vec<u8>) {
     }
 
     let mut palette = [[0u8; 3]; 256];
-    let mut lut = vec![0u8; HIST_SIZE];
     for (color_idx, range) in boxes.into_iter().take(255).enumerate() {
         let (mut sr, mut sg, mut sb, mut total) = (0u64, 0u64, 0u64, 0u64);
         for e in &entries[range] {
-            let c = u64::from(e.count);
-            sr += u64::from(chan(e.idx, 10)) * c;
-            sg += u64::from(chan(e.idx, 5)) * c;
-            sb += u64::from(chan(e.idx, 0)) * c;
-            total += c;
+            let [r, g, b] = sums[e.idx as usize];
+            sr += r;
+            sg += g;
+            sb += b;
+            total += u64::from(e.count);
             lut[e.idx as usize] = color_idx as u8;
         }
         let d = total.max(1);
-        palette[color_idx] = [(sr / d) as u8, (sg / d) as u8, (sb / d) as u8];
+        let avg = |v: u64| ((v + d / 2) / d).min(255) as u8;
+        palette[color_idx] = [avg(sr), avg(sg), avg(sb)];
     }
-    (palette, lut)
+    palette
 }
 
 fn box_score(slice: &[Entry]) -> u64 {
@@ -134,10 +133,34 @@ fn widest_axis(slice: &[Entry]) -> u8 {
     }
 }
 
+/// Colour tables reused from frame to frame (about 1 MB), so a changed frame allocates nothing
+/// but its own patch. `hist` and `sums` are all zero between calls.
+pub struct QuantScratch {
+    hist: Vec<u32>,
+    sums: Vec<[u64; 3]>,
+    lut: Vec<u8>,
+}
+
+impl Default for QuantScratch {
+    fn default() -> Self {
+        Self {
+            hist: vec![0; HIST_SIZE],
+            sums: vec![[0; 3]; HIST_SIZE],
+            lut: vec![0; HIST_SIZE],
+        }
+    }
+}
+
 /// Builds an adaptive 255-color palette + transparent delta patch vs `prev`.
-pub fn compute_patch(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option<GifPatch> {
+pub fn compute_patch(
+    prev: Option<&[u8]>,
+    curr: &[u8],
+    w: u32,
+    h: u32,
+    scratch: &mut QuantScratch,
+) -> Option<GifPatch> {
     let (bx, by, bw, bh) = changed_bbox(prev, curr, w, h)?;
-    let mut hist = vec![0u32; HIST_SIZE];
+    let QuantScratch { hist, sums, lut } = scratch;
     let row_px = w as usize;
 
     for y in by..by + bh {
@@ -148,13 +171,25 @@ pub fn compute_patch(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option
                 (curr[i] ^ p[i]) | (curr[i + 1] ^ p[i + 1]) | (curr[i + 2] ^ p[i + 2]) != 0
             });
             if changed {
-                hist[key5(curr[i + 2], curr[i + 1], curr[i])] += 1;
+                let k = key5(curr[i + 2], curr[i + 1], curr[i]);
+                hist[k] += 1;
+                let sum = &mut sums[k];
+                sum[0] += u64::from(curr[i + 2]);
+                sum[1] += u64::from(curr[i + 1]);
+                sum[2] += u64::from(curr[i]);
             }
         }
     }
 
     let hist_arr: &[u32; HIST_SIZE] = hist.as_slice().try_into().ok()?;
-    let (palette, lut) = median_cut(hist_arr);
+    let palette = median_cut(hist_arr, sums, lut);
+    // Back to all zero for the next frame; only the colours seen were touched.
+    for (count, sum) in hist.iter_mut().zip(sums.iter_mut()) {
+        if *count != 0 {
+            *count = 0;
+            *sum = [0; 3];
+        }
+    }
     let mut indices = Vec::with_capacity(bw as usize * bh as usize);
 
     for y in by..by + bh {
@@ -180,4 +215,27 @@ pub fn compute_patch(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option
         palette,
         indices,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gif_palette_keeps_exact_colours_of_flat_areas() {
+        // Two greys 5 apart fall in different 8-wide buckets or the same one; either way each must
+        // come back exactly, not rounded to the bucket centre.
+        let (w, h) = (8u32, 2u32);
+        let mut px = Vec::new();
+        for i in 0..(w * h) {
+            let g = if i < w { 117u8 } else { 122 };
+            px.extend_from_slice(&[g, g, g, 255]);
+        }
+        let p = compute_patch(None, &px, w, h, &mut QuantScratch::default())
+            .expect("first frame has a patch");
+        let top = p.palette[p.indices[0] as usize];
+        let bottom = p.palette[p.indices[(w * h - 1) as usize] as usize];
+        assert_eq!(top, [117, 117, 117]);
+        assert_eq!(bottom, [122, 122, 122]);
+    }
 }

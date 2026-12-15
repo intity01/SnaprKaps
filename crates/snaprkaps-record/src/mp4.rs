@@ -38,6 +38,7 @@ pub struct Mp4Encoder {
     width: u32,
     height: u32,
     nv12_buf: Vec<u8>,
+    hardware: bool,
     // Drop order is declaration order: writer -> _mf -> _com.
     _mf: MfGuard,
     _com: Option<ComGuard>,
@@ -67,6 +68,7 @@ impl Mp4Encoder {
         let (writer, video_stream, audio_stream) =
             open_writer(path, width, height, fps, with_audio, true)
                 .or_else(|_| open_writer(path, width, height, fps, with_audio, false))?;
+        let hardware = crate::mp4_hw::writer_uses_hardware(&writer, video_stream);
         Ok(Self {
             writer,
             video_stream,
@@ -74,9 +76,15 @@ impl Mp4Encoder {
             width,
             height,
             nv12_buf: Vec::new(),
+            hardware,
             _mf: mf,
             _com: com,
         })
+    }
+
+    /// True when Windows picked a hardware (GPU) H.264 encoder for this file.
+    pub fn uses_hardware(&self) -> bool {
+        self.hardware
     }
 
     pub fn write_bgra(

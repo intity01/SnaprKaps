@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Quick **OCR** button on the capture bar.
 - **Local log** at `%LOCALAPPDATA%\SnaprKaps\logs\snaprkaps.log` (three files of at most 1 MB):
   start, exit, warnings, errors and crashes. Event text only; it never leaves the PC.
+- **Size button** on the recording bar: Auto, 1080p, 720p or Full. Auto records MP4 at up to 1080p
+  when the PC has a graphics-card video encoder (else 720p) and GIF at up to 720p; never enlarges.
+  Format, frame rate and size are remembered after a restart. The log notes the size, frame rate and
+  encoder used for each recording.
 - `tools/install-local.ps1` installs a release build to `%LOCALAPPDATA%\Programs\SnaprKaps` as the
   everyday copy.
 
@@ -28,6 +32,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A build run from cargo's `target\` folder is a separate **dev** copy: its own settings folder,
   its own single-instance lock, "(dev)" in the tray tooltip, and no start-with-Windows.
 - The tray tooltip is in Thai on a Thai Windows.
+- **Smoother recordings**: frames are taken at the screen's full refresh rate and placed on an
+  exact time grid, so 60 fps MP4s no longer repeat every fifth frame and 30 fps ones no longer
+  judder. Sound stays in step through pauses.
+- **Better GIFs**: they play at the right speed (15 fps was about 10% fast), shrink by averaging
+  instead of skipping pixels so text stays readable, and keep exact colours in flat areas.
 
 - **Icon-first UI** across the editor, Frame Studio panel, and recording bar, following the A2
   direction (`#18181B` ground, `#FFC93C` accent).

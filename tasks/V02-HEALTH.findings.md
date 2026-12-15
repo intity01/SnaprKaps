@@ -21,8 +21,8 @@ Source: owner report (startup popup, choppy recordings, unoptimised GIF, unclear
 
 | ID | Part | Status |
 | --- | --- | --- |
-| SNAPR-014 | A: clean startup, rename migration, local log, dev/installed split | contract written |
-| SNAPR-015 | B: real frame timestamps, encode off the capture thread, GIF timing/palette, resolution + fps settings | to write after 014 |
+| SNAPR-014 | A: clean startup, rename migration, local log, dev/installed split | done (b140d22); owner reboot check passed |
+| SNAPR-015 | B: real frame timestamps, GIF timing/palette, size setting (encode stays on the capture thread, see its log) | implemented; DoD and review pending |
 | SNAPR-016 | Glass + settings-structure mock-ups (design canvas, apple-design liquid-glass rules) | to write after 015 |
 | SNAPR-017 | C1/C2: UX fixes and settings restructure from the picked mock-up | to write after 016 |
 
@@ -53,6 +53,9 @@ Source: owner report (startup popup, choppy recordings, unoptimised GIF, unclear
 7. GIF delay `100/fps` truncates (`gif.rs:43`): 15 fps plays ~11% fast; idle > 5 s cut (`gif.rs:67-70,89-91`);
    exact-equality diff; new palette per frame; no dither; nearest-neighbour downscale; encode on capture thread.
 
+8. Found while fixing (SNAPR-015): WGC's default `MinUpdateInterval` capped capture at 48 Hz on the 144 Hz
+   screen — the main cause of 60 fps duplicates. The GIF palette rounded colours to 5-bit bucket centres.
+
 ## C — UX (inventory)
 
 - Duplicated settings: start-with-Windows in 3 places, frame in 3, replace-Windows-keys in 2, pinned apps
@@ -66,3 +69,24 @@ Source: owner report (startup popup, choppy recordings, unoptimised GIF, unclear
   order differs between app (th, en) and editor (en, th).
 - Jargon: "Borderless Window Capture Permission", "Global Hotkeys", "shortcut pill", Radius/Padding.
 - No Mica/Acrylic anywhere; dark-only A2 tokens in `crates/snaprkaps-core/src/a2.rs`.
+
+## 9. Recording starts about 1.6 s late (found 2026-12-14, SNAPR-015)
+
+An 8 s bench run gives a 6.4 s file, both at baseline and after SNAPR-015. The time goes between
+`Recorder::start` and the first frame: opening capture, waiting for the first WGC frame, and the
+Media Foundation writer. Whatever the user does in that window is lost. Measure where it goes, and
+either open things sooner or show "starting…" on the bar until the first frame.
+
+## 10. MP4 60 at 720p skips a few frames early on (found 2026-12-15, SNAPR-015 owner test)
+
+The owner's 8.2 s MP4 at 1052x720 60 fps logged 10 dropped slots of 491 (2%). ffprobe shows ten
+single 33 ms gaps, seven of them in the first 2.4 s. The same session's 25 s MP4 at 30 fps had none,
+and the DoD MP4 60 bench (no downscale) passed. Suspects: hardware encoder warm-up or the scale to
+720p. Measure with the stutter bench at 720p 60 fps before changing anything.
+
+## 11. Recorder thread spawn failure leaves the bar stuck (found 2026-12-15, pre-existing)
+
+`crates/snaprkaps-record/src/session.rs` (`Recorder::start`): if the OS refuses to start the
+recording thread, `on_done` is dropped inside the failed closure and never called, so the controller
+stays in Recording with no result. The comment there trails off ("…wait:"). Build `on_done` so the
+error path can still call it (for example keep it in an `Arc<Mutex<Option<_>>>`), and add a test.

@@ -79,6 +79,16 @@ pub(super) fn append_setup_row(
             );
         }
     }));
+    row.x += s(6);
+    tracks.push(row.track(s(2), |r| {
+        r.push(
+            s(if state.thai { 62 } else { 50 }),
+            state.size.label(state.thai),
+            size_tooltip(state),
+            BtnKind::Segment { active: false },
+            BarCmd::CycleSize,
+        );
+    }));
     dividers.push(row.x + s(6));
     row.x += s(12);
     let mp4 = state.format == RecordFormat::Mp4;
@@ -170,5 +180,20 @@ fn audio_tooltip(base: &str, dev: Option<&str>) -> String {
     match dev.map(str::trim).filter(|n| !n.is_empty()) {
         Some(name) => format!("{base} · {name}"),
         None => base.to_string(),
+    }
+}
+
+/// What the size button does, with what Auto means for the format picked.
+fn size_tooltip(state: &BarViewState) -> String {
+    let auto = match (state.format, state.thai) {
+        (RecordFormat::Mp4, true) => "อัตโนมัติ = 1080p ถ้าการ์ดจอเข้ารหัสวิดีโอได้ ไม่งั้น 720p",
+        (RecordFormat::Mp4, false) => "Auto = 1080p with a GPU video encoder, else 720p",
+        (RecordFormat::Gif, true) => "อัตโนมัติ = ไม่เกิน 720p",
+        (RecordFormat::Gif, false) => "Auto = up to 720p",
+    };
+    if state.thai {
+        format!("ขนาดไฟล์ (คลิกเพื่อเปลี่ยน) · {auto} · ไม่ขยายเกินขนาดจริง")
+    } else {
+        format!("Output size (click to change) · {auto} · never enlarged")
     }
 }

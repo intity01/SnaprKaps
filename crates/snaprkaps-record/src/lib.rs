@@ -6,16 +6,22 @@ pub mod audio;
 pub mod audio_devices;
 pub mod audio_mix;
 pub mod disk;
+pub mod frame_clock;
+mod frame_store;
 pub mod gif;
 mod gif_lzw;
 mod gif_quant;
+mod gif_scale;
 pub mod ink;
 pub mod model;
 pub mod mp4;
+mod mp4_hw;
 mod mp4_types;
 pub mod nv12;
+mod record_size;
 pub mod scale;
 pub mod session;
+mod session_out;
 mod source;
 
 pub use audio_devices::{list_audio_devices, next_device_id, short_device_name, AudioDevice};
@@ -26,6 +32,8 @@ pub use disk::{
 pub use ink::{InkBoard, InkTool, INK_COLORS, LASER_TTL_MS};
 pub use model::{
     even_dimensions, format_elapsed, h264_bitrate, next_output_path, AudioConfig,
-    AudioDeviceSelection, RecordConfig, RecordFormat, RecordOutput, RecordStats, RecordTarget,
+    AudioDeviceSelection, RecordConfig, RecordFormat, RecordOutput, RecordSize, RecordStats,
+    RecordTarget,
 };
+pub use mp4_hw::hardware_h264_available;
 pub use session::Recorder;

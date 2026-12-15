@@ -1,7 +1,13 @@
 //! D3D11 staging texture allocation, WGC item creation, and cropped CPU readback helpers.
 
 use snaprkaps_capture::Gpu;
-use windows::Graphics::Capture::GraphicsCaptureItem;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
+
+use windows::Foundation::TypedEventHandler;
+use windows::Graphics::Capture::{
+    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
+};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11Texture2D, D3D11_BOX, D3D11_CPU_ACCESS_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ,
@@ -12,6 +18,7 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
 
+use crate::frame_store::FrameStore;
 use crate::model::{even_dimensions, RecordTarget};
 
 pub(super) struct OpenedItem {
@@ -156,4 +163,50 @@ pub(super) fn readback_box(
         gpu.context.Unmap(staging, 0);
     }
     Ok(())
+}
+
+/// Now, on the clock capture frames are stamped with (`SystemRelativeTime`, 100 ns units).
+pub fn qpc_now_100ns() -> i64 {
+    use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    let (mut count, mut freq) = (0i64, 0i64);
+    // SAFETY: two live out-parameters; both calls cannot fail on Windows XP or later.
+    let ok = unsafe {
+        QueryPerformanceCounter(&mut count).is_ok() && QueryPerformanceFrequency(&mut freq).is_ok()
+    };
+    if !ok || freq <= 0 {
+        return 0;
+    }
+    ((i128::from(count) * 10_000_000) / i128::from(freq)) as i64
+}
+
+type SharedFrames = Arc<Mutex<FrameStore<Direct3D11CaptureFrame>>>;
+
+/// Take every frame out of `pool` as it arrives and keep the newest few with their draw times.
+/// The receiver gets a signal per arrival (for waiting on the first frame).
+pub(super) fn collect_frames(
+    pool: &Direct3D11CaptureFramePool,
+) -> Result<(SharedFrames, Receiver<()>), String> {
+    let (tx, arrived) = channel::<()>();
+    let frames: SharedFrames = Arc::new(Mutex::new(FrameStore::default()));
+    let store = Arc::clone(&frames);
+    pool.FrameArrived(&TypedEventHandler::new(
+        move |pool: windows_core::Ref<Direct3D11CaptureFramePool>, _| {
+            if let Some(p) = pool.as_ref() {
+                while let Ok(frame) = p.TryGetNextFrame() {
+                    let drawn = frame.SystemRelativeTime().map(|t| t.Duration).unwrap_or(0);
+                    let extra = match store.lock() {
+                        Ok(mut s) => s.push(frame, drawn),
+                        Err(_) => Some(frame),
+                    };
+                    if let Some(old) = extra {
+                        let _ = old.Close();
+                    }
+                }
+            }
+            let _ = tx.send(());
+            Ok(())
+        },
+    ))
+    .map_err(|e| format!("FrameArrived: {e}"))?;
+    Ok((frames, arrived))
 }
