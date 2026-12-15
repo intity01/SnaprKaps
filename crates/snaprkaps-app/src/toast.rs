@@ -10,6 +10,8 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use snaprkaps_settings::{NoticeClick, RecordOptions};
+
 use snaprkaps_annotate::Image;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
@@ -33,6 +35,8 @@ struct State {
     opens: Option<Rc<Image>>,
     /// The file the editor saved, when this toast is for one.
     saved: Option<PathBuf>,
+    /// A click on the saved file opens it instead of showing it in Explorer.
+    saved_opens_file: bool,
     notice: Option<(String, String)>,
     hover: bool,
     /// The pointer is on the close button.
@@ -91,6 +95,7 @@ impl Toast {
                 image: None,
                 opens: None,
                 saved: None,
+                saved_opens_file: false,
                 notice: None,
                 hover: false,
                 over_close: false,
@@ -119,6 +124,13 @@ impl Toast {
         self.present(Rc::new(image), Some(path), at);
     }
 
+    /// Shows a finished clip; a click opens what Settings > Record > "Clicking the notice
+    /// opens" says: the clip itself or its folder.
+    pub fn show_clip(&self, image: Image, path: PathBuf, at: POINT, r: &RecordOptions) {
+        self.present(Rc::new(image), Some(path), at);
+        with_state(|s| s.saved_opens_file = notice_opens_file(r.notice_click));
+    }
+
     pub fn show_notice(&self, title: impl Into<String>, body: impl Into<String>, at: POINT) {
         self.show_with(crate::toast_draw::place_notice(at), |s| {
             s.notice = Some((title.into(), body.into()));
@@ -129,6 +141,7 @@ impl Toast {
         self.show_with(place(&image, at, saved.is_some()), |s| {
             s.image = Some(image);
             s.saved = saved;
+            s.saved_opens_file = false;
         });
     }
 
@@ -199,4 +212,21 @@ fn hide(hwnd: HWND) {
         s.hover = false;
         s.fade = None;
     });
+}
+
+/// Whether clicking a clip's notice opens the clip (rather than its folder).
+pub(crate) fn notice_opens_file(c: NoticeClick) -> bool {
+    c == NoticeClick::Clip
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    #[test]
+    fn notice_click_follows_the_record_setting() {
+        assert!(notice_opens_file(NoticeClick::Clip));
+        assert!(!notice_opens_file(NoticeClick::Folder));
+        assert!(notice_opens_file(RecordOptions::default().notice_click));
+    }
 }

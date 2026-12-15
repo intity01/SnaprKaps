@@ -164,3 +164,23 @@ fn computes_centered_cover_uv_without_stretching() {
     let tall = cover_uv(1080.0, 1920.0, 160.0, 160.0);
     assert!(tall.min.x == 0.0 && tall.max.x == 1.0 && tall.min.y > 0.2 && tall.max.y < 0.8);
 }
+
+#[test]
+fn clips_folder_items_join_the_library_once() {
+    let base = std::env::temp_dir().join("snaprkaps-lib-clips-test");
+    let (shots, clips) = (base.join("shots"), base.join("clips"));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&shots).unwrap();
+    std::fs::create_dir_all(&clips).unwrap();
+    std::fs::write(shots.join("a.png"), b"x").unwrap();
+    std::fs::write(clips.join("b.mp4"), b"x").unwrap();
+    let both = scan_both(&shots, &clips);
+    assert_eq!(both.len(), 2);
+    assert!(both.iter().any(|i| i.kind == MediaKind::Video));
+    assert_eq!(
+        scan_both(&shots, &shots).len(),
+        1,
+        "same folder is not listed twice"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}

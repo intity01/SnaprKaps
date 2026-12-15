@@ -99,6 +99,8 @@ impl App {
             Some(crate::config::saved_hook(owner)),
             Some(crate::config::problem_hook(owner)),
         );
+        let start_audio = crate::config::start_audio(&settings.record);
+        crate::rec::set_countdown_seconds(settings.record.countdown_s);
         let mut app = Self {
             owner,
             gpu: Some(gpu),
@@ -119,10 +121,7 @@ impl App {
             takeover: None,
             initial_bar: Some(first_bar),
             record: None,
-            last_rec_audio: AudioConfig {
-                system: true,
-                mic: false,
-            },
+            last_rec_audio: start_audio,
             pending_record_mode: false,
         };
         app.sync_takeover();

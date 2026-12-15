@@ -7,9 +7,10 @@ use toml::{Table, Value};
 
 use crate::bar_options::parse_bar;
 use crate::parse_sections::{parse_bar_keys, parse_editor_keys, parse_frame};
+use crate::record_options::parse_record;
 use crate::{Hotkey, Settings};
 
-const KNOWN: [&str; 15] = [
+const KNOWN: [&str; 16] = [
     "hotkey",
     "hotkey_fullscreen",
     "hotkey_repeat",
@@ -25,6 +26,7 @@ const KNOWN: [&str; 15] = [
     "bar",
     "editor_keys",
     "frame",
+    "record",
 ];
 
 /// Reads `path`. A missing file is not a problem: it gives the defaults.
@@ -85,6 +87,12 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
         match v.as_table() {
             Some(t) => parse_frame(t, &mut s.frame, &mut problems),
             None => problems.push("frame: expected a [frame] table; using the default".into()),
+        }
+    }
+    if let Some(v) = table.get("record") {
+        match v.as_table() {
+            Some(t) => parse_record(t, &mut s.record, &mut problems),
+            None => problems.push("record: expected a [record] table; using the default".into()),
         }
     }
     (s, problems)

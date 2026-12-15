@@ -134,17 +134,22 @@ pub fn build_host(
 
 pub fn build_library_host(owner: HWND, settings: &Settings) -> LibraryHost {
     let raw = owner.0 as isize;
-    let folder = crate::config::recordings_folder(settings);
-    let trash_root = folder.clone();
+    let folder = crate::config::screenshots_folder(settings);
+    let clips_folder = crate::config::clips_folder(settings);
+    let roots = [folder.clone(), clips_folder.clone()];
     LibraryHost {
         folder,
+        clips_folder,
         autosave_enabled: settings.autosave,
         new_capture: Arc::new(move || post(raw, UiReq::BeginCapture)),
         new_record: Arc::new(move || post(raw, UiReq::BeginRecord)),
         open_settings: Arc::new(move || post(raw, UiReq::OpenSettings)),
         reveal_in_explorer: Arc::new(crate::reveal::in_explorer),
         open_external: Arc::new(crate::reveal::open_path),
-        trash_file: Arc::new(move |p| crate::reveal::trash_file_in(&trash_root, p)),
+        trash_file: Arc::new(move |p| {
+            let root = roots.iter().find(|r| p.starts_with(r)).unwrap_or(&roots[0]);
+            crate::reveal::trash_file_in(root, p)
+        }),
     }
 }
 

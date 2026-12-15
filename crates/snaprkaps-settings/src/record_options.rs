@@ -1,0 +1,211 @@
+//! The `[record]` section: where clips go, what clicking the "saved" notice opens, the
+//! countdown and which sound is on when a recording starts (SNAPR-017, Settings > Record).
+//! Size and frame rate stay in `record_picks.txt` because the bar changes them too.
+
+use std::path::PathBuf;
+
+use toml::Table;
+use toml_edit::{DocumentMut, Item, Table as EditTable};
+
+/// Countdown lengths the Record tab offers, in seconds (0 = off).
+pub const COUNTDOWN_CHOICES: [u32; 3] = [0, 3, 5];
+
+/// What clicking the notice after a recording opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeClick {
+    /// The clip itself, in the default player.
+    Clip,
+    /// The folder, with the clip selected.
+    Folder,
+}
+
+impl NoticeClick {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NoticeClick::Clip => "clip",
+            NoticeClick::Folder => "folder",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordOptions {
+    /// Where clips are written, whether or not screenshot auto-save is on;
+    /// `None` = the caller's default (Videos\SnaprKaps).
+    pub clips_folder: Option<PathBuf>,
+    pub notice_click: NoticeClick,
+    /// Seconds before recording starts (one of `COUNTDOWN_CHOICES`).
+    pub countdown_s: u32,
+    /// Record computer sound from the start.
+    pub system_audio: bool,
+    /// Record the microphone from the start.
+    pub mic: bool,
+}
+
+impl Default for RecordOptions {
+    fn default() -> Self {
+        Self {
+            clips_folder: None,
+            notice_click: NoticeClick::Clip,
+            countdown_s: 3,
+            system_audio: true,
+            mic: false,
+        }
+    }
+}
+
+const KNOWN: [&str; 5] = [
+    "clips_folder",
+    "notice_click",
+    "countdown",
+    "system_audio",
+    "mic",
+];
+
+pub(crate) fn parse_record(table: &Table, out: &mut RecordOptions, problems: &mut Vec<String>) {
+    for k in table.keys().filter(|k| !KNOWN.contains(&k.as_str())) {
+        problems.push(format!("unknown setting \"record.{k}\" (ignored)"));
+    }
+    for (name, slot) in [
+        ("system_audio", &mut out.system_audio),
+        ("mic", &mut out.mic),
+    ] {
+        if let Some(v) = table.get(name) {
+            match v.as_bool() {
+                Some(b) => *slot = b,
+                None => problems.push(format!(
+                    "record.{name}: expected true or false; using the default"
+                )),
+            }
+        }
+    }
+    if let Some(v) = table.get("countdown") {
+        match v
+            .as_integer()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| COUNTDOWN_CHOICES.contains(n))
+        {
+            Some(n) => out.countdown_s = n,
+            None => problems.push("record.countdown: expected 0, 3 or 5; using the default".into()),
+        }
+    }
+    if let Some(v) = table.get("notice_click") {
+        match v.as_str().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+            Some("clip") => out.notice_click = NoticeClick::Clip,
+            Some("folder") => out.notice_click = NoticeClick::Folder,
+            _ => problems.push(
+                "record.notice_click: expected \"clip\" or \"folder\"; using the default".into(),
+            ),
+        }
+    }
+    if let Some(v) = table.get("clips_folder") {
+        match v.as_str().map(PathBuf::from) {
+            Some(p) if p.is_absolute() => out.clips_folder = Some(p),
+            _ => {
+                problems.push("record.clips_folder: expected a full path; using the default".into())
+            }
+        }
+    }
+}
+
+pub(crate) fn write_record_changes(
+    doc: &mut DocumentMut,
+    old: &RecordOptions,
+    new: &RecordOptions,
+) {
+    let mut set = |key: &str, value: Option<Item>| {
+        if !doc.get("record").is_some_and(Item::is_table) {
+            doc["record"] = Item::Table(EditTable::new());
+        }
+        let t = doc["record"]
+            .as_table_mut()
+            .expect("just made a table above");
+        match value {
+            Some(v) => t[key] = v,
+            None => {
+                t.remove(key);
+            }
+        }
+    };
+    if new.clips_folder != old.clips_folder {
+        let v = new
+            .clips_folder
+            .as_ref()
+            .map(|p| toml_edit::value(p.display().to_string()));
+        set("clips_folder", v);
+    }
+    if new.notice_click != old.notice_click {
+        set(
+            "notice_click",
+            Some(toml_edit::value(new.notice_click.as_str())),
+        );
+    }
+    if new.countdown_s != old.countdown_s {
+        set(
+            "countdown",
+            Some(toml_edit::value(i64::from(new.countdown_s))),
+        );
+    }
+    if new.system_audio != old.system_audio {
+        set("system_audio", Some(toml_edit::value(new.system_audio)));
+    }
+    if new.mic != old.mic {
+        set("mic", Some(toml_edit::value(new.mic)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{parse, update_toml, Settings};
+
+    #[test]
+    fn settings_migrate_old_files_without_record_read_as_defaults() {
+        let (s, problems) = parse("autosave = true\nautosave_folder = 'D:\\Shots'\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(s.record, RecordOptions::default());
+        assert_eq!(
+            s.record.clips_folder, None,
+            "clips no longer follow the auto-save folder"
+        );
+    }
+
+    #[test]
+    fn clips_folder_reads_writes_and_rejects_relative_paths() {
+        let (s, problems) = parse(
+            "[record]\nclips_folder = 'E:\\Clips'\nnotice_click = \"folder\"\ncountdown = 5\n\
+             system_audio = false\nmic = true\n",
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(s.record.clips_folder, Some(PathBuf::from(r"E:\Clips")));
+        assert_eq!(s.record.notice_click, NoticeClick::Folder);
+        assert_eq!(s.record.countdown_s, 5);
+        assert!(!s.record.system_audio && s.record.mic);
+
+        let (s, problems) =
+            parse("[record]\nclips_folder = 'rel'\ncountdown = 4\nnotice_click = 1\nx = 1\n");
+        assert_eq!(s.record, RecordOptions::default());
+        assert_eq!(problems.len(), 4, "{problems:?}");
+    }
+
+    #[test]
+    fn notice_click_and_countdown_write_only_what_changed() {
+        let old = Settings::default();
+        let mut new = old.clone();
+        new.record.notice_click = NoticeClick::Folder;
+        new.record.countdown_s = 0;
+        let text = update_toml(Some("# mine\n"), &old, &new).unwrap();
+        assert!(text.contains("# mine") && text.contains("[record]"));
+        assert!(text.contains("notice_click = \"folder\"") && text.contains("countdown = 0"));
+        assert!(!text.contains("mic") && !text.contains("clips_folder"));
+        assert_eq!(parse(&text).0.record, new.record);
+
+        let mut back = new.clone();
+        back.record.clips_folder = Some(PathBuf::from(r"E:\Clips"));
+        let text2 = update_toml(Some(&text), &new, &back).unwrap();
+        let mut gone = back.clone();
+        gone.record.clips_folder = None;
+        let text3 = update_toml(Some(&text2), &back, &gone).unwrap();
+        assert!(text2.contains("clips_folder") && !text3.contains("clips_folder"));
+    }
+}

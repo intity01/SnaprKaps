@@ -8,6 +8,7 @@ use crate::bar_options::write_bar_changes;
 use crate::files::write_atomic;
 use crate::hotkey::Hotkey;
 use crate::labels::qualified_label;
+use crate::record_options::write_record_changes;
 use crate::shortcut_rules::{issue_message, validate_all};
 use crate::Settings;
 
@@ -124,6 +125,7 @@ pub fn update_toml(
     write_top_changes(&mut doc, old, new);
     write_section_changes(&mut doc, old, new);
     write_bar_changes(&mut doc, &old.bar, &new.bar);
+    write_record_changes(&mut doc, &old.record, &new.record);
     let rendered = doc.to_string();
     if rendered.trim().is_empty() {
         return Ok("# SnaprKaps settings\n".into());

@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::gfx::{Gpu, Surface};
 use crate::library_bridge::LibraryHost;
-use crate::library_data::{scan_folder, LibraryItem, MediaKind};
+use crate::library_data::{scan_both, LibraryItem, MediaKind};
 use crate::library_thumbs::ThumbPool;
 use crate::library_ui::{self, LibraryAction, LibraryUiState};
 use crate::prefs_win::destroy_on_err;
@@ -62,7 +62,7 @@ impl LibraryView {
                 PostThreadMessageW(tid, crate::WM_OPEN, Default::default(), Default::default())
             };
         });
-        let items = scan_folder(&host.folder);
+        let items = scan_both(&host.folder, &host.clips_folder);
         Ok(Self {
             hwnd,
             host,
@@ -81,11 +81,11 @@ impl LibraryView {
 
     /// Refreshes the folder listing and brings the existing Library window to front.
     pub fn focus(&mut self, host: LibraryHost) {
-        if self.host.folder != host.folder {
+        if self.host.folder != host.folder || self.host.clips_folder != host.clips_folder {
             self.thumbs.clear();
         }
         self.host = host;
-        self.items = scan_folder(&self.host.folder);
+        self.items = scan_both(&self.host.folder, &self.host.clips_folder);
         self.ui.confirm_delete = None;
         // SAFETY: bringing our own Library window to front.
         unsafe {
@@ -215,7 +215,7 @@ impl LibraryView {
             }
             LibraryAction::Refresh => {
                 self.thumbs.clear();
-                self.items = scan_folder(&self.host.folder);
+                self.items = scan_both(&self.host.folder, &self.host.clips_folder);
                 self.set_status("อัปเดตรายการแล้ว", "Library refreshed", false);
             }
             LibraryAction::EditImage(p) => match load_image(&p) {
@@ -228,7 +228,7 @@ impl LibraryView {
             LibraryAction::Trash(p) => match (self.host.trash_file)(&p) {
                 Ok(()) => {
                     self.ui.confirm_delete = None;
-                    self.items = scan_folder(&self.host.folder);
+                    self.items = scan_both(&self.host.folder, &self.host.clips_folder);
                     self.set_status("ย้ายลงถังขยะแล้ว", "Moved to Recycle Bin", false);
                 }
                 Err(e) => self.ui.status = Some((e, true, Instant::now())),

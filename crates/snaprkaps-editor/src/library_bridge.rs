@@ -9,6 +9,8 @@ pub type TrashFileFn = Arc<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
 #[derive(Clone)]
 pub struct LibraryHost {
     pub folder: PathBuf,
+    /// Clips have their own folder (Settings > Record); the library shows both.
+    pub clips_folder: PathBuf,
     pub autosave_enabled: bool,
     pub new_capture: Arc<dyn Fn() + Send + Sync>,
     pub new_record: Arc<dyn Fn() + Send + Sync>,

@@ -10,7 +10,9 @@ use snaprkaps_settings::channel::Channel;
 use snaprkaps_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG,
+};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Auto-save failures waiting to be shown on the UI thread.
@@ -100,7 +102,7 @@ pub fn record_devices_path() -> Option<PathBuf> {
 
 pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<Saver> {
     settings.autosave.then(|| {
-        let folder = recordings_folder(settings);
+        let folder = screenshots_folder(settings);
         let raw = owner.0 as isize;
         Saver::start(folder, move |msg| {
             if let Ok(mut f) = FAILURES.lock() {
@@ -113,12 +115,21 @@ pub fn make_saver(owner: HWND, failed_msg: u32, settings: &Settings) -> Option<S
     })
 }
 
-/// Destination folder for auto-saved captures and screen recordings.
-pub fn recordings_folder(settings: &Settings) -> PathBuf {
+/// Destination folder for auto-saved screenshots.
+pub fn screenshots_folder(settings: &Settings) -> PathBuf {
     settings
         .autosave_folder
         .clone()
-        .unwrap_or_else(|| pictures().join("SnaprKaps"))
+        .unwrap_or_else(|| known_folder(FOLDERID_Pictures, "Pictures").join("SnaprKaps"))
+}
+
+/// Where clips are written, whether or not screenshot auto-save is on (Settings > Record).
+pub fn clips_folder(settings: &Settings) -> PathBuf {
+    settings
+        .record
+        .clips_folder
+        .clone()
+        .unwrap_or_else(|| known_folder(FOLDERID_Videos, "Videos").join("SnaprKaps"))
 }
 
 /// Reads the settings and, if auto-save is on, starts its writer. Write failures are queued
@@ -170,11 +181,11 @@ pub fn take_failures() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The user's Pictures folder (it may be redirected, e.g. to OneDrive).
-fn pictures() -> PathBuf {
+/// A known user folder such as Pictures or Videos (it may be redirected, e.g. to OneDrive).
+fn known_folder(id: windows_core::GUID, fallback: &str) -> PathBuf {
     // SAFETY: the returned string is freed with CoTaskMemFree after copying it.
     unsafe {
-        if let Ok(p) = SHGetKnownFolderPath(&FOLDERID_Pictures, KNOWN_FOLDER_FLAG(0), None) {
+        if let Ok(p) = SHGetKnownFolderPath(&id, KNOWN_FOLDER_FLAG(0), None) {
             let s = p.to_string().unwrap_or_default();
             CoTaskMemFree(Some(p.0 as *const _));
             if !s.is_empty() {
@@ -183,6 +194,14 @@ fn pictures() -> PathBuf {
         }
     }
     std::env::var_os("USERPROFILE")
-        .map(|h| PathBuf::from(h).join("Pictures"))
+        .map(|h| PathBuf::from(h).join(fallback))
         .unwrap_or_else(|| PathBuf::from(r"C:\"))
+}
+
+/// Which sound is on when a recording starts (Settings > Record).
+pub fn start_audio(r: &snaprkaps_settings::RecordOptions) -> snaprkaps_record::AudioConfig {
+    snaprkaps_record::AudioConfig {
+        system: r.system_audio,
+        mic: r.mic,
+    }
 }

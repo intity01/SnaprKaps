@@ -1,4 +1,4 @@
-# Task Contract SNAPR-017 (template v1.0) — DRAFT: owner must confirm before work starts
+# Task Contract SNAPR-017 (template v1.0) — confirmed by the owner 2026-12-15
 
 contract_version: "1.0"
 
@@ -35,8 +35,15 @@ scope:
     - "crates/snaprkaps-app/src/toast*.rs"
     - "crates/snaprkaps-app/src/tray.rs"
     - "crates/snaprkaps-app/src/host_ui.rs"
+    - "crates/snaprkaps-editor/src/place.rs"
+    - "crates/snaprkaps-editor/src/toolbar.rs"
     - "crates/snaprkaps-app/src/startup_notice.rs"
     - "crates/snaprkaps-app/src/app/**"
+    - "crates/snaprkaps-app/src/app.rs"
+    - "crates/snaprkaps-app/src/prefs_rpc.rs"
+    - "crates/snaprkaps-app/src/rec/countdown.rs"
+    - "crates/snaprkaps-app/src/rec/countdown_win.rs"
+    - "crates/snaprkaps-app/src/rec/mod.rs"
     - "crates/snaprkaps-core/src/a2.rs"
     - "assets/icon/**"
     - "tasks/SNAPR-017.*"
@@ -65,7 +72,7 @@ requirements:
   - id: R4
     text: "UX C1: ปุ่มในหน้า Library ที่ว่างเปิดแท็บ Files; คลิกการแจ้งเตือนทำตามค่า 'Clicking the notice opens' ทั้งภาพและคลิป; ข้อความ 'already in use' / 'another app uses key' / error ดิบของ OS บอกชื่อสิ่งที่ชนและทางแก้ถัดไป; ชื่อศัพท์เทคนิคเปลี่ยนตามแผนที่ (เช่น Hide the yellow border Windows adds)"
   - id: R5
-    text: "ข้อความ UI ทั้งแอปเป็นภาษาอังกฤษ (เจ้าของ 2026-12-15); ตัวอักษรไทยที่ผู้ใช้พิมพ์ในรูปยังวาดได้เหมือนเดิม; test สแกน string ใน UI แล้วไม่พบอักษรไทย"
+    text: "ข้อความ UI ทั้งแอปเป็นภาษาอังกฤษทุกภาษาของ Windows (เจ้าของ 2026-12-15): ทุกจุดที่เลือกภาษา (host_ui::thai_ui, place::thai_ui) คืนค่าอังกฤษเสมอ มี test english_ui_ ยืนยัน; ตัวอักษรไทยที่ผู้ใช้พิมพ์ในรูปยังวาดได้เหมือนเดิม; ข้อความไทยที่ไม่ได้ใช้แล้วลบในงานเก็บกวาดแยก (เจ้าของเลือก 'สวิตช์เป็นอังกฤษ')"
   - id: R6
     text: "หน้าตาตาม tasks/SNAPR-016.tokens.json: สี, หน้าต่าง radius 14 พื้น Mica ฝ้า, แท็บที่เลือกตัวเหลืองบนแผ่นจาง + หูหมี, โลโก้ 16 px ที่หัวหน้าต่าง, ไอคอนชุดเดียว (20 grid, เส้น 1.5, มุมเหลี่ยม), ไม่มีแสงเรือง; ปิด transparency ของ Windows แล้วเป็นสีทึบ; ตัวอักษร contrast >= 4.5"
   - id: R7

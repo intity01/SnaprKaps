@@ -11,6 +11,7 @@ mod bar_win;
 mod controller_cmd;
 mod countdown;
 mod countdown_win;
+pub use countdown_win::set_countdown_seconds;
 mod device_pick;
 mod frame_geom;
 mod frame_paint;

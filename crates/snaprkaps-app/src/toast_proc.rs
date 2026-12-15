@@ -144,14 +144,19 @@ pub(super) extern "system" fn wndproc(
                 return LRESULT(0);
             }
             let mut target = None;
-            let mut saved = None;
+            let (mut saved, mut open_file) = (None, false);
             with_state(|s| {
                 s.fade = None;
                 saved = s.saved.take();
+                open_file = s.saved_opens_file;
                 target = (s.image.is_some() && saved.is_none()).then_some((s.owner, s.clicked_msg));
             });
             if let Some(path) = saved {
-                crate::reveal::in_explorer(&path);
+                if open_file {
+                    crate::reveal::open_path(&path);
+                } else {
+                    crate::reveal::in_explorer(&path);
+                }
                 with_state(|s| s.image = None);
             }
             crate::fade_win::cancel_timer_and_opaque(hwnd, FADE_TIMER);

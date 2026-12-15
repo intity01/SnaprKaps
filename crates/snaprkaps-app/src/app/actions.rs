@@ -96,6 +96,10 @@ impl App {
         if let Some(ed) = &self.editors {
             ed.update_config(self.editor_config.clone());
         }
+        crate::rec::set_countdown_seconds(new_settings.record.countdown_s);
+        if new_settings.record != self.settings.record {
+            self.last_rec_audio = config::start_audio(&new_settings.record);
+        }
         self.settings = new_settings.clone();
         self.sync_takeover();
         // The pre-drawn first-frame bar shows the old keys and options.

@@ -57,6 +57,15 @@ pub fn classify_ext(ext: &str) -> Option<(MediaKind, &'static str)> {
     }
 }
 
+/// Lists the screenshots folder and, when it is another folder, the clips folder.
+pub fn scan_both(shots: &Path, clips: &Path) -> Vec<LibraryItem> {
+    let mut items = scan_folder(shots);
+    if clips != shots {
+        items.extend(scan_folder(clips));
+    }
+    items
+}
+
 /// Non-recursively lists supported screenshots and recordings inside `dir`.
 pub fn scan_folder(dir: &Path) -> Vec<LibraryItem> {
     let Ok(rd) = std::fs::read_dir(dir) else {

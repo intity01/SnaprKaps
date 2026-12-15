@@ -161,7 +161,7 @@ impl App {
         monitor_count: usize,
     ) {
         self.cancel_recording();
-        let dir = config::recordings_folder(&self.settings);
+        let dir = config::clips_folder(&self.settings);
         let thai = host::thai_ui();
         let picks = load_bar_picks();
         match RecordController::open_setup(SetupParams {
@@ -260,7 +260,8 @@ impl App {
                 let mut at = POINT::default();
                 // SAFETY: plain query with live pointer.
                 let _ = unsafe { GetCursorPos(&mut at) };
-                self.toast.show_saved(out.thumbnail, out.path, at);
+                self.toast
+                    .show_clip(out.thumbnail, out.path, at, &self.settings.record);
             }
             Err(msg) if msg == "Recording cancelled" => {}
             Err(msg) => {

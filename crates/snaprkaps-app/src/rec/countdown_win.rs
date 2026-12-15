@@ -2,6 +2,7 @@
 //! capture, and a click on it starts recording at once.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Once;
 
 use snaprkaps_core::Rect;
@@ -14,12 +15,26 @@ use windows_core::w;
 use super::bar_gdi::{draw_text, fill_solid, ACCENT_YELLOW, BG_SURFACE};
 use super::bar_layout::{scale_px, BarCmd};
 
-/// How long the countdown runs before recording starts.
-pub const COUNTDOWN_MS: u64 = 3000;
+/// Countdown length in seconds (Settings > Record > Countdown: 0 = off, 3 or 5).
+static COUNTDOWN_S: AtomicU32 = AtomicU32::new(3);
+
+/// Sets the countdown length for the next recordings.
+pub fn set_countdown_seconds(s: u32) {
+    COUNTDOWN_S.store(s.min(9), Ordering::Relaxed);
+}
+
+/// The countdown length in seconds.
+pub fn countdown_seconds() -> u32 {
+    COUNTDOWN_S.load(Ordering::Relaxed)
+}
 
 /// The digit to show `elapsed_ms` into the countdown, or `None` once it has run out.
 pub fn countdown_digit(elapsed_ms: u64) -> Option<u32> {
-    (elapsed_ms < COUNTDOWN_MS).then(|| ((COUNTDOWN_MS - elapsed_ms).div_ceil(1000)) as u32)
+    digit_for(u64::from(countdown_seconds()) * 1000, elapsed_ms)
+}
+
+fn digit_for(total_ms: u64, elapsed_ms: u64) -> Option<u32> {
+    (elapsed_ms < total_ms).then(|| ((total_ms - elapsed_ms).div_ceil(1000)) as u32)
 }
 
 thread_local! {
@@ -147,7 +162,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
 
 #[cfg(test)]
 mod tests {
-    use super::countdown_digit;
+    use super::{countdown_digit, digit_for};
 
     #[test]
     fn counts_three_two_one_then_ends() {
@@ -157,5 +172,12 @@ mod tests {
         assert_eq!(countdown_digit(2001), Some(1));
         assert_eq!(countdown_digit(2999), Some(1));
         assert_eq!(countdown_digit(3000), None);
+    }
+
+    #[test]
+    fn countdown_length_follows_the_setting() {
+        assert_eq!(digit_for(5000, 0), Some(5));
+        assert_eq!(digit_for(5000, 4999), Some(1));
+        assert_eq!(digit_for(0, 0), None, "off starts at once");
     }
 }

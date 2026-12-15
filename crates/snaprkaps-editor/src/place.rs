@@ -5,7 +5,6 @@ use std::ffi::c_void;
 
 use snaprkaps_annotate::Image;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
 };
@@ -143,11 +142,9 @@ pub fn pick<'a>(th: &'a str, en: &'a str) -> &'a str {
     }
 }
 
-/// Whether Windows shows its interface in Thai.
+/// The interface is English only (owner decision 2026-12-15, SNAPR-017), whatever language Windows uses.
 pub fn thai_ui() -> bool {
-    // SAFETY: plain query.
-    let lang = unsafe { GetUserDefaultUILanguage() };
-    lang & 0x3FF == 0x1E
+    false
 }
 
 #[cfg(test)]
@@ -156,6 +153,12 @@ mod tests {
 
     fn img(w: u32, h: u32) -> Image {
         Image::from_bgra(w, h, vec![0; (w * h * 4) as usize]).expect("image")
+    }
+
+    #[test]
+    fn english_ui_is_used_on_every_windows_language() {
+        assert!(!thai_ui());
+        assert!(!toolbar::names().thai);
     }
 
     #[test]
