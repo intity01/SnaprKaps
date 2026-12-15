@@ -21,6 +21,7 @@ use proc::wndproc;
 use super::bar_layout::{layout_bar, BarLayout, BarViewState};
 use super::bar_tip::RecBarTip;
 use super::win_util::work_area_for_hwnd;
+use snaprkaps_core::Rect;
 
 pub const CMD_TICK: usize = 999;
 pub const CMD_FRAME_CHANGED: usize = 998;
@@ -167,17 +168,15 @@ impl RecBarWin {
             if st.view.hover_idx.is_none() {
                 st.tip.hide();
             }
-            (old != next_sz).then_some(next_sz)
+            (old != next_sz).then_some((old.0, next_sz))
         });
         // SAFETY: resize/reposition/repaint our own live window without activating it.
         unsafe {
-            if let Some((nw, nh)) = resized {
+            if let Some((old_w, (nw, nh))) = resized {
                 let mut rc = RECT::default();
                 let _ = GetWindowRect(self.hwnd, &mut rc);
                 let work = work_area_for_hwnd(self.hwnd);
-                // Fix B: keep expanded Draw row inside the monitor work area (above taskbar).
-                let x = rc.left.clamp(work.left, (work.right - nw).max(work.left));
-                let y = rc.top.clamp(work.top, (work.bottom - nh).max(work.top));
+                let (x, y) = resized_origin(rc.left, rc.top, old_w, (nw, nh), work);
                 let flags = if (x, y) == (rc.left, rc.top) {
                     SWP_NOMOVE | SWP_NOACTIVATE
                 } else {
@@ -223,5 +222,42 @@ impl Drop for RecBarWin {
             let _ = DestroyWindow(self.hwnd);
         }
         BAR.with(|s| *s.borrow_mut() = None);
+    }
+}
+
+/// Where the bar goes after it changes size: its centre stays put (so it does not drift sideways
+/// when the buttons change), and it stays inside the monitor work area (above the taskbar).
+/// Integer halving truncates toward zero both ways, so growing then shrinking back returns to the
+/// same spot.
+fn resized_origin(left: i32, top: i32, old_w: i32, (w, h): (i32, i32), work: Rect) -> (i32, i32) {
+    let x = (left + (old_w - w) / 2).clamp(work.left, (work.right - w).max(work.left));
+    let y = top.clamp(work.top, (work.bottom - h).max(work.top));
+    (x, y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WORK: Rect = Rect::new(0, 0, 1920, 1040);
+
+    #[test]
+    fn bar_keeps_its_centre_when_it_resizes() {
+        // 300 wide at x=810 (centre 960) shrinks to 251 and grows back.
+        let (x, _) = resized_origin(810, 900, 300, (251, 40), WORK);
+        assert!(
+            (2 * x + 251 - 1920).abs() <= 1,
+            "centre stays at 960, x = {x}"
+        );
+        let (back, _) = resized_origin(x, 900, 251, (300, 40), WORK);
+        assert_eq!(back, 810, "round trip returns to the same spot");
+    }
+
+    #[test]
+    fn bar_stays_inside_the_work_area_when_it_grows() {
+        let (x, y) = resized_origin(1700, 1000, 200, (400, 80), WORK);
+        assert_eq!((x, y), (1520, 960));
+        let (x, _) = resized_origin(0, 10, 200, (400, 40), WORK);
+        assert_eq!(x, 0);
     }
 }
