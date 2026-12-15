@@ -55,7 +55,13 @@ pub fn commented_defaults_toml() -> String {
          # corner_radius = {}\n\
          # shadow = {:.2}\n\
          # aspect = \"{}\"\n\
-         # window_bar = {}\n",
+         # window_bar = {}\n\
+         # [record]\n\
+         # clips_folder = \"C:/Users/you/Videos/SnaprKaps\"  (default: Videos\\SnaprKaps)\n\
+         # notice_click = \"{}\"\n\
+         # countdown = {}\n\
+         # system_audio = {}\n\
+         # mic = {}\n",
         d.hotkey.label(),
         d.hotkey_fullscreen.map_or_else(String::new, |k| k.label()),
         d.hotkey_repeat.map_or_else(String::new, |k| k.label()),
@@ -78,6 +84,10 @@ pub fn commented_defaults_toml() -> String {
         d.frame.shadow,
         d.frame.aspect.as_str(),
         d.frame.window_bar,
+        d.record.notice_click.as_str(),
+        d.record.countdown_s,
+        d.record.system_audio,
+        d.record.mic,
     )
 }
 

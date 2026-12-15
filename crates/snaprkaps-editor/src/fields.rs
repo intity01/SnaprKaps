@@ -7,7 +7,7 @@ pub fn drawn(ui: &egui::Ui, key: &'static str) {
     ui.ctx().data_mut(|d| {
         d.get_temp_mut_or_default::<tests::Drawn>(egui::Id::NULL)
             .0
-            .insert(key);
+            .push(key);
     });
     #[cfg(not(test))]
     let _ = (ui, key);
@@ -25,11 +25,11 @@ pub mod tests {
     use crate::prefs_bridge::PrefsHost;
     use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
     use crate::prefs_slots::KeySlot;
-    use crate::prefs_tabs::{show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab};
-    use crate::prefs_ui::SettingsState;
+    use crate::prefs_ui::{draw_tab, toolbar::TABS, SettingsState};
 
+    /// Every key drawn, once per control (so a key on two tabs shows up twice).
     #[derive(Clone, Default)]
-    pub struct Drawn(pub BTreeSet<&'static str>);
+    pub struct Drawn(pub Vec<&'static str>);
 
     fn host() -> PrefsHost {
         PrefsHost {
@@ -53,6 +53,8 @@ pub mod tests {
             open_url: Arc::new(|_| {}),
             launch_updater: Arc::new(|| Ok(())),
             request_borderless: Arc::new(|| Ok(())),
+            record_picks: Arc::new(Default::default),
+            set_record_picks: Arc::new(|_| {}),
         }
     }
 
@@ -71,26 +73,49 @@ pub mod tests {
         assert!(keys.try_slot.is_none() && released.load(Ordering::SeqCst));
     }
 
-    #[test]
-    fn every_schema_key_has_a_control_on_some_tab() {
+    /// Draws every Settings section once and returns the keys their controls reported.
+    fn draw_every_tab() -> Vec<&'static str> {
         let host = host();
         let mut settings = Settings::default();
         let mut state = SettingsState::new(&host);
         let mut keys = KeyManagerState::default();
         let ctx = egui::Context::default();
-        let owner = HWND::default();
+        ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                show_shortcuts_tab(ui, &mut settings, &mut keys, &host, false);
-                let replace = &mut settings.replace_windows_keys;
-                crate::prefs_windows_keys::card(ui, replace, false, false);
-                show_capture_bar_tab(ui, owner, &mut settings, &mut state, &host, false);
-                show_frame_tab(ui, owner, &mut settings, false);
-                show_autosave_editor_tab(ui, owner, &mut settings, false);
+                for (tab, _) in TABS {
+                    state.tab = tab;
+                    draw_tab(
+                        ui,
+                        HWND::default(),
+                        &mut settings,
+                        &mut state,
+                        &mut keys,
+                        &host,
+                    );
+                }
             });
         });
-        let drawn = ctx.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::NULL).clone());
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::NULL).0.clone())
+    }
+
+    #[test]
+    fn every_schema_key_has_a_control_on_some_tab() {
+        let drawn: BTreeSet<&str> = draw_every_tab().into_iter().collect();
         let schema: BTreeSet<&str> = SCHEMA_KEYS.iter().copied().collect();
-        assert_eq!(drawn.0, schema, "controls drawn and settings keys differ");
+        assert_eq!(drawn, schema, "controls drawn and settings keys differ");
+    }
+
+    #[test]
+    fn settings_once_each_key_has_exactly_one_control() {
+        let drawn = draw_every_tab();
+        let twice: Vec<&&str> = drawn
+            .iter()
+            .filter(|k| drawn.iter().filter(|j| j == k).count() > 1)
+            .collect();
+        assert!(
+            twice.is_empty(),
+            "settings drawn in more than one place: {twice:?}"
+        );
     }
 }

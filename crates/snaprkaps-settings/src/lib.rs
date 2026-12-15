@@ -42,7 +42,9 @@ pub use record_devices::{
     format_record_devices, load_record_devices, parse_record_devices, save_record_devices,
     RecordDevices,
 };
-pub use record_options::{NoticeClick, RecordOptions, COUNTDOWN_CHOICES};
+pub use record_options::{
+    NoticeClick, RecordOptions, COUNTDOWN_CHOICES, GIF_FPS, MP4_FPS, RECORD_SIZES,
+};
 pub use record_picks::{
     format_record_picks, load_record_picks, parse_record_picks, save_record_picks, RecordPicks,
 };

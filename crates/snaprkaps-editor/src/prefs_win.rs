@@ -185,7 +185,7 @@ impl PrefsView {
         match self.page {
             PrefsPage::Setup => self.draw_setup(ui),
             PrefsPage::Settings => {
-                let (close, _) = prefs_ui::show(
+                prefs_ui::show(
                     ui,
                     self.hwnd,
                     &mut self.settings,
@@ -193,13 +193,12 @@ impl PrefsView {
                     &mut self.prefs,
                     &mut self.km,
                     &self.host,
-                    self.thai,
                 );
                 if let Some(next) = self.prefs.switch_to.take() {
                     self.page = next;
                     self.setup = SetupState::new(&self.host);
                 }
-                close
+                false
             }
         }
     }

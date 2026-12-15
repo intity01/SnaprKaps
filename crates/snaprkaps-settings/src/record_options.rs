@@ -10,6 +10,17 @@ use toml_edit::{DocumentMut, Item, Table as EditTable};
 /// Countdown lengths the Record tab offers, in seconds (0 = off).
 pub const COUNTDOWN_CHOICES: [u32; 3] = [0, 3, 5];
 
+/// Output sizes the recorder offers: (`record_picks.txt` key, label). One size for MP4 and GIF.
+pub const RECORD_SIZES: [(&str, &str); 4] = [
+    ("auto", "Auto"),
+    ("1080p", "1080p"),
+    ("720p", "720p"),
+    ("original", "Full"),
+];
+/// Frame rates the recorder offers for MP4 and for GIF.
+pub const MP4_FPS: [u32; 2] = [30, 60];
+pub const GIF_FPS: [u32; 2] = [15, 20];
+
 /// What clicking the notice after a recording opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeClick {

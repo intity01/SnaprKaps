@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use crate::prefs_conflict::Conflict;
 use snaprkaps_settings::{
-    describe_error, is_checked, validate_for_save, FileFingerprint, Hotkey, Settings, StartupState,
+    describe_error, is_checked, validate_for_save, FileFingerprint, Hotkey, RecordPicks, Settings,
+    StartupState,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +70,9 @@ pub struct PrefsHost {
     pub open_url: Arc<dyn Fn(&str) + Send + Sync>,
     pub launch_updater: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
     pub request_borderless: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
+    /// Size and frame rates the recording bar opens with (shared with the bar).
+    pub record_picks: Arc<dyn Fn() -> RecordPicks + Send + Sync>,
+    pub set_record_picks: Arc<dyn Fn(RecordPicks) + Send + Sync>,
 }
 
 /// How finishing Setup went.

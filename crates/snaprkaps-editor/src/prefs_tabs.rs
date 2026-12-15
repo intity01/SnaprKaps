@@ -11,83 +11,77 @@ use crate::fields;
 use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::PrefsHost;
 use crate::prefs_pins::pinned_apps_card;
-use crate::prefs_ui::SettingsState;
+use crate::prefs_ui::record::row;
+use crate::prefs_ui::{see_also, SettingsState, SettingsTab};
 use crate::prefs_widgets::{borderless_card, frame_card};
 use crate::tokens;
 
-pub fn show_capture_bar_tab(
+/// Capture: the bar, pinned apps, the yellow border and the default frame.
+pub fn show_capture_tab(
     ui: &mut egui::Ui,
     hwnd: HWND,
     settings: &mut Settings,
     st: &mut SettingsState,
     host: &PrefsHost,
-    thai: bool,
 ) {
-    bar_card(ui, &mut settings.bar, thai);
+    bar_card(ui, &mut settings.bar, false);
     ui.add_space(8.0);
-    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, thai);
+    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, false);
     ui.add_space(8.0);
     borderless_card(
         ui,
         &mut st.borderless_status,
         &*host.request_borderless,
-        thai,
+        false,
     );
+    ui.add_space(8.0);
+    frame_card(ui, Some(hwnd), &mut settings.frame, true, false);
 }
 
-pub fn show_frame_tab(ui: &mut egui::Ui, hwnd: HWND, settings: &mut Settings, thai: bool) {
-    frame_card(ui, Some(hwnd), &mut settings.frame, true, thai);
-}
-
-pub fn show_autosave_editor_tab(
+/// Files: auto-saved screenshots and the editor's line width and colours.
+pub fn show_files_tab(
     ui: &mut egui::Ui,
     hwnd: HWND,
     settings: &mut Settings,
-    thai: bool,
+    st: &mut SettingsState,
 ) {
     tokens::card_frame().show(ui, |ui| {
-        let lbl = if thai {
-            "บันทึกอัตโนมัติ (auto-save)"
-        } else {
-            "Auto-save captures"
-        };
+        ui.strong("Screenshots");
         fields::drawn(ui, "autosave");
-        ui.checkbox(&mut settings.autosave, lbl);
+        ui.checkbox(&mut settings.autosave, "Auto-save every screenshot");
         fields::drawn(ui, "autosave_folder");
-        ui.horizontal(|ui| {
+        row(ui, "Screenshots folder", |ui| {
             let folder = settings
                 .autosave_folder
                 .as_ref()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|| default_folder(thai).into());
+                .unwrap_or_else(|| default_folder(false).into());
             ui.label(RichText::new(folder).monospace().color(tokens::TEXT_2));
-            let browse = if thai {
-                "เปลี่ยนโฟลเดอร์..."
-            } else {
-                "Browse..."
-            };
-            if ui.button(browse).clicked() {
-                let title = if thai {
-                    "เลือกโฟลเดอร์บันทึกอัตโนมัติ"
-                } else {
-                    "Choose the auto-save folder"
-                };
-                if let Some(dir) = dialogs::pick_folder(hwnd, title) {
+            if ui.button("Browse...").clicked() {
+                if let Some(dir) = dialogs::pick_folder(hwnd, "Choose the screenshots folder") {
                     settings.autosave_folder = Some(dir);
                 }
             }
         });
-        ui.separator();
-        let w_lbl = if thai {
-            "ความหนาเส้นเริ่มต้น"
-        } else {
-            "Default stroke width"
-        };
+        see_also(
+            ui,
+            st,
+            "Clips have their own folder: see Record",
+            SettingsTab::Record,
+        );
+    });
+    ui.add_space(8.0);
+    tokens::card_frame().show(ui, |ui| {
+        ui.strong("Editor");
         fields::drawn(ui, "width");
-        ui.add(egui::Slider::new(&mut settings.width, snaprkaps_settings::WIDTH_RANGE).text(w_lbl));
+        row(ui, "Line width", |ui| {
+            ui.add(egui::Slider::new(
+                &mut settings.width,
+                snaprkaps_settings::WIDTH_RANGE,
+            ));
+        });
         fields::drawn(ui, "palette");
-        ui.horizontal_wrapped(|ui| {
-            ui.label(if thai { "จานสี:" } else { "Palette:" });
+        row(ui, "Colours", |ui| {
             for rgba in &mut settings.palette {
                 let mut c =
                     egui::Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
@@ -95,12 +89,7 @@ pub fn show_autosave_editor_tab(
                     *rgba = [c.r(), c.g(), c.b(), c.a()];
                 }
             }
-            let rst = if thai {
-                "รีเซ็ตสี"
-            } else {
-                "Reset"
-            };
-            if ui.button(rst).clicked() {
+            if ui.button("Reset colours").clicked() {
                 settings.palette = Settings::default().palette;
             }
         });

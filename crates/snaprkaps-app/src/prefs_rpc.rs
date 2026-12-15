@@ -129,6 +129,8 @@ pub fn build_host(
         open_url: Arc::new(crate::reveal::open_https_url),
         launch_updater: Arc::new(startup_win::launch_updater),
         request_borderless: Arc::new(crate::borderless_access::request_borderless_access),
+        record_picks: Arc::new(crate::rec::picks::load_picks_text),
+        set_record_picks: Arc::new(|t| crate::rec::picks::save_picks_text(&t)),
     }
 }
 

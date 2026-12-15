@@ -44,6 +44,7 @@ scope:
     - "crates/snaprkaps-app/src/rec/countdown.rs"
     - "crates/snaprkaps-app/src/rec/countdown_win.rs"
     - "crates/snaprkaps-app/src/rec/mod.rs"
+    - "crates/snaprkaps-app/src/rec/picks.rs"
     - "crates/snaprkaps-core/src/a2.rs"
     - "assets/icon/**"
     - "tasks/SNAPR-017.*"

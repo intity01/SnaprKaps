@@ -210,7 +210,7 @@ fn every_key_in_the_defaults_file_can_be_uncommented() {
     let text: String = commented_defaults_toml()
         .lines()
         .skip(1)
-        .filter(|l| !l.contains("autosave_folder"))
+        .filter(|l| !l.contains("autosave_folder") && !l.contains("clips_folder"))
         .map(|l| format!("{}\n", l.trim_start_matches("# ")))
         .collect();
     assert!(
