@@ -44,7 +44,8 @@ impl App {
     }
 
     pub fn open_library(&mut self) {
-        let host_cb = prefs_rpc::build_library_host(self.owner, &self.settings);
+        let host_cb =
+            prefs_rpc::build_library_host(self.owner, &self.settings, self.settings_path.clone());
         for _ in 0..2 {
             let Some(ed) = self.ensure_editors() else {
                 return;

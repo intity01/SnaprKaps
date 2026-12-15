@@ -13,3 +13,9 @@
 - Deviation: the window keeps Windows 11's own corner radius (8), not 14. 14 would need a custom frame, which loses the native caption buttons and snap layouts.
 - The Record tab has the direction's live preview (size, frame rate, countdown). The mini bar in it was left out: the glass bar is SNAPR-018.
 - Cleanup (/ai-code-cleanup): no dead code or unused dependency; merged three duplicates this task had made (folder row, numbered choices, on/off keys). Older duplicates (window paint loops, Thai strings) left for their own task.
+- 2026-12-15, owner: the window did not look like the draft. Rebuilt against the rendered board itself (not the direction text): own title band on real Mica, opaque body without card boxes, switches, pop-ups, the preview with its mini bar (this reverses the earlier "left out" line).
+- agy (Gemini 4 Carbon, read-only, asked for by the owner as manager and tester) said SHIP_WITH_FIXES. Each claim was checked in the code. Fixed: error that stayed after the change was taken back; a size picked on the bar undone by a later change in Settings; an open Library keeping old folders; Setup reopened from Settings too narrow and with an old startup state; off-switch edge and sound rows as on the board.
+- agy claims found wrong: body colour (same pixels as the draft), preview rim (3 px in both), microphone foot (not in the draft), disabled switches (egui fades them).
+- Clips folder, decided by agy: files without [record] keep clips in their auto-save folder; the first save writes [record], which separates the two.
+- Not taken from agy: resetting the bar's sound switches for every recording. The bar keeps them within one run on purpose, and a reset would drop a microphone switched on before picking another area. Left for the owner.
+- The first agy run got the packet before check-packet had really run (wrong arguments, error hidden by a pipe). Run afterwards on the same files: all OK.

@@ -65,19 +65,23 @@ pub fn show(
     });
     if *picks != before {
         // The recording bar may have changed its picks since this window opened.
-        *picks = on_top_of((host.record_picks)(), picks);
+        *picks = on_top_of((host.record_picks)(), &before, picks);
         (host.set_record_picks)(picks.clone());
     }
 }
 
-/// `latest` with the choices this tab shows; the rest (the bar's format) stays as it is.
-fn on_top_of(latest: RecordPicks, shown: &RecordPicks) -> RecordPicks {
-    RecordPicks {
-        size: shown.size.clone(),
-        mp4_fps: shown.mp4_fps,
-        gif_fps: shown.gif_fps,
-        ..latest
+/// `latest` with only what the user just changed here (`before` to `now`) put on top.
+fn on_top_of(mut latest: RecordPicks, before: &RecordPicks, now: &RecordPicks) -> RecordPicks {
+    if now.size != before.size {
+        latest.size = now.size.clone();
     }
+    if now.mp4_fps != before.mp4_fps {
+        latest.mp4_fps = now.mp4_fps;
+    }
+    if now.gif_fps != before.gif_fps {
+        latest.gif_fps = now.gif_fps;
+    }
+    latest
 }
 
 /// Labels beside the picture end where the wide rows' labels do.
@@ -129,7 +133,7 @@ fn preview_label(picks: &RecordPicks) -> String {
 /// The sources with a switch each: on means recorded from the first second.
 fn sound_table(ui: &mut egui::Ui, system: &mut bool, mic: &mut bool) {
     egui::Grid::new("sound")
-        .spacing(vec2(24.0, 8.0))
+        .spacing(vec2(24.0, 2.0))
         .min_col_width(200.0)
         .min_row_height(22.0)
         .show(ui, |ui| {
@@ -160,17 +164,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_here_keeps_the_format_picked_on_the_bar() {
+    fn a_change_here_keeps_what_was_picked_on_the_bar() {
         let on_bar = RecordPicks {
             format: Some("gif".into()),
+            size: Some("720p".into()),
             ..Default::default()
         };
-        let shown = RecordPicks {
+        let before = RecordPicks {
             format: Some("mp4".into()),
-            mp4_fps: Some(60),
+            size: Some("1080p".into()),
             ..Default::default()
         };
-        let saved = on_top_of(on_bar, &shown);
+        let now = RecordPicks {
+            mp4_fps: Some(60),
+            ..before.clone()
+        };
+        let saved = on_top_of(on_bar, &before, &now);
+        assert_eq!(saved.size.as_deref(), Some("720p"));
         assert_eq!(saved.format.as_deref(), Some("gif"));
         assert_eq!(saved.mp4_fps, Some(60));
     }

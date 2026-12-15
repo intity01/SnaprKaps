@@ -18,6 +18,7 @@ use crate::library_bridge::LibraryHost;
 use crate::library_data::{scan_both, FilterKind, LibraryItem, MediaKind};
 use crate::library_thumbs::ThumbPool;
 use crate::library_ui::{self, LibraryAction, LibraryUiState};
+use crate::prefs_bridge::saves;
 use crate::prefs_win::destroy_on_err;
 use crate::view::Status;
 use crate::{cursor, output, place, prefs_ui, tokens, ui, win};
@@ -35,6 +36,8 @@ pub struct LibraryView {
     next_paint: Option<Instant>,
     shown: bool,
     thai: bool,
+    /// The settings saves this window has taken in.
+    saves: u32,
 }
 
 impl LibraryView {
@@ -76,17 +79,13 @@ impl LibraryView {
             next_paint: Some(Instant::now()),
             shown: false,
             thai,
+            saves: saves(),
         })
     }
 
     /// Refreshes the folder listing and brings the existing Library window to front.
     pub fn focus(&mut self, host: LibraryHost) {
-        if self.host.folder != host.folder || self.host.clips_folder != host.clips_folder {
-            self.thumbs.clear();
-        }
-        self.host = host;
-        self.items = scan_both(&self.host.folder, &self.host.clips_folder);
-        self.ui.confirm_delete = None;
+        self.take_host(host);
         // SAFETY: bringing our own Library window to front.
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -95,8 +94,18 @@ impl LibraryView {
         win::with_inbox(self.hwnd, |ib| ib.dirty = true);
     }
 
+    fn take_host(&mut self, host: LibraryHost) {
+        self.saves = saves();
+        if self.host.folder != host.folder || self.host.clips_folder != host.clips_folder {
+            self.thumbs.clear();
+        }
+        self.host = host;
+        self.items = scan_both(&self.host.folder, &self.host.clips_folder);
+        self.ui.confirm_delete = None;
+    }
+
     pub fn next_paint(&self) -> Option<Instant> {
-        if win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
+        if self.saves != saves() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
             return Some(Instant::now());
         }
         let thumb_poll = self
@@ -121,6 +130,10 @@ impl LibraryView {
             let _ = unsafe { DestroyWindow(self.hwnd) };
             win::forget(self.hwnd);
             return (Status::Closed, None);
+        }
+        if self.saves != saves() {
+            let host = (self.host.latest)();
+            self.take_host(host);
         }
         if let Some(size) = ib.resized {
             let _ = self.surface.resize(size);

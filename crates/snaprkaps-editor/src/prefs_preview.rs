@@ -103,5 +103,14 @@ fn bar(p: &egui::Painter, center: egui::Pos2, speaker: bool, mic: bool) {
     p.circle_filled(dot, 3.5, Color32::from_rgb(0xC2, 0x2E, 0x1E));
     let font = FontId::proportional(11.5);
     let at = pos2(pill.left() + 19.0, y);
-    p.text(at, Align2::LEFT_CENTER, "Record", font, tokens::ON_ACCENT);
+    // Small dark text on yellow comes out thin here (linear blending); twice gives it body.
+    for _ in 0..2 {
+        p.text(
+            at,
+            Align2::LEFT_CENTER,
+            "Record",
+            font.clone(),
+            tokens::ON_ACCENT,
+        );
+    }
 }

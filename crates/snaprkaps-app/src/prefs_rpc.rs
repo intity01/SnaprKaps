@@ -134,7 +134,8 @@ pub fn build_host(
     }
 }
 
-pub fn build_library_host(owner: HWND, settings: &Settings) -> LibraryHost {
+/// `file` is where the settings are saved, for an open Library to read them again.
+pub fn build_library_host(owner: HWND, settings: &Settings, file: Option<PathBuf>) -> LibraryHost {
     let raw = owner.0 as isize;
     let folder = crate::config::screenshots_folder(settings);
     let clips_folder = crate::config::clips_folder(settings);
@@ -152,6 +153,14 @@ pub fn build_library_host(owner: HWND, settings: &Settings) -> LibraryHost {
             let root = roots.iter().find(|r| p.starts_with(r)).unwrap_or(&roots[0]);
             crate::reveal::trash_file_in(root, p)
         }),
+        latest: {
+            let settings = settings.clone();
+            Arc::new(move || {
+                let now = file.as_deref().map(|f| snaprkaps_settings::load(f).0);
+                let owner = HWND(raw as *mut core::ffi::c_void);
+                build_library_host(owner, now.as_ref().unwrap_or(&settings), file.clone())
+            })
+        },
     }
 }
 

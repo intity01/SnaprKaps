@@ -94,6 +94,10 @@ pub fn parse(text: &str) -> (Settings, Vec<String>) {
             Some(t) => parse_record(t, &mut s.record, &mut problems),
             None => problems.push("record: expected a [record] table; using the default".into()),
         }
+    } else {
+        // Files from before [record] kept clips in the auto-save folder: they stay there. The
+        // first save writes [record], so from then on the two folders are apart.
+        s.record.clips_folder = s.autosave_folder.clone();
     }
     (s, problems)
 }

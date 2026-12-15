@@ -3,7 +3,7 @@
 use snaprkaps_settings::FileFingerprint;
 use snaprkaps_settings::Settings;
 
-use crate::prefs_bridge::{PrefsHost, SaveOutcome};
+use crate::prefs_bridge::{count_save, PrefsHost, SaveOutcome};
 use crate::prefs_keys::KeyManagerState;
 use crate::prefs_ui::SettingsState;
 use crate::tokens;
@@ -36,6 +36,7 @@ pub fn save(
         }) => {
             *fingerprint = Some(fp);
             *settings = *saved;
+            count_save();
             st.conflict = None;
             return true;
         }

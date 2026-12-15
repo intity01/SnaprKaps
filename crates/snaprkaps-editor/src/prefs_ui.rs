@@ -207,7 +207,14 @@ fn apply_now(
     st: &mut SettingsState,
     host: &PrefsHost,
 ) {
-    if *settings == st.saved || st.conflict.is_some() || st.refused.as_ref() == Some(settings) {
+    if st.conflict.is_some() || st.refused.as_ref() == Some(settings) {
+        return;
+    }
+    if *settings == st.saved {
+        // The refused change was taken back, so its message goes too.
+        if st.refused.take().is_some() {
+            st.status = None;
+        }
         return;
     }
     if let Some(first) = validate_for_save(settings, false).first() {
@@ -264,5 +271,23 @@ pub fn see_also(ui: &mut egui::Ui, st: &mut SettingsState, text: &str, tab: Sett
         .clicked()
     {
         st.tab = tab;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taking_back_a_refused_change_clears_its_message() {
+        let host = crate::fields::tests::host(); // its saves fail
+        let mut st = SettingsState::new(&host);
+        let mut settings = st.saved.clone();
+        settings.width = 9.0;
+        apply_now(&mut settings, &mut None, &mut st, &host);
+        assert!(matches!(st.status, Some(Err(_))));
+        settings = st.saved.clone();
+        apply_now(&mut settings, &mut None, &mut st, &host);
+        assert!(st.status.is_none() && st.refused.is_none());
     }
 }

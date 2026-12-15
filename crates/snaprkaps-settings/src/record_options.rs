@@ -8,6 +8,7 @@ use toml::Table;
 use toml_edit::{DocumentMut, Item, Table as EditTable};
 
 use crate::bar_options::parse_switches;
+use crate::Settings;
 
 /// Countdown lengths the Record tab offers, in seconds (0 = off).
 pub const COUNTDOWN_CHOICES: [u32; 3] = [0, 3, 5];
@@ -113,11 +114,14 @@ pub(crate) fn parse_record(table: &Table, out: &mut RecordOptions, problems: &mu
     }
 }
 
-pub(crate) fn write_record_changes(
-    doc: &mut DocumentMut,
-    old: &RecordOptions,
-    new: &RecordOptions,
-) {
+pub(crate) fn write_record_changes(doc: &mut DocumentMut, old: &Settings, new: &Settings) {
+    // Without [record] the clips folder is read from autosave_folder (see `parse`), so a file
+    // with one gets the table, and the clips folder in words.
+    let split = doc.get("record").is_none() && new.autosave_folder.is_some();
+    if split {
+        doc["record"] = Item::Table(EditTable::new());
+    }
+    let (old, new) = (&old.record, &new.record);
     let mut set = |key: &str, value: Option<Item>| {
         if !doc.get("record").is_some_and(Item::is_table) {
             doc["record"] = Item::Table(EditTable::new());
@@ -132,7 +136,7 @@ pub(crate) fn write_record_changes(
             }
         }
     };
-    if new.clips_folder != old.clips_folder {
+    if new.clips_folder != old.clips_folder || (split && new.clips_folder.is_some()) {
         let v = new
             .clips_folder
             .as_ref()
@@ -162,17 +166,47 @@ pub(crate) fn write_record_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parse, update_toml, Settings};
+    use crate::{parse, update_toml};
 
     #[test]
     fn settings_migrate_old_files_without_record_read_as_defaults() {
         let (s, problems) = parse("autosave = true\nautosave_folder = 'D:\\Shots'\n");
         assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!(s.record, RecordOptions::default());
-        assert_eq!(
-            s.record.clips_folder, None,
-            "clips no longer follow the auto-save folder"
-        );
+        let shots = Some(PathBuf::from(r"D:\Shots"));
+        assert_eq!(s.record.clips_folder, shots, "clips stay where they were");
+        let rest = RecordOptions {
+            clips_folder: None,
+            ..s.record
+        };
+        assert_eq!(rest, RecordOptions::default());
+    }
+
+    #[test]
+    fn settings_migrate_splits_the_clips_folder_at_the_first_save() {
+        let text = "autosave_folder = 'D:\\Shots'\n";
+        let (old, _) = parse(text);
+
+        // Any other change writes the clips folder down; a new screenshots folder leaves it.
+        let mut new = old.clone();
+        new.width = 9.0;
+        let saved = update_toml(Some(text), &old, &new).unwrap();
+        let mut moved = new.clone();
+        moved.autosave_folder = Some(PathBuf::from(r"E:\New"));
+        let saved = update_toml(Some(&saved), &new, &moved).unwrap();
+        assert_eq!(parse(&saved).0, moved);
+
+        // "Use default" lasts too.
+        let mut default = old.clone();
+        default.record.clips_folder = None;
+        let saved = update_toml(Some(text), &old, &default).unwrap();
+        assert_eq!(parse(&saved).0.record.clips_folder, None);
+
+        // A first screenshots folder chosen now does not move the clips.
+        let start = Settings::default();
+        let mut first = start.clone();
+        first.autosave_folder = Some(PathBuf::from(r"D:\Shots"));
+        let saved = update_toml(None, &start, &first).unwrap();
+        assert_eq!(parse(&saved).0.record.clips_folder, None);
     }
 
     #[test]

@@ -33,6 +33,9 @@ fn describe(ui: &egui::Ui, resp: &Response, on: bool, name: &str) {
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, on, name));
 }
 
+/// The board's quiet edge, still 3:1 on the window.
+const SWITCH_EDGE: egui::Color32 = egui::Color32::from_rgb(0x6E, 0x6C, 0x74);
+
 fn paint_switch(ui: &egui::Ui, r: Rect, on: bool, resp: &Response) {
     let (fill, edge, knob, x) = if on {
         let x = r.right() - 11.0;
@@ -41,7 +44,7 @@ fn paint_switch(ui: &egui::Ui, r: Rect, on: bool, resp: &Response) {
         let edge = if resp.hovered() {
             tokens::TEXT_2
         } else {
-            tokens::MUTED
+            SWITCH_EDGE
         };
         (tokens::CONTROL, edge, tokens::TEXT_2, r.left() + 11.0)
     };

@@ -18,4 +18,6 @@ pub struct LibraryHost {
     pub reveal_in_explorer: Arc<dyn Fn(&Path) + Send + Sync>,
     pub open_external: Arc<dyn Fn(&Path) + Send + Sync>,
     pub trash_file: TrashFileFn,
+    /// This host again from the settings as saved now.
+    pub latest: Arc<dyn Fn() -> LibraryHost + Send + Sync>,
 }

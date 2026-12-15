@@ -69,13 +69,13 @@ pub fn validate_for_save(s: &Settings, thai: bool) -> Vec<(String, String)> {
         errs.push((field.into(), if thai { th } else { en }.into()));
     };
     if s.palette.is_empty() || s.palette.len() > 16 {
-        wrong("palette", "ต้องมี 1–16 สี", "needs 1–16 colours");
+        wrong("palette", "ต้องมี 1–16 สี", "needs 1–16 colors");
     }
     if s.palette.iter().any(|c| c[3] == 0) {
         wrong(
             "palette",
             "ใช้สีโปร่งใสทั้งหมดไม่ได้",
-            "a fully transparent colour is not allowed",
+            "a fully transparent color is not allowed",
         );
     }
     if !s.width.is_finite() || !WIDTH_RANGE.contains(&s.width) {
@@ -125,7 +125,7 @@ pub fn update_toml(
     write_top_changes(&mut doc, old, new);
     write_section_changes(&mut doc, old, new);
     write_bar_changes(&mut doc, &old.bar, &new.bar);
-    write_record_changes(&mut doc, &old.record, &new.record);
+    write_record_changes(&mut doc, old, new);
     let rendered = doc.to_string();
     if rendered.trim().is_empty() {
         return Ok("# SnaprKaps settings\n".into());

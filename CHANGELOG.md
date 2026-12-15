@@ -29,7 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Settings** has six tabs along the top (Capture, Record, Files, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
-- Clips no longer go to the screenshots folder; the Library shows both folders.
+- Clips have a folder apart from screenshots; the Library shows both. If you had picked your own
+  auto-save folder, clips stay there until you change it in Settings → Record.
 - Clicking the notice after saving a picture opens the picture instead of its folder (Settings →
   Record changes it back).
 - The app is in English on every Windows language.

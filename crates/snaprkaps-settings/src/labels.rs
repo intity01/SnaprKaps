@@ -54,7 +54,7 @@ const LABELS: [(&str, &str, &str); 48] = [
     ("editor_keys.zoom_actual", "Zoom 100%", "ซูม 100%"),
     ("editor_keys.delete", "Delete selection", "ลบที่เลือก"),
     ("editor_keys.deselect", "Deselect", "ยกเลิกการเลือก"),
-    ("palette", "Editor colours", "จานสี"),
+    ("palette", "Editor colors", "จานสี"),
     ("width", "Editor line width", "ความหนาเส้นเริ่มต้น"),
     ("autosave_folder", "Screenshots folder", "โฟลเดอร์บันทึกอัตโนมัติ"),
     ("frame.padding", "Frame padding", "ระยะขอบของกรอบ"),

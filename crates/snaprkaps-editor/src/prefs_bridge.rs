@@ -83,6 +83,19 @@ pub enum SetupSave {
     Conflict(Conflict),
 }
 
+thread_local! {
+    static SAVES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread's windows saved settings; the Library reloads when it grows.
+pub fn saves() -> u32 {
+    SAVES.get()
+}
+
+pub fn count_save() {
+    SAVES.set(SAVES.get().wrapping_add(1));
+}
+
 pub fn commit_setup(
     host: &PrefsHost,
     settings: &mut Settings,
@@ -103,6 +116,7 @@ pub fn commit_setup(
         } => {
             *fp = Some(fingerprint);
             *settings = *saved;
+            count_save();
             if start_with_windows != is_checked(startup_state) {
                 let _ = (host.set_startup)(start_with_windows)?;
             }

@@ -71,7 +71,7 @@ pub fn show_files_tab(ui: &mut egui::Ui, hwnd: HWND, settings: &mut Settings) {
             slide(ui, egui::Slider::new(&mut settings.width, range));
         });
         fields::drawn(ui, "palette");
-        row(ui, "Colours", |ui| {
+        row(ui, "Colors", |ui| {
             ui.spacing_mut().interact_size.x = 28.0; // the swatches' width
             for rgba in &mut settings.palette {
                 let mut c =
@@ -80,7 +80,7 @@ pub fn show_files_tab(ui: &mut egui::Ui, hwnd: HWND, settings: &mut Settings) {
                     *rgba = [c.r(), c.g(), c.b(), c.a()];
                 }
             }
-            if ui.button("Reset colours").clicked() {
+            if ui.button("Reset colors").clicked() {
                 settings.palette = Settings::default().palette;
             }
         });

@@ -1,11 +1,37 @@
 //! The Setup page of the preferences window: draws it and finishes it.
 
-use super::PrefsView;
-use crate::prefs_bridge::{commit_setup, SetupSave};
+use windows::Win32::Foundation::RECT;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+};
+
+use super::{size_for, PrefsView};
+use crate::prefs_bridge::{commit_setup, PrefsPage, SetupSave};
 use crate::prefs_ui::{self, titlebar};
+use crate::setup_ui::SetupState;
 use crate::{place, prefs_conflict, setup_ui, tokens};
 
 impl PrefsView {
+    /// Shows `page` in this window, with the startup state as it is now and room for the page.
+    pub(super) fn go_to(&mut self, page: PrefsPage) {
+        self.page = page;
+        self.host.startup_state = self.prefs.startup_state.clone();
+        self.setup = SetupState::new(&self.host);
+        let need = size_for(page);
+        let need = need.right - need.left;
+        let mut r = RECT::default();
+        // SAFETY: reading and widening our own live window on its thread.
+        unsafe {
+            let known = GetWindowRect(self.hwnd, &mut r).is_ok();
+            let more = need - (r.right - r.left);
+            if known && more > 0 {
+                let (x, h) = (r.left - more / 2, r.bottom - r.top);
+                let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                let _ = SetWindowPos(self.hwnd, None, x, r.top, need, h, flags);
+            }
+        }
+    }
+
     /// The title band when the window has its own, then Setup on the solid fill.
     pub(super) fn draw_setup_page(&mut self, ui: &mut egui::Ui) -> bool {
         let mut body = ui.max_rect();

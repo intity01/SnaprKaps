@@ -203,8 +203,7 @@ impl PrefsView {
                     &self.host,
                 );
                 if let Some(next) = self.prefs.switch_to.take() {
-                    self.page = next;
-                    self.setup = SetupState::new(&self.host);
+                    self.go_to(next);
                 }
                 false
             }
