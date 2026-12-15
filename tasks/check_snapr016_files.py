@@ -68,7 +68,10 @@ def check(tasks: Path, run_git: bool) -> list:
         if r.returncode != 0:
             bad.append("SNAPR-017.yaml does not validate: " + (r.stdout + r.stderr).strip().splitlines()[-1][:200])
     if run_git:
-        r = subprocess.run(["git", "diff", "--name-only", BASE, "--", "crates", "tools", "Cargo.toml", "Cargo.lock"],
+        # compare with the fork point, not the base tip: other sessions keep committing to the base branch
+        mb = subprocess.run(["git", "merge-base", "HEAD", BASE], cwd=ROOT, capture_output=True, text=True)
+        fork = mb.stdout.strip() or BASE
+        r = subprocess.run(["git", "diff", "--name-only", fork, "--", "crates", "tools", "Cargo.toml", "Cargo.lock"],
                            cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
             bad.append(f"git diff against {BASE} failed: {r.stderr.strip()[:200]}")

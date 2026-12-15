@@ -47,3 +47,17 @@ Ideas sorted into categories, then one direction per category:
 - No alternate themes.
 - Contract amended to match: R1 (three A+C mixes), R5 (top icon toolbar in every option, no three-nav comparison), R6 (English, icon-first, no Thai on the page).
 - Round 2 directions: 1 Dusk & Frost (thin smoked bars, frosted windows), 2 Pebbles (each control group its own frosted pebble, round yellow Record), 3 Lens (smoked core in frosted bezel, shutter Record, yellow focus ring).
+
+## Round 2 verdict, round 3 and the pick (2026-12-15)
+
+- Round 2 answer: direction 1 "Dusk & Frost", but no glow, more identity, the rounded frosted rim of
+  "Lens", asked whether our logo goes in, and one consistent, sharp icon style (symbols, not the logo).
+- Round 3 (row 1 only): glow removed; 3 px frosted rim + top highlight on bars; bear logo (assets/icon
+  20 px pixel version) as the drag grip at the left of every bar and 16 px mark in window title bars;
+  selected settings tab gets two "ear" dots; one icon family redrawn on a 20 grid, 1.5 stroke, butt caps,
+  mitred corners. Rows 2 and 3 left as they were for comparison.
+- Owner answer to "use this version?": "ใช้ฉบับนี้ (Recommended)". Recorded in SNAPR-016.direction.md and
+  SNAPR-016.tokens.json.
+- Scope decision for SNAPR-017: settings window + C1 fixes + English UI; glass on the two floating bars
+  goes to a new SNAPR-018, so one contract stays one part.
+- The files gate now diffs against the fork point: fix/v0.2-health gained 1215898 from another session.
