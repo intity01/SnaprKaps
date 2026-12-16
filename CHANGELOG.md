@@ -27,9 +27,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Settings** has six tabs along the top (Capture, Record, Files, Shortcuts, General, About), each
+- **Settings** has six tabs along the top (Capture, Record, Editor, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
   Reset all shortcuts can be undone until you set another shortcut or close the window.
+- **Settings → Capture** shows a live picture of the bar beside its settings. Pinned apps stand there
+  with their own names and icons, a switch each, and arrows for their order on the bar.
+- **Settings → Editor** (was Files) has the frame with a live picture; its controls show only while
+  the frame is on. The yellow border, auto-save and the screenshots folder are on **General**.
+- **Settings → Shortcuts** shows each shortcut as key caps. The keys of the capture bar and of the
+  editor are in two folds; a fold that is closed says in red how many of its keys need fixing.
 - Clips have a folder apart from screenshots; the Library shows both. If you had picked your own
   auto-save folder, clips stay there until you change it in Settings → Record.
 - Clicking the notice after saving a picture opens the picture instead of its folder (Settings →

@@ -13,9 +13,11 @@ use windows::Win32::Foundation::HWND;
 use crate::prefs_about::{self, AboutUiState};
 use crate::prefs_bridge::{AppCandidate, PrefsHost, PrefsPage};
 use crate::prefs_conflict::{self, Conflict};
-use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
-use crate::prefs_tabs::{show_capture_tab, show_files_tab, show_general_tab};
-use crate::{prefs_windows_keys, tokens};
+use crate::prefs_frame::show_editor_tab;
+use crate::prefs_keys::KeyManagerState;
+use crate::prefs_shortcuts::show_shortcuts_tab;
+use crate::prefs_tabs::{show_capture_tab, show_general_tab};
+use crate::tokens;
 
 #[path = "prefs_fonts.rs"]
 pub mod fonts;
@@ -35,7 +37,7 @@ pub mod toolbar;
 pub enum SettingsTab {
     Capture,
     Record,
-    Files,
+    Editor,
     Shortcuts,
     General,
     About,
@@ -243,34 +245,15 @@ pub fn draw_tab(
     match st.tab {
         SettingsTab::Capture => show_capture_tab(ui, hwnd, settings, st, host),
         SettingsTab::Record => record::show(ui, hwnd, settings, &mut st.picks, host),
-        SettingsTab::Files => show_files_tab(ui, hwnd, settings),
+        SettingsTab::Editor => show_editor_tab(ui, hwnd, settings),
         SettingsTab::Shortcuts => {
-            let replace = &mut settings.replace_windows_keys;
-            // Start with Windows lives in General; the card only points there.
-            prefs_windows_keys::card(ui, replace, true, false);
-            if *replace && !is_checked(&st.startup_state) {
-                see_also(
-                    ui,
-                    st,
-                    "Start with Windows keeps these keys after a restart: see General",
-                    SettingsTab::General,
-                );
+            let starts = is_checked(&st.startup_state);
+            if show_shortcuts_tab(ui, settings, km, host, starts) {
+                st.tab = SettingsTab::General;
             }
-            ui.add_space(8.0);
-            show_shortcuts_tab(ui, settings, km, host, false);
         }
-        SettingsTab::General => show_general_tab(ui, st, host),
+        SettingsTab::General => show_general_tab(ui, hwnd, settings, st, host),
         SettingsTab::About => prefs_about::show_about_tab(ui, hwnd, st, host, false),
-    }
-}
-
-/// A muted pointer to the one place a setting lives.
-pub fn see_also(ui: &mut egui::Ui, st: &mut SettingsState, text: &str, tab: SettingsTab) {
-    if ui
-        .link(egui::RichText::new(text).color(tokens::MUTED))
-        .clicked()
-    {
-        st.tab = tab;
     }
 }
 

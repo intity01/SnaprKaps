@@ -11,6 +11,11 @@ pub enum Icon {
     Mic,
     Folder,
     UpDown,
+    Left,
+    Right,
+    Up,
+    Down,
+    Refresh,
 }
 
 /// Points on a circle from angle `from` to `to` (radians, y down).
@@ -73,6 +78,14 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, crossed: bool, c: Color32) {
         Icon::UpDown => {
             line(&[(7.0, 8.0), (10.0, 5.0), (13.0, 8.0)]);
             line(&[(7.0, 12.0), (10.0, 15.0), (13.0, 12.0)]);
+        }
+        Icon::Left => line(&[(12.5, 5.0), (7.5, 10.0), (12.5, 15.0)]),
+        Icon::Right => line(&[(7.5, 5.0), (12.5, 10.0), (7.5, 15.0)]),
+        Icon::Up => line(&[(5.0, 12.5), (10.0, 7.5), (15.0, 12.5)]),
+        Icon::Down => line(&[(5.0, 7.5), (10.0, 12.5), (15.0, 7.5)]),
+        Icon::Refresh => {
+            line(&arc(10.0, 10.0, 6.5, 0.0, 1.7 * PI));
+            line(&[(14.0, 1.8), (14.0, 5.4), (10.2, 5.4)]);
         }
     }
     if crossed {

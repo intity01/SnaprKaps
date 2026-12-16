@@ -9,6 +9,7 @@
 
 #![cfg(windows)]
 
+pub mod app_names;
 pub mod apps;
 mod gpu;
 pub mod icons;

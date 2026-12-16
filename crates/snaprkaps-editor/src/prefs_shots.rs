@@ -1,14 +1,20 @@
 //! Draws every Settings tab to a PNG without opening a window, to compare with the design:
 //! `SNAPR_SHOT_DIR=... cargo test -p snaprkaps-editor -- --ignored settings_pictures`
 
+use std::sync::Arc;
+
+use snaprkaps_annotate::frame::{FrameBg, FrameSettings};
 use snaprkaps_annotate::Image;
+use snaprkaps_settings::{KeyScope, StartupState};
 use windows::Win32::Foundation::HWND;
 use windows61::Win32::Graphics::Direct3D11::*;
 use windows61::Win32::Graphics::Dxgi::Common::*;
 
 use super::{show, toolbar::TABS, SettingsState};
 use crate::gfx::Gpu;
+use crate::prefs_bridge::{AppCandidate, AppPicture};
 use crate::prefs_keys::KeyManagerState;
+use crate::prefs_slots::KeySlot;
 use crate::{fields, tokens};
 
 /// The window's content at 100%; `SNAPR_SHOT_HEIGHT` shows more of the long tabs.
@@ -22,6 +28,39 @@ fn size() -> (u32, u32) {
     (SIZE.0, tall.and_then(|h| h.parse().ok()).unwrap_or(SIZE.1))
 }
 
+/// The mock-up's frame, with a background of our own; `SNAPR_SHOT_FRAME=off` leaves it out.
+fn sample_frame() -> FrameSettings {
+    FrameSettings {
+        enabled: std::env::var("SNAPR_SHOT_FRAME").as_deref() != Ok("off"),
+        background: FrameBg::Gradient("midnight_steel".into()),
+        padding: 38,
+        ..Default::default()
+    }
+}
+
+/// The mock-up's apps, each with a plain tile for an icon.
+fn sample_apps() -> Vec<AppCandidate> {
+    let tile = |[r, g, b]: [u8; 3]| AppPicture {
+        width: 32,
+        height: 32,
+        rgba: [r, g, b, 255].repeat(32 * 32),
+    };
+    [
+        ("Chrome", [0x5B, 0xA3, 0xF5]),
+        ("Figma", [0xF2, 0xA1, 0x4E]),
+        ("Notepad", [0x7F, 0xD1, 0x8B]),
+        ("Word", [0x8F, 0xA6, 0xFF]),
+        ("Slack", [0xE5, 0x8B, 0xB5]),
+        ("Excel", [0x5C, 0xC7, 0xB2]),
+    ]
+    .map(|(name, color)| AppCandidate {
+        exe_name: format!("{}.exe", name.to_lowercase()),
+        display_name: name.into(),
+        icon: Some(tile(color)),
+    })
+    .into()
+}
+
 #[test]
 #[ignore = "writes pictures to SNAPR_SHOT_DIR"]
 fn settings_pictures() {
@@ -31,12 +70,28 @@ fn settings_pictures() {
     let gpu = Gpu::new().expect("a Direct3D device");
     let (width, height) = size();
     for (tab, name) in TABS {
-        let host = fields::tests::host();
+        let mut host = fields::tests::host();
+        host.open_apps = Arc::new(sample_apps);
+        host.settings.pinned_apps = vec!["chrome.exe".into(), "figma.exe".into()];
+        host.settings.bar.bottom = true;
+        host.settings.replace_windows_keys = true;
+        host.startup_state = StartupState::Enabled;
+        host.settings.bar.hint = true;
+        host.settings.bar.max_apps = 4;
+        host.settings.frame = sample_frame();
         let (mut settings, mut fp) = (host.settings.clone(), None);
         let mut st = SettingsState::new(&host);
         st.tab = tab;
         st.own_title = true;
         let mut km = KeyManagerState::default();
+        if std::env::var("SNAPR_SHOT_KEYS").is_ok() {
+            // A conflict, a changed key being recorded and an open fold.
+            settings.hotkey_repeat = None;
+            settings.bar_keys.window = settings.bar_keys.region;
+            settings.editor_keys.zoom_fit = settings.editor_keys.zoom_actual;
+            km.open = Some(KeyScope::CaptureBar);
+            km.recording = Some(KeySlot::HotkeyFullscreen);
+        }
         let ctx = egui::Context::default();
         tokens::apply_a2(&ctx);
         super::fonts::apply(&ctx);

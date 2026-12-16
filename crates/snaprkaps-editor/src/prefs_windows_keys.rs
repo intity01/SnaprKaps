@@ -8,7 +8,7 @@ use crate::prefs_ui::rows::{self, check};
 use crate::tokens;
 
 /// What is said beside the box, so the user knows what they are agreeing to.
-fn explanation(thai: bool) -> [&'static str; 3] {
+pub fn explanation(thai: bool) -> [&'static str; 3] {
     if thai {
         [
             "PrintScreen และ Win+Shift+S เปิดแถบจับภาพ · Alt+PrintScreen จับหน้าต่างที่ใช้อยู่ · \

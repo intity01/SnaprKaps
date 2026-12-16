@@ -19,13 +19,13 @@ pub mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    use snaprkaps_settings::{Settings, StartupState, SCHEMA_KEYS};
+    use snaprkaps_settings::{KeyScope, Settings, StartupState, SCHEMA_KEYS};
     use windows::Win32::Foundation::HWND;
 
-    use crate::prefs_bridge::PrefsHost;
+    use crate::prefs_bridge::{AppCandidate, PrefsHost};
     use crate::prefs_keys::KeyManagerState;
     use crate::prefs_slots::KeySlot;
-    use crate::prefs_ui::{draw_tab, toolbar::TABS, SettingsState};
+    use crate::prefs_ui::{draw_tab, toolbar::TABS, SettingsState, SettingsTab};
 
     /// Every key drawn, once per control (so a key on two tabs shows up twice).
     #[derive(Clone, Default)]
@@ -42,6 +42,11 @@ pub mod tests {
             is_store: false,
             updater_present: false,
             open_apps: Arc::new(Vec::new),
+            describe_app: Arc::new(|path| AppCandidate {
+                exe_name: String::new(),
+                display_name: path.display().to_string(),
+                icon: None,
+            }),
             probe_hotkey: Arc::new(|_| Some(true)),
             arm_try: Arc::new(|_| {}),
             take_try_heard: Arc::new(|| false),
@@ -73,30 +78,42 @@ pub mod tests {
         assert!(keys.try_slot.is_none() && released.load(Ordering::SeqCst));
     }
 
-    /// Draws every Settings section once and returns the keys their controls reported.
-    fn draw_every_tab() -> Vec<&'static str> {
-        let host = host();
-        let mut settings = Settings::default();
-        let mut state = SettingsState::new(&host);
-        let mut keys = KeyManagerState::default();
+    /// The keys reported by the controls `add` draws.
+    pub fn drawn_by(mut add: impl FnMut(&mut egui::Ui)) -> Vec<&'static str> {
         let ctx = egui::Context::default();
         ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                for (tab, _) in TABS {
-                    state.tab = tab;
-                    draw_tab(
-                        ui,
-                        HWND::default(),
-                        &mut settings,
-                        &mut state,
-                        &mut keys,
-                        &host,
-                    );
-                }
-            });
+            egui::CentralPanel::default().show(ctx, &mut add);
         });
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::NULL).0.clone())
+    }
+
+    /// Draws every Settings section once, and both folds of Shortcuts (only one can be open),
+    /// and returns the keys their controls reported.
+    fn draw_every_tab() -> Vec<&'static str> {
+        let host = host();
+        let mut settings = Settings::default();
+        settings.frame.enabled = true; // its controls hide while it is off
+        let mut state = SettingsState::new(&host);
+        let mut keys = KeyManagerState::default();
+        let mut draw = |tab: SettingsTab, open: Option<KeyScope>| {
+            (state.tab, keys.open) = (tab, open);
+            drawn_by(|ui| {
+                let window = HWND::default();
+                draw_tab(ui, window, &mut settings, &mut state, &mut keys, &host);
+            })
+        };
+        let mut all: Vec<_> = TABS.iter().flat_map(|(tab, _)| draw(*tab, None)).collect();
+        let closed = draw(SettingsTab::Shortcuts, None);
+        for fold in [KeyScope::CaptureBar, KeyScope::Editor] {
+            let mut open = draw(SettingsTab::Shortcuts, Some(fold));
+            for key in &closed {
+                let at = open.iter().position(|k| k == key);
+                open.remove(at.expect("a fold hides no other control"));
+            }
+            all.extend(open);
+        }
+        all
     }
 
     #[test]

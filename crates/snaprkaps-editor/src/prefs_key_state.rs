@@ -28,6 +28,8 @@ pub struct KeyManagerState {
     pub record_error: Option<String>,
     /// The settings as they were before "Reset all shortcuts", for its Undo.
     pub before_reset: Option<Box<Settings>>,
+    /// The fold open on the Shortcuts tab, at most one.
+    pub open: Option<KeyScope>,
 }
 
 impl KeyManagerState {
@@ -61,6 +63,35 @@ impl KeyManagerState {
             (host.arm_try)(None);
         }
         self.refresh_probes(settings, host);
+    }
+
+    /// Starts listening for the new key of `slot`, or stops when it already listens.
+    pub fn toggle_recording(&mut self, slot: KeySlot, host: &PrefsHost) {
+        self.recording = (self.recording != Some(slot)).then_some(slot);
+        self.record_error = None;
+        self.try_slot = None;
+        (host.arm_try)(None);
+    }
+
+    /// Starts waiting for `key` to be pressed, or stops when it already waits.
+    pub fn toggle_try(&mut self, slot: KeySlot, key: Hotkey, host: &PrefsHost) {
+        self.recording = None;
+        self.try_heard_at = None;
+        let start = self.try_slot != Some(slot);
+        self.try_slot = start.then_some(slot);
+        (host.arm_try)(start.then_some(key));
+    }
+
+    /// Opens one fold and closes the other; a key recorded in a closed one stops.
+    pub fn toggle_fold(&mut self, scope: KeyScope) {
+        self.open = (self.open != Some(scope)).then_some(scope);
+        if self
+            .recording
+            .is_some_and(|s| s.scope() != KeyScope::Global)
+        {
+            self.recording = None;
+            self.record_error = None;
+        }
     }
 
     pub fn refresh_probes(&mut self, settings: &Settings, host: &PrefsHost) {

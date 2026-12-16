@@ -1,7 +1,7 @@
 //! Host callbacks passed from `snaprkaps-app` to Setup & Settings windows without coupling
 //! `snaprkaps-editor` to Win32 tray, registry, or capture internals.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::prefs_conflict::Conflict;
@@ -58,6 +58,8 @@ pub struct PrefsHost {
     pub is_store: bool,
     pub updater_present: bool,
     pub open_apps: Arc<dyn Fn() -> Vec<AppCandidate> + Send + Sync>,
+    /// One program's name and icon, from its path or just its file name.
+    pub describe_app: Arc<dyn Fn(&Path) -> AppCandidate + Send + Sync>,
     /// Whether the key is free; `None` when SnaprKaps could not check.
     pub probe_hotkey: Arc<dyn Fn(Hotkey) -> Option<bool> + Send + Sync>,
     pub arm_try: Arc<dyn Fn(Option<Hotkey>) + Send + Sync>,

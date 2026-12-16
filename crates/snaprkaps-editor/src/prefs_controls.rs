@@ -13,7 +13,7 @@ use icons::Icon;
 pub const SEGMENT_ON: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x40);
 const SWITCH: egui::Vec2 = vec2(40.0, 22.0);
 
-fn focus_ring(ui: &egui::Ui, r: Rect, radius: u8) {
+pub fn focus_ring(ui: &egui::Ui, r: Rect, radius: u8) {
     let ring = Stroke::new(1.0_f32, tokens::TEXT);
     let round = CornerRadius::same(radius);
     ui.painter()
@@ -82,6 +82,33 @@ pub fn check(ui: &mut egui::Ui, on: &mut bool, label: impl Into<egui::WidgetText
     let at = pos2(r.left() + gap, r.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, tokens::TEXT);
     resp
+}
+
+/// A small button that is only an icon; `name` is its tooltip and what screen readers say.
+pub fn icon_only(ui: &mut egui::Ui, icon: Icon, name: &str, enabled: bool) -> Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), sense);
+    let kind = egui::WidgetType::Button;
+    resp.widget_info(|| egui::WidgetInfo::labeled(kind, enabled, name));
+    if enabled && resp.hovered() {
+        ui.painter()
+            .rect_filled(r, CornerRadius::same(7), tokens::CONTROL);
+    }
+    if resp.has_focus() {
+        focus_ring(ui, r.shrink(2.0), 5);
+    }
+    let color = match (enabled, resp.hovered()) {
+        (false, _) => tokens::LINE_STRONG,
+        (_, true) => tokens::TEXT,
+        _ => tokens::TEXT_2,
+    };
+    let at = Rect::from_center_size(r.center(), vec2(16.0, 16.0));
+    icons::draw(ui.painter(), at, icon, false, color);
+    resp.on_hover_text(name)
 }
 
 /// A slider with a small handle and room to aim.

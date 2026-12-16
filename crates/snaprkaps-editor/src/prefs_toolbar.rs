@@ -13,7 +13,7 @@ use crate::tokens;
 pub const TABS: [(SettingsTab, &str); 6] = [
     (SettingsTab::Capture, "Capture"),
     (SettingsTab::Record, "Record"),
-    (SettingsTab::Files, "Files"),
+    (SettingsTab::Editor, "Editor"),
     (SettingsTab::Shortcuts, "Shortcuts"),
     (SettingsTab::General, "General"),
     (SettingsTab::About, "About"),
@@ -128,14 +128,16 @@ pub fn draw_icon(p: &Painter, r: Rect, tab: SettingsTab, c: Color32) {
             closed(&[(2.5, 5.0), (13.5, 5.0), (13.5, 15.0), (2.5, 15.0)]);
             open(&[(13.5, 8.5), (17.5, 6.0), (17.5, 14.0), (13.5, 11.5)]);
         }
-        SettingsTab::Files => closed(&[
-            (2.5, 5.0),
-            (8.0, 5.0),
-            (10.0, 7.0),
-            (17.5, 7.0),
-            (17.5, 16.0),
-            (2.5, 16.0),
-        ]),
+        SettingsTab::Editor => {
+            closed(&[
+                (4.0, 16.0),
+                (5.0, 12.0),
+                (13.5, 3.5),
+                (16.5, 6.5),
+                (8.0, 15.0),
+            ]);
+            open(&[(11.5, 5.5), (14.5, 8.5)]);
+        }
         SettingsTab::Shortcuts => {
             closed(&[(2.0, 5.0), (18.0, 5.0), (18.0, 15.0), (2.0, 15.0)]);
             for x in [5.0, 9.0, 13.0] {
@@ -178,7 +180,7 @@ mod tests {
             [
                 "Capture",
                 "Record",
-                "Files",
+                "Editor",
                 "Shortcuts",
                 "General",
                 "About"

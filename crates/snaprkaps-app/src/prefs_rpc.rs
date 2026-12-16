@@ -2,12 +2,13 @@
 //! `RegisterHotKey`/`UnregisterHotKey`, settings saves, and tray refreshes run safely on UI thread.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use snaprkaps_capture::app_names;
 use snaprkaps_editor::{AppCandidate, AppPicture, LibraryHost, PrefsHost, PrefsPage, SaveOutcome};
 use snaprkaps_settings::{FileFingerprint, Hotkey, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -80,6 +81,7 @@ pub fn build_host(
         is_store: startup_win::has_package_identity(),
         updater_present: startup_win::updater_exe().is_some(),
         open_apps: Arc::new(open_app_choices),
+        describe_app: Arc::new(describe_app),
         probe_hotkey: Arc::new(move |hk| {
             let (tx, rx) = channel();
             post(raw, UiReq::Probe(hk, tx));
@@ -164,33 +166,45 @@ pub fn build_library_host(owner: HWND, settings: &Settings, file: Option<PathBuf
     }
 }
 
-/// The open apps for the pin picker, each with its icon when its program has one.
+/// The open apps for the pin picker, each once.
 fn open_app_choices() -> Vec<AppCandidate> {
-    let apps = snaprkaps_capture::apps::open_apps(std::process::id());
-    let targets = apps
-        .iter()
-        .map(|a| (a.exe_name.clone(), a.exe_path.clone()))
-        .collect();
-    let icons = snaprkaps_capture::icons::extract_icons(targets);
-    apps.into_iter()
-        .map(|a| {
-            let found = icons.iter().find(|i| i.exe_name == a.exe_name);
-            let icon = found.map(|i| {
-                let mut rgba = i.bgra.clone();
-                rgba.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
-                AppPicture {
-                    width: i.width,
-                    height: i.height,
-                    rgba,
-                }
-            });
-            AppCandidate {
-                exe_name: a.exe_name,
-                display_name: a.display_name,
-                icon,
+    let mut choices: Vec<AppCandidate> = Vec::new();
+    for app in snaprkaps_capture::apps::open_apps(std::process::id()) {
+        if !choices.iter().any(|c| c.exe_name == app.exe_name) {
+            choices.push(choice(app.exe_name, &app.exe_path));
+        }
+    }
+    choices
+}
+
+/// A program that may not be open, from its path or just its file name.
+fn describe_app(program: &Path) -> AppCandidate {
+    let exe = program.file_name().unwrap_or_default().to_string_lossy();
+    let found = if program.is_absolute() {
+        None
+    } else {
+        app_names::installed_path(&exe)
+    };
+    choice(exe.into_owned(), found.as_deref().unwrap_or(program))
+}
+
+/// Its own name, and its icon when it has one.
+fn choice(exe_name: String, path: &Path) -> AppCandidate {
+    let target = vec![(exe_name.clone(), path.to_path_buf())];
+    let icon = snaprkaps_capture::icons::extract_icons(target).pop();
+    AppCandidate {
+        exe_name,
+        display_name: app_names::app_name(path),
+        icon: icon.map(|i| {
+            let mut rgba = i.bgra;
+            rgba.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+            AppPicture {
+                width: i.width,
+                height: i.height,
+                rgba,
             }
-        })
-        .collect()
+        }),
+    }
 }
 
 pub fn drain_requests(owner: HWND, app: &mut App) {

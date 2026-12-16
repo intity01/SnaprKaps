@@ -10,7 +10,7 @@ use windows::Win32::Foundation::HWND;
 
 use super::rows::controls::icons::{self, Icon};
 use super::rows::{
-    folder_row, heading_with_help, pop_up, row_at, segmented_numbers, switch, LABEL_W_WIDE,
+    folder_controls, heading_with_help, pop_up, row_at, segmented_numbers, switch, LABEL_W_WIDE,
 };
 use crate::prefs_bridge::PrefsHost;
 use crate::{fields, tokens};
@@ -47,14 +47,10 @@ pub fn show(
     let help = "Clips have their own folder, even when auto-save is off.";
     heading_with_help(ui, "Files", help);
     fields::drawn(ui, "record.clips_folder");
-    folder_row(
-        ui,
-        hwnd,
-        (LABEL_W_WIDE, "Clips folder"),
-        &mut r.clips_folder,
-        "Videos\\SnaprKaps",
-        "Choose the clips folder",
-    );
+    row_at(ui, LABEL_W_WIDE, "Clips folder", |ui| {
+        let (folder, usual) = (&mut r.clips_folder, "Videos\\SnaprKaps");
+        folder_controls(ui, hwnd, folder, usual, "Choose the clips folder");
+    });
     row_at(ui, LABEL_W_WIDE, "Clicking the notice opens", |ui| {
         fields::drawn(ui, "record.notice_click");
         let choices = [

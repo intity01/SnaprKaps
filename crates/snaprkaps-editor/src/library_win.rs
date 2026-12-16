@@ -21,7 +21,7 @@ use crate::library_ui::{self, LibraryAction, LibraryUiState};
 use crate::prefs_bridge::saves;
 use crate::prefs_win::destroy_on_err;
 use crate::view::Status;
-use crate::{cursor, output, place, prefs_ui, tokens, ui, win};
+use crate::{cursor, output, place, prefs_tabs, prefs_ui, tokens, ui, win};
 
 pub struct LibraryView {
     pub hwnd: HWND,
@@ -221,7 +221,7 @@ impl LibraryView {
             }
             LibraryAction::OpenSettings => (self.host.open_settings)(),
             LibraryAction::OpenFileSettings => {
-                prefs_ui::request_tab(prefs_ui::SettingsTab::Files);
+                prefs_ui::request_tab(prefs_tabs::FOLDER_TAB);
                 (self.host.open_settings)();
             }
             LibraryAction::OpenFolder => {

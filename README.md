@@ -130,10 +130,10 @@ crop if the window cannot be grabbed individually).
 
 ### Replace the Windows capture keys
 
-Tick **Print Screen opens SnaprKaps** in setup or **Settings → Shortcuts** (off by
-default):
+Turn on **Print Screen opens SnaprKaps** in setup, or **Print Screen also opens the capture
+bar** in **Settings → Shortcuts** (off by default):
 
-| Key | With the box ticked |
+| Key | With the switch on |
 | --- | --- |
 | PrintScreen, Win+Shift+S | Opens SnaprKaps's capture bar |
 | Alt+PrintScreen | Captures the window in front |
@@ -261,20 +261,27 @@ status notice if no text is found or no OCR language pack is installed.
 
 ### Settings
 
-Right click the tray icon and choose **Settings**. Tabs: Shortcuts, Capture Bar, Frame,
-Auto-save & Editor, General, About. **Save** applies at once, without restarting.
+Right click the tray icon and choose **Settings**. A change applies at once, without a Save
+button. Tabs:
 
-To change a shortcut, click its box and press the keys. While a box is waiting and the
+- **Capture**: the capture bar with a live picture of it, and the apps pinned to it.
+- **Record**: size, frame rate, sound, countdown and the clips folder.
+- **Editor**: the frame with a live picture of it, the line width and the colours.
+- **Shortcuts**: the keys that work anywhere, then those of the capture bar and of the editor.
+- **General**: start with Windows, the yellow border, auto-save and the screenshots folder.
+- **About**: the version, the settings file and setup.
+
+To change a shortcut, click its keys and press the new ones. While it is waiting and the
 settings window is in front, SnaprKaps reads the keyboard with a low-level hook, so a combination
 that Windows or another app holds reaches the box instead of acting; the hook is removed as soon
-as a key is recorded or the box is closed, and nothing is stored. SnaprKaps says when Windows keeps that
+as a key is recorded or you click the keys again, and nothing is stored. SnaprKaps says when Windows keeps that
 key for itself, when another app has it, or when it duplicates another shortcut. A shortcut
 that works anywhere needs Ctrl, Alt or Win; PrintScreen, Pause and F13–F24 may be used alone.
 Win+Shift+S cannot be used: Windows keeps it for its own Snipping Tool. On the capture bar,
 Esc always cancels, so no other bar action can use it. A new shortcut is registered before the
 old one is let go; if another app has it, or the file cannot be saved, the old one stays.
 
-The settings live in `%APPDATA%\SnaprKaps\settings.toml`. SnaprKaps writes it when you press Save or
+The settings live in `%APPDATA%\SnaprKaps\settings.toml`. SnaprKaps writes it when you change a setting or
 finish setup (and, if you close setup part way, writes a file of commented-out defaults).
 Saving keeps your comments. If the file changed on disk while the window was open, SnaprKaps asks
 whether to reload it or overwrite it. A file too broken to edit is replaced only after you
@@ -310,7 +317,7 @@ window_bar = false
 
 ### Start with Windows
 
-Tick it in setup or **Settings → General**. The installer version uses your account's
+Turn it on in setup or **Settings → General**. The installer version uses your account's
 startup list (`HKCU\...\Run`, value `SnaprKaps`); the Microsoft Store version uses a Windows
 startup task. If you turned SnaprKaps off in Windows (Task Manager or Settings), SnaprKaps says so
 and links to the Windows page.

@@ -1,4 +1,4 @@
-//! Individual Settings tabs backed by shared widgets in `prefs_widgets.rs`.
+//! Settings > Capture and Settings > General.
 
 use egui::RichText;
 use snaprkaps_settings::{can_toggle, is_checked, status_text, Settings};
@@ -7,17 +7,17 @@ use windows::Win32::Foundation::HWND;
 use crate::fields;
 use crate::prefs_bar::bar_card;
 use crate::prefs_bridge::PrefsHost;
-use crate::prefs_pins::pinned_apps_card;
-use crate::prefs_ui::rows::{
-    card, check, column, folder_row, heading, heading_with_help, row, slide,
-};
-use crate::prefs_ui::SettingsState;
-use crate::prefs_widgets::{borderless_card, frame_card};
+use crate::prefs_pins::{in_bar_order, pinned_apps_card};
+use crate::prefs_ui::rows::{check, folder_controls, heading, line, LINE_LABEL_W};
+use crate::prefs_ui::{SettingsState, SettingsTab};
 use crate::tokens;
 
 const SECTION_GAP: f32 = 14.0;
 
-/// Capture: the bar, pinned apps, the yellow border and the default frame.
+/// Where auto-save and the screenshots folder are; the Library sends its users there.
+pub const FOLDER_TAB: SettingsTab = SettingsTab::General;
+
+/// Capture: the bar beside its picture, then the pinned apps.
 pub fn show_capture_tab(
     ui: &mut egui::Ui,
     hwnd: HWND,
@@ -25,66 +25,11 @@ pub fn show_capture_tab(
     st: &mut SettingsState,
     host: &PrefsHost,
 ) {
-    bar_card(ui, &mut settings.bar);
+    let on_bar = in_bar_order(&settings.pinned_apps, &st.apps);
+    let on_bar: Vec<_> = on_bar.into_iter().map(|(_, app)| app).collect();
+    bar_card(ui, &mut settings.bar, &on_bar);
     ui.add_space(SECTION_GAP);
-    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, false);
-    ui.add_space(SECTION_GAP);
-    borderless_card(
-        ui,
-        &mut st.borderless_status,
-        &*host.request_borderless,
-        false,
-    );
-    ui.add_space(SECTION_GAP);
-    frame_card(ui, Some(hwnd), &mut settings.frame, true, false);
-}
-
-/// Files: auto-saved screenshots and the editor's line width and colours.
-pub fn show_files_tab(ui: &mut egui::Ui, hwnd: HWND, settings: &mut Settings) {
-    card(ui, |ui| {
-        let help = "Clips have their own folder, on the Record tab.";
-        heading_with_help(ui, "Screenshots", help);
-        fields::drawn(ui, "autosave");
-        row(ui, "Auto-save", |ui| {
-            check(
-                ui,
-                &mut settings.autosave,
-                "Save every screenshot to the folder",
-            );
-        });
-        fields::drawn(ui, "autosave_folder");
-        folder_row(
-            ui,
-            hwnd,
-            column("Screenshots folder"),
-            &mut settings.autosave_folder,
-            default_folder(false),
-            "Choose the screenshots folder",
-        );
-    });
-    ui.add_space(SECTION_GAP);
-    card(ui, |ui| {
-        heading(ui, "Editor");
-        fields::drawn(ui, "width");
-        row(ui, "Line width", |ui| {
-            let range = snaprkaps_settings::WIDTH_RANGE;
-            slide(ui, egui::Slider::new(&mut settings.width, range));
-        });
-        fields::drawn(ui, "palette");
-        row(ui, "Colors", |ui| {
-            ui.spacing_mut().interact_size.x = 28.0; // the swatches' width
-            for rgba in &mut settings.palette {
-                let mut c =
-                    egui::Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
-                if ui.color_edit_button_srgba(&mut c).changed() {
-                    *rgba = [c.r(), c.g(), c.b(), c.a()];
-                }
-            }
-            if ui.button("Reset colors").clicked() {
-                settings.palette = Settings::default().palette;
-            }
-        });
-    });
+    pinned_apps_card(ui, hwnd, settings, &mut st.apps, host);
 }
 
 /// What an unset auto-save folder means.
@@ -96,31 +41,102 @@ pub fn default_folder(thai: bool) -> &'static str {
     }
 }
 
-pub fn show_general_tab(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost) {
-    card(ui, |ui| {
-        heading(ui, "Startup");
-        row(ui, "At sign-in", |ui| {
-            let mut checked = is_checked(&st.startup_state);
-            ui.add_enabled_ui(can_toggle(&st.startup_state), |ui| {
-                if check(ui, &mut checked, "Start SnaprKaps with Windows").changed() {
-                    st.startup_desired = checked;
-                    match (host.set_startup)(checked) {
-                        Ok(new_state) => st.startup_state = new_state,
-                        Err(e) => st.status = Some(Err(e)),
-                    }
-                }
-            });
-        });
-        let status = status_text(&st.startup_state, false);
-        if !status.is_empty() {
-            row(ui, "", |ui| {
-                ui.label(RichText::new(status).color(tokens::MUTED));
-            });
-        }
-        row(ui, "", |ui| {
-            if ui.button("Open Windows startup apps").clicked() {
-                (host.open_windows_startup)();
-            }
-        });
+/// General: what Windows does for SnaprKaps, then where screenshots are saved.
+pub fn show_general_tab(
+    ui: &mut egui::Ui,
+    hwnd: HWND,
+    settings: &mut Settings,
+    st: &mut SettingsState,
+    host: &PrefsHost,
+) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    heading(ui, "Windows");
+    ui.add_space(2.0);
+    line(ui, "Startup", |ui| startup(ui, st, host));
+    let status = status_text(&st.startup_state, false);
+    if !status.is_empty() {
+        line(ui, "", |ui| drop(ui.label(muted(&status))));
+    }
+    line(ui, "Capture", |ui| yellow_border(ui, st, host));
+    ui.add_space(SECTION_GAP + 8.0);
+
+    heading(ui, "Screenshots");
+    ui.add_space(2.0);
+    line(ui, "Auto-save", |ui| {
+        fields::drawn(ui, "autosave");
+        let label = "Save every screenshot to the folder";
+        check(ui, &mut settings.autosave, label);
     });
+    line(ui, "Folder", |ui| {
+        fields::drawn(ui, "autosave_folder");
+        folder_controls(
+            ui,
+            hwnd,
+            &mut settings.autosave_folder,
+            default_folder(false),
+            "Choose the screenshots folder",
+        );
+    });
+    let clips = "Clips have their own folder, on the Record tab.";
+    ui.horizontal(|ui| {
+        ui.add_space(LINE_LABEL_W + 10.0);
+        ui.label(muted(clips));
+    });
+}
+
+fn muted(text: &str) -> RichText {
+    RichText::new(text).size(13.0).color(tokens::MUTED)
+}
+
+fn startup(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost) {
+    let mut on = is_checked(&st.startup_state);
+    let switch = |ui: &mut egui::Ui| check(ui, &mut on, "Start with Windows").changed();
+    let can = can_toggle(&st.startup_state);
+    if ui.add_enabled_ui(can, switch).inner {
+        st.startup_desired = on;
+        match (host.set_startup)(on) {
+            Ok(state) => st.startup_state = state,
+            Err(e) => st.status = Some(Err(e)),
+        }
+    }
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+    ui.with_layout(right, |ui| {
+        if ui.button("Open Windows startup apps").clicked() {
+            (host.open_windows_startup)();
+        }
+    });
+}
+
+/// Windows decides this one and can only be asked, so it is a button and not a switch.
+fn yellow_border(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost) {
+    let why = "Windows draws a yellow border around a window while it is captured. \
+               Windows 11 lets you turn it off.";
+    let ask = ui.button("Hide the yellow border Windows adds");
+    if ask.on_hover_text(why).clicked() {
+        let done = "Windows will leave the border out".to_owned();
+        st.borderless_status = Some((host.request_borderless)().map(|()| done));
+    }
+    match &st.borderless_status {
+        Some(Ok(text)) => drop(ui.colored_label(tokens::OK, text)),
+        Some(Err(text)) => drop(ui.colored_label(tokens::WARN, text)),
+        None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_opens_folder_tab_where_the_folder_is() {
+        let host = fields::tests::host();
+        let (mut settings, mut st) = (Settings::default(), SettingsState::new(&host));
+        let mut keys = crate::prefs_keys::KeyManagerState::default();
+        st.tab = FOLDER_TAB;
+        let drawn = fields::tests::drawn_by(|ui| {
+            let window = HWND::default();
+            crate::prefs_ui::draw_tab(ui, window, &mut settings, &mut st, &mut keys, &host);
+        });
+        assert!(drawn.contains(&"autosave") && drawn.contains(&"autosave_folder"));
+    }
 }

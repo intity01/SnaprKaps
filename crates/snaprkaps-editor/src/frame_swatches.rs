@@ -1,7 +1,7 @@
 //! Grouped background picker tabs (Image/Wallpaper, Gradient, Color, Blur) for Frame Settings
 //! and the editor Frame panel.
 
-use egui::epaint::{Mesh, Vertex, WHITE_UV};
+use egui::epaint::Mesh;
 use egui::{Color32, CornerRadius, CursorIcon, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use snaprkaps_annotate::frame::{FrameBg, DEFAULT_GRADIENT, GRADIENT_PRESETS};
 use windows::Win32::Foundation::HWND;
@@ -12,7 +12,7 @@ const COMPACT_SWATCH: Vec2 = Vec2::new(24.0, 24.0);
 const TAB_CARD: Vec2 = Vec2::new(48.0, 32.0);
 const GRAD_CARD: Vec2 = Vec2::new(32.0, 24.0);
 
-const STUDIO_SOLIDS: [[u8; 4]; 8] = [
+pub const STUDIO_SOLIDS: [[u8; 4]; 8] = [
     [0x18, 0x18, 0x1B, 0xFF],
     [0x24, 0x26, 0x2C, 0xFF],
     [0x36, 0x36, 0x3C, 0xFF],
@@ -24,7 +24,7 @@ const STUDIO_SOLIDS: [[u8; 4]; 8] = [
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum BgTab {
+pub enum BgTab {
     Image,
     Gradient,
     Color,
@@ -32,7 +32,7 @@ enum BgTab {
 }
 
 impl BgTab {
-    fn from_bg(bg: &FrameBg) -> Self {
+    pub fn from_bg(bg: &FrameBg) -> Self {
         match bg {
             FrameBg::Wallpaper | FrameBg::Image(_) => Self::Image,
             FrameBg::Gradient(_) => Self::Gradient,
@@ -41,7 +41,7 @@ impl BgTab {
         }
     }
 
-    fn label(self, thai: bool) -> &'static str {
+    pub fn label(self, thai: bool) -> &'static str {
         match (self, thai) {
             (Self::Image, true) => "ภาพ",
             (Self::Image, false) => "Image",
@@ -51,6 +51,16 @@ impl BgTab {
             (Self::Color, false) => "Color",
             (Self::Blur, true) => "เบลอ",
             (Self::Blur, false) => "Blur",
+        }
+    }
+
+    /// The background a kind starts with.
+    pub fn first(self) -> FrameBg {
+        match self {
+            Self::Image => FrameBg::Wallpaper,
+            Self::Gradient => FrameBg::Gradient(DEFAULT_GRADIENT.into()),
+            Self::Color => FrameBg::Solid(STUDIO_SOLIDS[0]),
+            Self::Blur => FrameBg::Blur,
         }
     }
 }
@@ -70,7 +80,7 @@ pub fn parse_hex(hex: &str) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-fn gradient_name(id: &str, thai: bool) -> &str {
+pub fn gradient_name(id: &str, thai: bool) -> &str {
     let (th, en) = match id {
         "slate_dusk" => ("ชนวนยามค่ำ", "Slate dusk"),
         "graphite_mist" => ("หมอกกราไฟต์", "Graphite mist"),
@@ -112,17 +122,10 @@ fn paint_diagonal_gradient(ui: &Ui, inner: Rect, a: Color32, b: Color32) {
         ((u16::from(a.b()) + u16::from(b.b())) / 2) as u8,
     );
     let mut mesh = Mesh::default();
-    let v = |pos, color| Vertex {
-        pos,
-        uv: WHITE_UV,
-        color,
-    };
-    mesh.vertices.extend_from_slice(&[
-        v(inner.left_top(), a),
-        v(inner.right_top(), mid),
-        v(inner.right_bottom(), b),
-        v(inner.left_bottom(), mid),
-    ]);
+    mesh.colored_vertex(inner.left_top(), a);
+    mesh.colored_vertex(inner.right_top(), mid);
+    mesh.colored_vertex(inner.right_bottom(), b);
+    mesh.colored_vertex(inner.left_bottom(), mid);
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
     ui.painter().add(Shape::mesh(mesh));
@@ -175,12 +178,7 @@ pub fn show(ui: &mut Ui, hwnd: Option<HWND>, bg: &mut FrameBg, full_controls: bo
         for tab in [BgTab::Image, BgTab::Gradient, BgTab::Color, BgTab::Blur] {
             let selected = active_tab == tab;
             if ui.selectable_label(selected, tab.label(thai)).clicked() && !selected {
-                *bg = match tab {
-                    BgTab::Image => FrameBg::Wallpaper,
-                    BgTab::Gradient => FrameBg::Gradient(DEFAULT_GRADIENT.into()),
-                    BgTab::Color => FrameBg::Solid(STUDIO_SOLIDS[0]),
-                    BgTab::Blur => FrameBg::Blur,
-                };
+                *bg = tab.first();
             }
         }
     });
