@@ -6,6 +6,7 @@
 | A duplicate shortcut named itself ("Region: Duplicates Region") | The message was written for one side of the pair and shown on both | Picture of the tab with a conflict in it | The other side names the right key; test for the fold |
 | The bar preview ran out of its picture with 6 apps and 3 screens | Spacing was measured only at the default settings | Test with the largest bar | Smaller gaps above 15 buttons |
 | The Library's button still says "Files" | `library_cards.rs` was left out of the allowed paths, though it names the tab | Searching for the old tab name | Asked the owner; a rename needs that search before the contract is written |
+| Recording a key went on after leaving Shortcuts and held back saving | Nothing ended it on a tab change; older than this task | Independent check | `stop_listening` on every other tab, with a test |
 
 Proposals: a contract that renames something should list every file that holds the old name. Any
 settings page drawn with sliders needs a test that looking at it changes no setting.

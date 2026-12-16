@@ -57,12 +57,17 @@ impl KeyManagerState {
     }
 
     fn shortcuts_replaced(&mut self, settings: &Settings, host: &PrefsHost) {
+        self.stop_listening(host);
+        self.refresh_probes(settings, host);
+    }
+
+    /// Ends recording and trying a key; nothing happens when neither is going on.
+    pub fn stop_listening(&mut self, host: &PrefsHost) {
         self.recording = None;
         self.record_error = None;
         if self.try_slot.take().is_some() {
             (host.arm_try)(None);
         }
-        self.refresh_probes(settings, host);
     }
 
     /// Starts listening for the new key of `slot`, or stops when it already listens.

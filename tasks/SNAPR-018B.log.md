@@ -7,3 +7,5 @@
 - 2026-12-16: the folder's Change button keeps its folder icon, the same as on Record.
 - 2026-12-16: `library_cards.rs` is outside the allowed paths, so its button still says "Open Files settings" although it opens General. Owner to decide.
 - 2026-12-16: the workspace build ran out of memory twice (other programs held it), so the DoD was run with CARGO_BUILD_JOBS=1 and debug info off through environment variables; no file changed for it.
+- 2026-12-16, after the independent check: leaving Shortcuts now ends recording and trying a key (it used to go on out of sight and hold back saving; older than this task, fixed because the folds already do the same).
+- 2026-12-16, kept on purpose: an unpinned app that is closed keeps its row, switched off, until Refresh or the window opens again, so a slip can be taken back (the map says "remove"); the bar picture shows every pinned app, open or not, while the real bar shows open ones only.

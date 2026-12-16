@@ -142,6 +142,10 @@ pub fn show(
     }
     ui.spacing_mut().item_spacing.y = 0.0;
     toolbar::show(ui, &mut st.tab, st.own_title);
+    if st.tab != SettingsTab::Shortcuts {
+        // A key recorded out of sight would also hold back saving.
+        km.stop_listening(host);
+    }
     let body = egui::Rect::from_min_max(egui::pos2(band.left(), ui.cursor().top()), band.max);
     ui.painter().rect_filled(body, 0.0, tokens::RAISED);
     let line = egui::Stroke::new(1.0_f32, tokens::LINE);

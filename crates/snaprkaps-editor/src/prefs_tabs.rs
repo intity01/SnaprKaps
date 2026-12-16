@@ -139,4 +139,24 @@ mod tests {
         });
         assert!(drawn.contains(&"autosave") && drawn.contains(&"autosave_folder"));
     }
+
+    #[test]
+    fn leaving_shortcuts_stops_listening_for_a_key() {
+        let host = fields::tests::host();
+        let (mut settings, mut st) = (Settings::default(), SettingsState::new(&host));
+        let mut keys = crate::prefs_keys::KeyManagerState::default();
+        let mut draw = |tab, keys: &mut _| {
+            st.tab = tab;
+            fields::tests::drawn_by(|ui| {
+                let window = HWND::default();
+                crate::prefs_ui::show(ui, window, &mut settings, &mut None, &mut st, keys, &host);
+            });
+        };
+        let slot = crate::prefs_slots::KeySlot::Hotkey;
+        keys.toggle_recording(slot, &host);
+        draw(SettingsTab::Shortcuts, &mut keys);
+        assert_eq!(keys.recording, Some(slot));
+        draw(SettingsTab::General, &mut keys);
+        assert_eq!(keys.recording, None);
+    }
 }
