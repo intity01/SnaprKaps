@@ -62,6 +62,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   motion.
 - Overlay open and close **fade** is longer, and the capture bar now fades out when you cancel.
 
+### Fixed
+
+- The Settings and Library windows could stay white and keep one processor core busy on a slow build.
+
 ### Removed
 
 - Unused `windows-core` dependency from `snaprkaps-editor`, and the unused `Overlay::draw`

@@ -131,7 +131,7 @@ impl PrefsView {
 
     pub fn next_paint(&self) -> Option<Instant> {
         if self.recorder.pending() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
-            return Some(Instant::now());
+            return Some(self.start);
         }
         let poll = (self.km.try_slot.is_some() || self.km.try_heard_at.is_some())
             .then(|| Instant::now() + Duration::from_millis(75));
@@ -280,5 +280,21 @@ fn title_for(page: PrefsPage, thai: bool) -> &'static str {
         (PrefsPage::Setup, false) => "SnaprKaps — Setup",
         (PrefsPage::Settings, true) => "SnaprKaps — ตั้งค่า",
         (PrefsPage::Settings, false) => "SnaprKaps — Settings",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_with_news_is_due_when_the_loop_looks() {
+        let gpu = Gpu::new().expect("a Direct3D device");
+        let (host, opened) = (crate::fields::tests::host(), (Instant::now(), false));
+        let view = PrefsView::open(&gpu, PrefsPage::Settings, host, opened, None).expect("window");
+        win::with_inbox(view.hwnd, |ib| ib.dirty = true);
+        // The loop notes the time first and asks after: a later answer is never painted.
+        let now = Some(Instant::now());
+        assert!(view.next_paint() <= now && view.next_paint().is_some());
     }
 }

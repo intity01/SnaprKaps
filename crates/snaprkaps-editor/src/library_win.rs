@@ -106,7 +106,8 @@ impl LibraryView {
 
     pub fn next_paint(&self) -> Option<Instant> {
         if self.saves != saves() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
-            return Some(Instant::now());
+            // Already due: the loop took its time before it asked.
+            return Some(self.start);
         }
         let thumb_poll = self
             .thumbs
