@@ -13,9 +13,9 @@ use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows_core::{Interface, Result};
 
-use crate::bar_cache::BarCache;
 use crate::bar_layer::{BarLayer, BarView};
-use crate::bar_res::BarResources;
+use crate::bar_look::BarLook;
+use crate::labels::Labels;
 use crate::render_init::{
     bitmap_props, create_pipeline, paint_dim_and_viewfinder, LastSelection, CLEAR,
 };
@@ -31,13 +31,14 @@ pub struct Renderer {
     _visual: IDCompositionVisual,
     swapchain: IDXGISwapChain1,
     dc: ID2D1DeviceContext,
-    target: ID2D1Bitmap1,
     dim: ID2D1SolidColorBrush,
     vf: ViewfinderBrushes,
     canvas: Option<ID2D1Bitmap1>,
-    bar_res: BarResources,
-    bar_cache: BarCache,
+    labels: Labels,
+    look: BarLook,
     bar_layer: Option<BarLayer>,
+    /// Glass is off: the bar keeps its solid fill.
+    solid: bool,
     bar_shown: bool,
     last_origin: Point,
     sel_tween: RectTween,
@@ -57,13 +58,13 @@ impl Renderer {
             _visual: p.visual,
             swapchain: p.swapchain,
             dc: p.dc,
-            target: p.target_bmp,
             dim: p.dim,
             vf: p.vf,
             canvas: None,
-            bar_res: p.bar_res,
-            bar_cache: BarCache::default(),
+            labels: p.labels,
+            look: p.look,
             bar_layer: None,
+            solid: false,
             bar_shown: false,
             last_origin: Point::new(0, 0),
             sel_tween: RectTween::default(),
@@ -117,7 +118,7 @@ impl Renderer {
         &mut self,
         alpha: f32,
         now: Instant,
-        bar: Option<(&BarView<'_>, Point, Rect)>,
+        bar: Option<&BarView<'_>>,
     ) -> Result<(bool, f64)> {
         let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
         // SAFETY: single-threaded draw on our own Direct2D context and swap chain.
@@ -137,7 +138,7 @@ impl Renderer {
             paint_dim_and_viewfinder(
                 &self.dc,
                 &self.dim,
-                &mut self.bar_res,
+                &mut self.labels,
                 &self.vf,
                 full,
                 alpha,
@@ -145,11 +146,9 @@ impl Renderer {
             );
             let mut bar_shown = false;
             if let Some(layer) = &self.bar_layer {
-                if let Some((view, origin, bounds)) = bar {
-                    bar_shown = layer.draw(&self.dc, &mut self.bar_res, view, origin, now, bounds);
-                } else {
-                    layer.draw_fade_out(&self.dc, self.last_origin, now, alpha);
-                }
+                let hover = bar.and_then(|v| v.hover);
+                let at = self.last_origin;
+                bar_shown = layer.draw(&self.dc, &self.look, hover, at, now, (full, alpha));
             }
             self.dc.EndDraw(None, None)?;
             let work = now.elapsed().as_secs_f64() * 1000.0;
@@ -161,34 +160,57 @@ impl Renderer {
     pub fn set_canvas(&mut self, canvas: &Canvas) -> Result<()> {
         let surface: IDXGISurface = canvas.texture.cast()?;
         let p = bitmap_props(D2D1_ALPHA_MODE_IGNORE, D2D1_BITMAP_OPTIONS_NONE);
+        self.look.forget_picture();
         // SAFETY: the canvas texture lives on the same device as the Direct2D context.
         self.canvas = Some(unsafe { self.dc.CreateBitmapFromDxgiSurface(&surface, Some(&p))? });
         Ok(())
     }
 
     pub fn set_icons(&mut self, icons: &[AppIcon]) {
-        self.bar_res.set_icons(&self.dc, icons);
+        self.look.set_icons(&self.dc, icons);
     }
 
-    pub fn warm_bar(&mut self, layout: &BarLayout, dpi: u32) -> Result<()> {
-        self.bar_cache
-            .warm_up(&self.dc, &self.target, &mut self.bar_res, layout, dpi)
+    /// Draws the bar once where nobody sees it, so its shadow, fonts and shapes are ready.
+    pub fn warm_bar(&mut self, layout: &BarLayout) -> Result<()> {
+        let origin = layout.screen.top_left();
+        self.look.prepare(&self.dc, None, layout, origin)?;
+        let view = BarView {
+            layout,
+            hover: None,
+            dim_idle: false,
+            animate: false,
+            pressed: false,
+        };
+        let now = Instant::now();
+        let layer = BarLayer::new(&view, true, now);
+        let full = Rect::from_size(0, 0, self.width as i32, self.height as i32);
+        // SAFETY: one paired drawing block; the next frame clears the target before showing it.
+        unsafe {
+            self.dc.BeginDraw();
+            layer.draw(&self.dc, &self.look, None, origin, now, (full, 1.0));
+            self.dc.EndDraw(None, None)
+        }
+    }
+
+    pub fn set_solid(&mut self, solid: bool) {
+        self.solid = solid;
     }
 
     pub fn has_icon(&self, exe_name: &str) -> bool {
-        self.bar_res.has_icon(exe_name)
+        self.look.has_icon(exe_name)
     }
 
-    pub fn animating(&self, bar: Option<&BarView<'_>>, animate: bool) -> bool {
+    pub fn animating(&self, animate: bool) -> bool {
         let now = Instant::now();
         if self.close_since.is_some() || self.sel_tween.running(now, animate) {
             return true;
         }
-        matches!((&self.bar_layer, bar), (Some(l), Some(v)) if l.running(v, now))
+        self.bar_layer.as_ref().is_some_and(|l| l.running(now))
     }
 
     pub fn clear_canvas(&mut self) {
         self.canvas = None;
+        self.look.forget_picture();
         self.bar_layer = None;
         self.sel_tween.reset();
         self.close_since = None;
@@ -239,15 +261,14 @@ impl Renderer {
             animate,
         );
         if let Some(view) = bar {
-            let (bmp, surf) = self.bar_cache.ensure_cached(
-                &self.dc,
-                &self.target,
-                &mut self.bar_res,
-                view.dpi,
-                view.layout,
-                view.hover,
-            )?;
-            BarLayer::advance(&mut self.bar_layer, view, &bmp, surf, now);
+            // Without its picture the glass closes: the bar must never be unreadable.
+            let picture = self.canvas.as_ref().filter(|_| !self.solid);
+            self.look.prepare(&self.dc, picture, view.layout, origin)?;
+            let solid = picture.is_none();
+            match &mut self.bar_layer {
+                Some(layer) => layer.advance(view, solid, now),
+                none => *none = Some(BarLayer::new(view, solid, now)),
+            }
         } else {
             self.bar_layer = None;
         }
@@ -265,8 +286,7 @@ impl Renderer {
                 whole_screen: sv.whole_screen,
             });
 
-        let (bar_shown, work) =
-            self.render_frame(1.0, now, bar.map(|v| (v, origin, desktop.bounds())))?;
+        let (bar_shown, work) = self.render_frame(1.0, now, bar)?;
         self.bar_shown = bar_shown;
         Ok(work)
     }

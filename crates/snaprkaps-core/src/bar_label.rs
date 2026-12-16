@@ -2,16 +2,8 @@
 
 use crate::bar::{BarInput, BarLayout};
 use crate::geometry::Rect;
+use crate::glass::TIP_GAP;
 use crate::selection::CaptureMode;
-
-/// `name (key)`, or just the name when no shortcut applies.
-pub(crate) fn with_key(name: &str, key: &str) -> String {
-    if key.is_empty() {
-        name.to_string()
-    } else {
-        format!("{name} ({key})")
-    }
-}
 
 /// The one-line hint that tells a new user what to do in the current mode.
 pub(crate) fn hint_text(input: &BarInput<'_>) -> String {
@@ -41,7 +33,7 @@ pub(crate) fn hint_text(input: &BarInput<'_>) -> String {
 pub fn place_label(layout: &BarLayout, anchor: Rect, width: i32, height: i32) -> Rect {
     let screen = layout.screen;
     let margin = layout.px(4.0);
-    let gap = layout.px(6.0);
+    let gap = layout.px(TIP_GAP);
     let width = width.min((screen.width() - margin * 2).max(1));
     let centred = anchor.left + (anchor.width() - width) / 2;
     let left = centred.clamp(

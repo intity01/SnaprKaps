@@ -1,9 +1,14 @@
 //! Popup rows (screens, overflow apps, an app's windows) and where the popup goes.
 
-use super::items::{all_screens_label, monogram, screen_label, screen_number, truncate};
+use super::items::{all_screens_name, monogram, screen_key, screen_name, screen_number, truncate};
 use crate::apps_list::AppGroup;
 use crate::bar::{BarAction, BarIcon, BarInput, PopupItem, PopupKind};
 use crate::geometry::Rect;
+use crate::glass::{MENU_GAP, MENU_ROW, MENU_W, PAD};
+
+/// Lists of apps and windows are wider than the mock-up's menu, so titles can be told apart.
+const LIST_W: f32 = 320.0;
+const ROW_GAP: f32 = 2.0;
 
 fn row(icon: BarIcon, label: String, action: BarAction) -> PopupItem {
     PopupItem {
@@ -37,23 +42,29 @@ pub(crate) fn place_popup(
     input: &BarInput<'_>,
     kind: &PopupKind,
     anchor: Rect,
+    upwards: bool,
     overflow_apps: &[AppGroup],
 ) -> (Option<Rect>, Vec<PopupItem>) {
     let m = &input.monitor;
+    let note = |key: String| Some(key).filter(|k| !k.is_empty());
     let entries: Vec<PopupItem> = match kind {
         PopupKind::Monitors => (0..input.monitor_count)
-            .map(|idx| {
-                row(
+            .map(|idx| PopupItem {
+                sublabel: note(screen_key(input, idx)),
+                ..row(
                     BarIcon::Screen(screen_number(idx)),
-                    screen_label(input, idx),
+                    screen_name(input.thai, idx),
                     BarAction::CaptureMonitor(idx),
                 )
             })
-            .chain(std::iter::once(row(
-                BarIcon::AllScreens,
-                all_screens_label(input),
-                BarAction::CaptureAllMonitors,
-            )))
+            .chain(std::iter::once(PopupItem {
+                sublabel: note(input.keys.all_screens.clone()),
+                ..row(
+                    BarIcon::AllScreens,
+                    all_screens_name(input.thai).into(),
+                    BarAction::CaptureAllMonitors,
+                )
+            }))
             .collect(),
         PopupKind::Overflow => overflow_apps
             .iter()
@@ -82,20 +93,27 @@ pub(crate) fn place_popup(
     if entries.is_empty() {
         return (None, Vec::new());
     }
-    let pop_w = m
-        .px(260.0)
-        .min((m.rect.width() - m.px(16.0)).max(m.px(160.0)));
-    let row_h = m.px(32.0);
-    let pad = m.px(6.0);
-    let pop_h = entries.len() as i32 * row_h + pad * 2;
-    let left = anchor.left.clamp(
-        m.rect.left + m.px(4.0),
-        (m.rect.right - pop_w - m.px(4.0)).max(m.rect.left),
-    );
-    let wanted = if input.style.bottom {
-        anchor.top - m.px(6.0) - pop_h
+    let width = if *kind == PopupKind::Monitors {
+        MENU_W
     } else {
-        anchor.bottom + m.px(6.0)
+        LIST_W
+    };
+    let pop_w = m
+        .px(width)
+        .min((m.rect.width() - m.px(16.0)).max(m.px(160.0)));
+    let (row_h, step) = (m.px(MENU_ROW), m.px(MENU_ROW + ROW_GAP));
+    let pad = m.px(PAD);
+    let pop_h = (entries.len() as i32 - 1) * step + row_h + pad * 2;
+    // Centred on its button, like the labels.
+    let left = (anchor.left + (anchor.width() - pop_w) / 2).clamp(
+        m.rect.left + m.px(4.0),
+        (m.rect.right - pop_w - m.px(4.0)).max(m.rect.left + m.px(4.0)),
+    );
+    // The buttons sit `PAD` inside the bar.
+    let wanted = if upwards {
+        anchor.top - m.px(PAD + MENU_GAP) - pop_h
+    } else {
+        anchor.bottom + m.px(PAD + MENU_GAP)
     };
     let top = wanted.clamp(
         m.rect.top,
@@ -108,7 +126,7 @@ pub(crate) fn place_popup(
         .map(|(i, mut p)| {
             p.rect = Rect::from_size(
                 left + pad,
-                top + pad + i as i32 * row_h,
+                top + pad + i as i32 * step,
                 pop_w - pad * 2,
                 row_h,
             );

@@ -2,15 +2,14 @@
 
 use snaprkaps_capture::{apps, toplevel, Canvas, CaptureJob};
 use snaprkaps_core::apps_list;
-use snaprkaps_core::bar::{self, BarAction, PopupKind};
-use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent, SelectionOutcome};
+use snaprkaps_core::bar::{BarAction, PopupKind};
+use snaprkaps_core::{Desktop, Monitor, Point, Selection, SelectionEvent};
 use snaprkaps_overlay::OverlayEvent;
 
 use super::app_capture::{capture_app_window, spawn_icons};
 use super::bar_keys::handle_key;
-use super::bar_view::{
-    app_buttons, bar_view, build_layout, first_app_button, on_bar, selection_view,
-};
+use super::bar_pointer::{handle_right_click, handle_selection};
+use super::bar_view::{app_buttons, bar_view, build_layout, first_app_button, selection_view};
 use super::{App, Session};
 
 #[allow(clippy::too_many_arguments)]
@@ -45,6 +44,7 @@ pub fn finish_bar_setup(
         &app.settings,
         record_mode,
         false,
+        None,
     );
     let bar_animate = app.settings.bar.animation && crate::host::system_animations();
     let app_x_and_y = first_app_button(&bar_layout);
@@ -79,6 +79,8 @@ pub fn finish_bar_setup(
         bar_hover,
         bar_popup: None,
         bar_click: false,
+        bar_at: None,
+        bar_drag: None,
         bar_hidden: false,
         bar_animate,
         record_mode,
@@ -107,6 +109,7 @@ pub fn rebuild_and_draw(app: &mut App) {
             &app.settings,
             s.record_mode,
             s.ocr_mode,
+            s.bar_at,
         );
     }
     redraw_active(app);
@@ -146,86 +149,6 @@ pub fn pump(app: &mut App) {
             }
             OverlayEvent::Selection(sel_ev) => handle_selection(app, sel_ev),
         }
-    }
-}
-
-fn handle_selection(app: &mut App, sel_ev: SelectionEvent) {
-    let (mut act, mut finish_with) = (None, None);
-    let (mut need_rebuild, mut need_redraw) = (false, false);
-
-    if let Some(s) = app.session.as_mut() {
-        match sel_ev {
-            SelectionEvent::Down(p) if on_bar(s, p) => {
-                s.bar_click = true;
-                need_redraw = true;
-            }
-            SelectionEvent::Down(_) if s.bar_popup.take().is_some() => {
-                s.bar_click = true;
-                need_rebuild = true;
-            }
-            SelectionEvent::Up(p) if s.bar_click => {
-                s.bar_click = false;
-                act = bar::hit_test(&s.bar_layout, p);
-                if act.is_none() && s.bar_popup.take().is_some() {
-                    need_rebuild = true;
-                }
-            }
-            SelectionEvent::Move(p) => {
-                s.bar_hover = Some(p);
-                if !s.bar_click {
-                    let _ = s.selection.handle(SelectionEvent::Move(p));
-                }
-                app.overlay
-                    .set_over_bar(!s.selection.is_dragging() && on_bar(s, p));
-                need_redraw = true;
-            }
-            other => match s.selection.handle(other) {
-                SelectionOutcome::Pending => need_redraw = true,
-                SelectionOutcome::Region(r) => finish_with = Some(Some(r)),
-                SelectionOutcome::Cancelled => finish_with = Some(None),
-            },
-        }
-    }
-
-    if let Some(region) = finish_with {
-        app.finish(region);
-    } else if let Some(a) = act {
-        exec_action(app, a);
-    } else if need_rebuild {
-        rebuild_and_draw(app);
-    } else if need_redraw {
-        redraw_active(app);
-    }
-}
-
-fn handle_right_click(app: &mut App, p: Point) {
-    let mut toggle = None;
-    let mut had_popup = false;
-    if let Some(s) = app.session.as_mut() {
-        let hit = bar::hit_item(&s.bar_layout, p).filter(|_| !s.bar_hidden);
-        if let Some((item, rect)) = hit {
-            if let Some(exe) = &item.exe_name {
-                if item.window_count > 1 {
-                    toggle = Some((
-                        PopupKind::AppWindows {
-                            exe_name: exe.clone(),
-                        },
-                        rect,
-                    ));
-                }
-            }
-        }
-        if toggle.is_some() {
-            s.bar_popup = if s.bar_popup == toggle { None } else { toggle };
-            rebuild_and_draw(app);
-            return;
-        }
-        had_popup = s.bar_popup.take().is_some();
-    }
-    if had_popup {
-        rebuild_and_draw(app);
-    } else {
-        app.finish(None);
     }
 }
 

@@ -1,21 +1,23 @@
-//! Puts the cached bar on screen each frame: idle fade, press and tooltip. Hover changes show at once, so
-//! the highlight never trails the pointer.
+//! What the capture bar remembers from one frame to the next: the idle fade, the sliding key,
+//! the press, the rim light and the names. Hover changes show at once, so the highlight never
+//! trails the pointer.
 
 use std::time::Instant;
 
 use snaprkaps_core::bar::{self, BarLayout};
+use snaprkaps_core::glass::{FADE_IN_MS, RIM_FADE_MS, THUMB_MS, TIP_FADE_MS};
 use snaprkaps_core::{Point, Rect};
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
+use windows::Win32::Graphics::Direct2D::ID2D1DeviceContext;
 
-use crate::bar_anim::{tip_alpha, Tween, IDLE_OPACITY};
-use crate::bar_draw::{rel_f, rounded, BarResources};
+use crate::bar_anim::{tip_alpha, IDLE_OPACITY};
+use crate::bar_look::{thumb_home, BarLook, Frame};
+use crate::bar_press::Press;
+use crate::glass::Tween;
 
 /// What to show this frame.
 #[derive(Clone, Copy)]
 pub struct BarView<'a> {
     pub layout: &'a BarLayout,
-    pub dpi: u32,
     pub hover: Option<Point>,
     /// Fade the bar until the pointer is on it.
     pub dim_idle: bool,
@@ -24,15 +26,23 @@ pub struct BarView<'a> {
     pub pressed: bool,
 }
 
-/// The fade state carried from one frame to the next.
 pub struct BarLayer {
     opacity: Tween,
+    /// 1 until the frozen picture is there to look through, or always when glass is off.
+    solid: Tween,
+    thumb: Tween,
+    rim: Tween,
+    rim_at: Point,
+    menu_fade: Tween,
+    menu_size: Tween,
     pointed: Option<usize>,
     pointed_since: Instant,
     /// The pointed button was clicked: no tooltip until the pointer moves to another button.
     clicked: bool,
-    shown: Option<(ID2D1Bitmap1, Rect)>,
-    press: crate::bar_press::Press,
+    press: Press,
+    animate: bool,
+    /// The bar as last shown, for the fade-out on closing.
+    last: BarLayout,
 }
 
 fn target_opacity(view: &BarView<'_>) -> f32 {
@@ -45,9 +55,9 @@ fn target_opacity(view: &BarView<'_>) -> f32 {
     }
 }
 
-/// Whether blitting the bar's picture puts a bar with buttons on the screen.
-fn shows(layout: &BarLayout, surface: Rect, screen: Rect, opacity: f32) -> bool {
-    !layout.items.is_empty() && opacity > 0.0 && surface.intersect(&screen).is_some()
+/// Whether this puts a bar with buttons on the screen.
+fn shows(layout: &BarLayout, screen: Rect, opacity: f32) -> bool {
+    !layout.items.is_empty() && opacity > 0.0 && layout.bar_rect.intersect(&screen).is_some()
 }
 
 fn pointed_button(view: &BarView<'_>) -> Option<usize> {
@@ -56,195 +66,145 @@ fn pointed_button(view: &BarView<'_>) -> Option<usize> {
 }
 
 impl BarLayer {
-    /// Updates the fades for the frame about to be drawn. `layer` is `None` on the first frame,
-    /// which is drawn at its final look.
-    pub fn advance(
-        layer: &mut Option<Self>,
-        view: &BarView<'_>,
-        bitmap: &ID2D1Bitmap1,
-        surface: Rect,
-        now: Instant,
-    ) {
-        let (target, pointed) = (target_opacity(view), pointed_button(view));
-        match layer {
-            None => {
-                *layer = Some(Self {
-                    opacity: Tween::settled(target, now),
-                    pointed,
-                    pointed_since: now,
-                    clicked: view.pressed,
-                    shown: Some((bitmap.clone(), surface)),
-                    press: Default::default(),
-                });
-            }
-            Some(l) => {
-                l.opacity.retarget(target, now, view.animate);
-                if pointed != l.pointed {
-                    l.pointed = pointed;
-                    l.pointed_since = now;
-                    l.clicked = false;
-                }
-                l.clicked |= view.pressed;
-                l.press.advance(view.pressed, pointed, now);
-                l.shown = Some((bitmap.clone(), surface));
-            }
+    /// The first frame is drawn at its final look.
+    pub fn new(view: &BarView<'_>, solid: bool, now: Instant) -> Self {
+        let on_bar = view.hover.filter(|p| view.layout.bar_rect.contains(*p));
+        Self {
+            opacity: Tween::ease(target_opacity(view), TIP_FADE_MS),
+            solid: Tween::ease(f32::from(u8::from(solid)), TIP_FADE_MS),
+            thumb: Tween::spring(thumb_home(view.layout).unwrap_or(0.0), THUMB_MS),
+            rim: Tween::ease(f32::from(u8::from(on_bar.is_some())), RIM_FADE_MS),
+            rim_at: on_bar.unwrap_or_default(),
+            menu_fade: Tween::ease(1.0, TIP_FADE_MS),
+            menu_size: Tween::spring(1.0, FADE_IN_MS),
+            pointed: pointed_button(view),
+            pointed_since: now,
+            clicked: view.pressed,
+            press: Press::default(),
+            animate: view.animate,
+            last: view.layout.clone(),
         }
     }
 
-    pub fn running(&self, view: &BarView<'_>, now: Instant) -> bool {
-        self.opacity.running(now, view.animate)
-            || self.press.running(now, view.animate)
+    /// Updates the fades for the frame about to be drawn.
+    pub fn advance(&mut self, view: &BarView<'_>, solid: bool, now: Instant) {
+        let animate = view.animate;
+        self.animate = animate;
+        self.opacity.go(target_opacity(view), now, animate);
+        self.solid.go(f32::from(u8::from(solid)), now, animate);
+        if let Some(x) = thumb_home(view.layout) {
+            self.thumb.go(x, now, animate);
+        }
+        let on_bar = view.hover.filter(|p| view.layout.bar_rect.contains(*p));
+        self.rim
+            .go(f32::from(u8::from(on_bar.is_some())), now, animate);
+        if let Some(p) = on_bar {
+            self.rim_at = p;
+        }
+        if view.layout.popup_rect.is_some() && view.layout.popup_rect != self.last.popup_rect {
+            self.menu_fade.jump(0.0);
+            self.menu_fade.go(1.0, now, animate);
+            self.menu_size.jump(0.96);
+            self.menu_size.go(1.0, now, animate);
+        }
+        let pointed = pointed_button(view);
+        if pointed != self.pointed {
+            self.pointed = pointed;
+            self.pointed_since = now;
+            self.clicked = false;
+        }
+        self.clicked |= view.pressed;
+        self.press.advance(view.pressed, pointed, now);
+        if self.last != *view.layout {
+            self.last.clone_from(view.layout);
+        }
+    }
+
+    pub fn running(&self, now: Instant) -> bool {
+        let fades = [
+            &self.opacity,
+            &self.solid,
+            &self.thumb,
+            &self.rim,
+            &self.menu_fade,
+            &self.menu_size,
+        ];
+        fades.iter().any(|t| t.running(now))
+            || self.press.running(now, self.animate)
             || (self.pointed.is_some()
                 && !self.clicked
-                && tip_alpha(self.pointed_since, now, view.animate) < 1.0)
+                && tip_alpha(self.pointed_since, now, self.animate) < 1.0)
     }
 
-    /// Blits the bar, then the pressed button and the tooltip.
-    ///
-    /// # Safety
-    /// Must be called between `BeginDraw` and `EndDraw` on `dc`.
-    pub unsafe fn draw(
+    /// Draws the bar as last given to [`BarLayer::advance`], `fade` times as strong; returns
+    /// whether a bar with buttons is on the screen. Call inside an open drawing block.
+    pub fn draw(
         &self,
         dc: &ID2D1DeviceContext,
-        res: &mut BarResources,
-        view: &BarView<'_>,
+        look: &BarLook,
+        hover: Option<Point>,
         origin: Point,
         now: Instant,
-        screen: Rect,
+        (screen, fade): (Rect, f32),
     ) -> bool {
-        let Some((bitmap, surface)) = &self.shown else {
-            return false;
+        let opacity = (self.opacity.value(now) * fade).clamp(0.0, 1.0);
+        let tip = if self.clicked {
+            0.0
+        } else {
+            tip_alpha(self.pointed_since, now, self.animate)
         };
-        let opacity = self.opacity.value(now, view.animate);
-        let dst = rel_f(*surface, origin);
-        // SAFETY: the caller guarantees an open drawing block; all resources are alive.
-        unsafe {
-            dc.DrawBitmap(
-                bitmap,
-                Some(&dst),
-                opacity,
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                None,
-                None,
-            );
-            let picture = (bitmap, *surface);
-            self.press
-                .draw(dc, res, view, picture, origin, now, opacity);
-            if view.layout.popup_rect.is_none() {
-                if let Some((item, rect)) = self.pointed.and_then(|i| view.layout.items.get(i)) {
-                    let tip = tip_alpha(self.pointed_since, now, view.animate);
-                    if !self.clicked && tip > 0.0 {
-                        draw_tooltip(dc, res, view, &item.label, *rect, origin, tip);
-                    }
-                }
-            }
-        }
-        shows(view.layout, *surface, screen, opacity)
-    }
-
-    /// Blits the last shown bar bitmap scaled by `fade` (`0.0..=1.0`) during overlay close.
-    ///
-    /// # Safety
-    /// Must be called between `BeginDraw` and `EndDraw` on `dc`.
-    pub unsafe fn draw_fade_out(
-        &self,
-        dc: &ID2D1DeviceContext,
-        origin: Point,
-        now: Instant,
-        fade: f32,
-    ) {
-        let Some((bitmap, surface)) = &self.shown else {
-            return;
+        let frame = Frame {
+            hover,
+            pointed: self.pointed,
+            tip,
+            thumb: self.thumb.value(now),
+            solid: self.solid.value(now),
+            rim: (self.rim.value(now), self.rim_at),
+            scale_of: &|i| self.press.scale(i, now, self.animate),
+            menu: (self.menu_fade.value(now), self.menu_size.value(now)),
+            opacity,
         };
-        let opacity = (self.opacity.value(now, true) * fade).clamp(0.0, 1.0);
-        if opacity <= 0.0 {
-            return;
+        if opacity > 0.0 {
+            look.draw(dc, &self.last, &frame, origin);
         }
-        let dst = rel_f(*surface, origin);
-        // SAFETY: the caller guarantees an open drawing block; `bitmap` lives in `self.shown`.
-        unsafe {
-            dc.DrawBitmap(
-                bitmap,
-                Some(&dst),
-                opacity,
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                None,
-                None,
-            );
-        }
-    }
-}
-
-unsafe fn draw_tooltip(
-    dc: &ID2D1DeviceContext,
-    res: &mut BarResources,
-    view: &BarView<'_>,
-    label: &str,
-    anchor: Rect,
-    origin: Point,
-    opacity: f32,
-) {
-    let formats = res.formats_for(view.dpi);
-    let utf16: Vec<u16> = label.encode_utf16().collect();
-    let width = res.measure(&utf16, &formats.label).ceil() as i32 + view.layout.px(18.0);
-    let place = bar::place_label(view.layout, anchor, width, view.layout.px(24.0));
-    let rect = rel_f(place, origin);
-    let scale = view.dpi.max(96) as f32 / 96.0;
-    let brushes = [&res.label_bg, &res.label_border, &res.text];
-    // SAFETY: inside the caller's drawing block; brush opacity is restored before returning.
-    unsafe {
-        for brush in brushes {
-            brush.SetOpacity(opacity);
-        }
-        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        let panel = rounded(rect, crate::bar_shade::RADIUS_CELL * scale);
-        dc.FillRoundedRectangle(&panel, &res.label_bg);
-        dc.DrawRoundedRectangle(&panel, &res.label_border, 1.0 * scale, None);
-        dc.DrawText(
-            &utf16,
-            &formats.label,
-            &rect,
-            &res.text,
-            D2D1_DRAW_TEXT_OPTIONS_CLIP,
-            DWRITE_MEASURING_MODE_NATURAL,
-        );
-        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
-        for brush in brushes {
-            brush.SetOpacity(1.0);
-        }
+        shows(&self.last, screen, opacity)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use snaprkaps_core::bar::{BarAction, BarIcon, BarItem};
 
     #[test]
     fn a_bar_counts_only_when_it_can_be_seen() {
-        let item = snaprkaps_core::bar::BarItem {
+        let item = BarItem {
             id: 1,
-            icon: snaprkaps_core::bar::BarIcon::Close,
+            icon: BarIcon::Close,
             label: String::new(),
+            key: String::new(),
             monogram: None,
             exe_name: None,
             window_count: 0,
             active: false,
             separator_before: false,
-            action: snaprkaps_core::bar::BarAction::Close,
+            action: BarAction::Close,
         };
         let surface = Rect::from_size(100, 10, 200, 40);
         let screen = Rect::from_size(0, 0, 1920, 1080);
         let bar = BarLayout {
+            bar_rect: surface,
             items: vec![(item, surface)],
             ..Default::default()
         };
-        assert!(shows(&bar, surface, screen, 1.0));
-        assert!(
-            !shows(&BarLayout::default(), surface, screen, 1.0),
-            "no buttons"
-        );
-        assert!(!shows(&bar, surface, screen, 0.0), "fully transparent");
+        assert!(shows(&bar, screen, 1.0));
+        let empty = BarLayout {
+            bar_rect: surface,
+            ..Default::default()
+        };
+        assert!(!shows(&empty, screen, 1.0), "no buttons");
+        assert!(!shows(&bar, screen, 0.0), "fully transparent");
         let away = Rect::from_size(4000, 10, 200, 40);
-        assert!(!shows(&bar, away, screen, 1.0), "off the screen");
+        assert!(!shows(&bar, away, 1.0), "off the screen");
     }
 }

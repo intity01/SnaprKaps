@@ -56,8 +56,10 @@ pub enum BarIcon {
 pub struct BarItem {
     pub id: u32,
     pub icon: BarIcon,
-    /// Tooltip text: the name, plus the shortcut that does the same.
+    /// Tooltip text: the name.
     pub label: String,
+    /// The shortcut that does the same; empty when there is none.
+    pub key: String,
     pub monogram: Option<char>,
     pub exe_name: Option<String>,
     pub window_count: usize,
@@ -66,13 +68,15 @@ pub struct BarItem {
     pub action: BarAction,
 }
 
-/// How the bar is laid out; mirrors the `[bar]` settings.
+/// How the bar is laid out; mirrors the `[bar]` settings, plus where the user put the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BarStyle {
     pub max_apps: usize,
     pub bottom: bool,
     pub merge_monitors: bool,
     pub hint: bool,
+    /// Top left corner after the bar was moved by its grip; `None` keeps the place above.
+    pub at: Option<Point>,
 }
 
 impl Default for BarStyle {
@@ -82,6 +86,7 @@ impl Default for BarStyle {
             bottom: false,
             merge_monitors: false,
             hint: true,
+            at: None,
         }
     }
 }
@@ -116,6 +121,7 @@ pub struct PopupItem {
     pub rect: Rect,
     pub icon: BarIcon,
     pub label: String,
+    /// A note at the right end: a shortcut or a window title.
     pub sublabel: Option<String>,
     pub monogram: Option<char>,
     pub exe_name: Option<String>,
@@ -134,8 +140,11 @@ pub struct BarLayout {
     /// The monitor the bar is on, and its scaling.
     pub screen: Rect,
     pub dpi: u32,
+    /// Labels and popups open upwards.
     pub bottom: bool,
     pub bar_rect: Rect,
+    /// The bear: hold it to move the bar.
+    pub grip_rect: Rect,
     pub items: Vec<(BarItem, Rect)>,
     pub overflow_apps: Vec<AppGroup>,
     pub popup_rect: Option<Rect>,
@@ -146,6 +155,18 @@ pub struct BarLayout {
 }
 
 impl BarLayout {
+    /// The groove that holds the three capture modes.
+    pub fn track(&self) -> Option<Rect> {
+        let mut modes = self
+            .items
+            .iter()
+            .filter(|(it, _)| place::is_choice(it))
+            .map(|(_, r)| *r);
+        let first = modes.next()?;
+        let last = modes.next_back().unwrap_or(first);
+        Some(Rect::new(first.left, first.top, last.right, last.bottom))
+    }
+
     /// Logical pixels to physical pixels on the bar's monitor.
     pub fn px(&self, logical: f32) -> i32 {
         Monitor {
@@ -197,17 +218,22 @@ pub fn build_bar(input: &BarInput<'_>, open_popup: Option<(&PopupKind, Rect)>) -
     }
     base_items.extend(trailing);
 
-    let (bar_rect, placed) = place_bar(m, input.style.bottom, &base_items);
+    let (bar_rect, grip_rect, placed) = place_bar(m, &input.style, &base_items);
+    let upwards = match input.style.at {
+        Some(_) => bar_rect.top + bar_rect.bottom > m.rect.top + m.rect.bottom,
+        None => input.style.bottom,
+    };
     let (popup_rect, popup_items) = match open_popup {
-        Some((kind, anchor)) => place_popup(input, kind, anchor, &overflow_apps),
+        Some((kind, anchor)) => place_popup(input, kind, anchor, upwards, &overflow_apps),
         None => (None, Vec::new()),
     };
 
     let mut layout = BarLayout {
         screen: m.rect,
         dpi: m.dpi,
-        bottom: input.style.bottom,
+        bottom: upwards,
         bar_rect,
+        grip_rect,
         items: placed,
         overflow_apps,
         popup_rect,
@@ -216,9 +242,9 @@ pub fn build_bar(input: &BarInput<'_>, open_popup: Option<(&PopupKind, Rect)>) -
         hint_rect: None,
     };
     if input.style.hint {
-        let room = bar_rect.width().max(m.px(520.0));
+        let room = bar_rect.width().max(m.px(560.0));
         layout.hint = Some(label::hint_text(input));
-        layout.hint_rect = Some(place_label(&layout, bar_rect, room, m.px(22.0)));
+        layout.hint_rect = Some(place_label(&layout, bar_rect, room, m.px(28.0)));
     }
     layout
 }

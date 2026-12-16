@@ -23,6 +23,7 @@ mod actions;
 mod app_capture;
 mod bar_flow;
 mod bar_keys;
+mod bar_pointer;
 mod bar_view;
 mod capture_keys;
 mod deliver;
@@ -169,7 +170,7 @@ impl App {
             &mut self.gpu,
             &desktop,
             &handles,
-            (&initial_layout, bar_monitor.dpi),
+            &initial_layout,
             open_animate,
         )?;
         let threshold = desktop

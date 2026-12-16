@@ -3,12 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::WindowsAndMessaging::{
     MessageBoxW, PostMessageW, SystemParametersInfoW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK,
     MB_TOPMOST, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, SPI_GETCLIENTAREAANIMATION,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
 };
-use windows_core::{HSTRING, PCWSTR};
+use windows_core::{w, HSTRING, PCWSTR};
 
 /// Whether Windows' "Animation effects" setting is on.
 pub fn system_animations() -> bool {
@@ -23,6 +24,25 @@ pub fn system_animations() -> bool {
         )
     };
     asked.is_err() || on.as_bool()
+}
+
+/// Whether Windows' "Transparency effects" setting is on. Off asks for solid surfaces.
+pub fn system_transparency() -> bool {
+    let mut on = 1u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: reads one DWORD into the live `on`, with its size given.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("EnableTransparency"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut on as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    read.is_err() || on != 0
 }
 
 /// The interface is English only (owner decision 2026-12-15, SNAPR-017), whatever language Windows uses.

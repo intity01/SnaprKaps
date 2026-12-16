@@ -8,13 +8,12 @@
 #![cfg(windows)]
 
 mod bar_anim;
-mod bar_cache;
-mod bar_draw;
-mod bar_icons;
 mod bar_layer;
+mod bar_look;
 mod bar_press;
-mod bar_res;
-mod bar_shade;
+pub mod glass;
+mod labels;
+pub mod live;
 mod render;
 mod render_init;
 mod sel_anim;
@@ -60,6 +59,7 @@ pub struct Overlay {
     desktop: Desktop,
     stats: FrameStats,
     /// Since when draw requests have been put off to a refresh tick.
+    solid: bool,
     deferred: Option<std::time::Instant>,
 }
 
@@ -71,6 +71,7 @@ impl Overlay {
             renderer: None,
             desktop: Desktop::default(),
             stats: FrameStats::default(),
+            solid: false,
             deferred: None,
         })
     }
@@ -108,7 +109,7 @@ impl Overlay {
         &mut self,
         gpu: &Gpu,
         desktop: &Desktop,
-        bar: Option<(&BarLayout, u32)>,
+        bar: Option<&BarLayout>,
         animate: bool,
     ) -> Result<()> {
         self.prepare(gpu, desktop)?;
@@ -116,13 +117,13 @@ impl Overlay {
         self.stats = FrameStats::default();
         self.deferred = None;
         if let Some(r) = self.renderer.as_mut() {
+            r.set_solid(self.solid);
             r.begin_open();
         }
         window::set_bar_cursor(false);
         window::cover(self.hwnd, desktop.bounds());
-        let view = bar.map(|(layout, dpi)| BarView {
+        let view = bar.map(|layout| BarView {
             layout,
-            dpi,
             hover: None,
             dim_idle: false,
             animate: false,
@@ -142,11 +143,17 @@ impl Overlay {
         }
     }
 
-    pub fn warm_bar(&mut self, layout: &BarLayout, dpi: u32) -> Result<()> {
+    pub fn warm_bar(&mut self, layout: &BarLayout) -> Result<()> {
         match self.renderer.as_mut() {
-            Some(r) => r.warm_bar(layout, dpi),
+            Some(r) => r.warm_bar(layout),
             None => Ok(()),
         }
+    }
+
+    /// `true` draws the bar with its solid fill from the next [`Overlay::show`] on: Windows
+    /// transparency effects are off.
+    pub fn set_solid(&mut self, solid: bool) {
+        self.solid = solid;
     }
 
     pub fn has_icon(&self, exe_name: &str) -> bool {
@@ -192,7 +199,7 @@ impl Overlay {
         }
         self.deferred = None;
         let ms = r.draw(&self.desktop, selection, bar.as_ref(), animate)?;
-        window::set_ticking(self.hwnd, r.animating(bar.as_ref(), animate));
+        window::set_ticking(self.hwnd, r.animating(animate));
         self.stats.frames += 1;
         self.stats.max_frame_ms = self.stats.max_frame_ms.max(ms);
         if let Some(q) = queued {

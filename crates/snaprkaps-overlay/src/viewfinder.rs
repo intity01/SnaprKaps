@@ -8,8 +8,7 @@ use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
 use windows_core::Result;
 use windows_numerics::Vector2;
 
-use crate::bar_draw::rounded;
-use crate::bar_res::BarResources;
+use crate::labels::Labels;
 use crate::render_init::LastSelection;
 use crate::sel_anim::{format_badge, place_badge, RectF};
 
@@ -64,7 +63,7 @@ impl ViewfinderBrushes {
 /// Must be called inside an open `BeginDraw` / `EndDraw` block on `dc`.
 pub unsafe fn draw_viewfinder(
     dc: &ID2D1DeviceContext,
-    res: &mut BarResources,
+    labels: &mut Labels,
     brushes: &ViewfinderBrushes,
     sel: &LastSelection,
     screen: RectF,
@@ -109,7 +108,7 @@ pub unsafe fn draw_viewfinder(
         if sel.exact.width() > 0 && sel.exact.height() > 0 && !sel.whole_screen {
             draw_pill(
                 dc,
-                res,
+                labels,
                 brushes,
                 sel,
                 &format_badge(label, sel.exact.width(), sel.exact.height()),
@@ -160,9 +159,17 @@ unsafe fn draw_corners(
     }
 }
 
+fn rounded(rect: D2D_RECT_F, radius: f32) -> D2D1_ROUNDED_RECT {
+    D2D1_ROUNDED_RECT {
+        rect,
+        radiusX: radius,
+        radiusY: radius,
+    }
+}
+
 unsafe fn draw_pill(
     dc: &ID2D1DeviceContext,
-    res: &mut BarResources,
+    labels: &mut Labels,
     brushes: &ViewfinderBrushes,
     sel: &LastSelection,
     text: &str,
@@ -170,9 +177,11 @@ unsafe fn draw_pill(
     alpha: f32,
 ) {
     let scale = sel.dpi.max(96) as f32 / 96.0;
-    let formats = res.formats_for(sel.dpi);
+    let Ok(format) = labels.format(sel.dpi) else {
+        return;
+    };
     let utf16: Vec<u16> = text.encode_utf16().collect();
-    let pill_w = res.measure(&utf16, &formats.label).ceil() + 20.0 * scale;
+    let pill_w = labels.measure(&utf16, &format).ceil() + 20.0 * scale;
     let rect = place_badge(sel.rect, pill_w, 24.0 * scale, scale, screen);
     let rr = rounded(rect, 6.0 * scale);
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
@@ -184,7 +193,7 @@ unsafe fn draw_pill(
         dc.DrawRoundedRectangle(&rr, &brushes.pill_border, 1.0 * scale, None);
         dc.DrawText(
             &utf16,
-            &formats.label,
+            &format,
             &rect,
             &brushes.pill_text,
             D2D1_DRAW_TEXT_OPTIONS_CLIP,

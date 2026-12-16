@@ -23,6 +23,10 @@ pub(crate) struct Session {
     pub bar_hover: Option<Point>,
     pub bar_popup: Option<(PopupKind, Rect)>,
     pub bar_click: bool,
+    /// Top left corner of a bar the user has moved during this capture.
+    pub bar_at: Option<Point>,
+    /// Where inside the bar it is held while being moved.
+    pub bar_drag: Option<Point>,
     /// Hidden with the bar's hide key until the next capture.
     pub bar_hidden: bool,
     pub bar_animate: bool,

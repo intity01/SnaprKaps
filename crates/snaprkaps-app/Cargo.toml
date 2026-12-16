@@ -33,3 +33,4 @@ record-demo = ["snaprkaps-overlay/record-demo"]
 
 [dev-dependencies]
 serde_json = "1"
+snaprkaps-overlay = { workspace = true, features = ["bench"] }

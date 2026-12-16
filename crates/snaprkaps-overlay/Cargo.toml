@@ -21,3 +21,5 @@ workspace = true
 [features]
 default = []
 record-demo = []
+# Offscreen drawing for the tests of other crates.
+bench = []
