@@ -5,3 +5,4 @@
 - 2026-12-16 Owner: more features of the `windows` crate (Windows Composition) may be switched on if the spike picks them.
 - 2026-12-16 Owner: spike test windows and screen grabs may run from the agent shell. Never SnaprKaps.exe.
 - Controls that the mock-up leaves out stay (audio device list, drawing tools, low disk, Original size) and open as glass panels above the bar.
+- 2026-12-16 Spike done (tasks/SNAPR-018A.spike.md): recording bar = Windows Composition host backdrop; capture bar = one Direct2D blur of the frozen picture.
