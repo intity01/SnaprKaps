@@ -196,6 +196,20 @@ fn every_view() -> Vec<(&'static str, BarViewState)> {
 }
 
 #[test]
+fn glass_contrast_names_of_buttons_read_over_every_backdrop() {
+    for (name, behind) in backdrops() {
+        let shot = shot(&behind, &ready_view(), Some(4), false);
+        let (sheet, at) = &shot.sheets[0];
+        let part = &sheet.parts[4];
+        assert!(!part.name.is_empty());
+        let x = at.0 + part.area.centre().0 - 30.0;
+        let tip = Area::new(x, at.1 - TIP_GAP - TIP_H + 6.0, 60.0, TIP_H - 12.0);
+        let got = inked(&shot.px, tip);
+        assert!(got >= 4.5, "{name}: {got}");
+    }
+}
+
+#[test]
 fn glass_contrast_recording_bar_reads_over_every_backdrop() {
     for (name, behind) in backdrops() {
         for solid in [false, true] {
@@ -210,13 +224,23 @@ fn glass_contrast_recording_bar_reads_over_every_backdrop() {
                             _ => 4.5,
                         };
                         let a = part.area;
-                        let r = Area::new(a.x + at.0 + 4.0, a.y + at.1 + 4.0, a.w - 8.0, a.h - 8.0);
-                        let got = inked(&shot.px, r);
+                        let line = |y: f32, h: f32| {
+                            Area::new(a.x + at.0 + 4.0, a.y + at.1 + y, a.w - 8.0, h)
+                        };
                         let what = &part.what;
-                        assert!(
-                            got >= need,
-                            "{step} on {name}, solid {solid}: {got} {what:?}"
-                        );
+                        let lines = match what {
+                            What::Say { note, .. } if !note.is_empty() => {
+                                vec![line(3.0, 17.0), line(21.0, 15.0)]
+                            }
+                            _ => vec![line(4.0, a.h - 8.0)],
+                        };
+                        for r in lines {
+                            let got = inked(&shot.px, r);
+                            assert!(
+                                got >= need,
+                                "{step} on {name}, solid {solid}: {got} {what:?}"
+                            );
+                        }
                     }
                 }
             }

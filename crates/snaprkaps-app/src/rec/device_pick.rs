@@ -91,6 +91,19 @@ fn selected_index(devices: &[AudioDevice], current: Option<&str>) -> Option<usiz
     devices.iter().position(|d| d.id == id)
 }
 
+/// The device with this id, by name; the id is dropped if it is not there any more.
+pub(super) fn resolve_device_name(loopback: bool, id: &mut Option<String>) -> Option<String> {
+    let target = id.as_deref()?;
+    let found = list_audio_devices(loopback)
+        .into_iter()
+        .find(|d| d.id == target)
+        .map(|d| d.name);
+    if found.is_none() {
+        *id = None;
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -90,11 +90,7 @@ impl Scene {
             std::fs::write(file, &seen).expect("written");
         }
         let count = |hwnd: &HWND| {
-            let mut r = RECT::default();
-            // SAFETY: plain query on our own window.
-            unsafe { GetWindowRect(*hwnd, &mut r) }.expect("place");
-            let r = Rect::new(r.left, r.top, r.right, r.bottom);
-            let r = r.relative_to(Point::new(self.rect.left, self.rect.top));
+            let r = place(*hwnd).relative_to(Point::new(self.rect.left, self.rect.top));
             let spots = (r.top.max(0)..r.bottom.min(H))
                 .flat_map(|y| (r.left.max(0)..r.right.min(W)).map(move |x| (y * W + x) as usize));
             spots
@@ -110,6 +106,14 @@ impl Drop for Scene {
         // SAFETY: our own window.
         let _ = unsafe { DestroyWindow(self.hwnd) };
     }
+}
+
+/// Where a window stands on the desktop.
+pub fn place(hwnd: HWND) -> Rect {
+    let mut r = RECT::default();
+    // SAFETY: plain query on our own window.
+    unsafe { GetWindowRect(hwnd, &mut r) }.expect("place");
+    Rect::new(r.left, r.top, r.right, r.bottom)
 }
 
 /// How many pixels of two captures are not the same.

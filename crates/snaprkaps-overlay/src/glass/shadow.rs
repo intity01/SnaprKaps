@@ -87,21 +87,12 @@ fn make(
     unsafe {
         let out = dc.CreateBitmap(size, None, 0, &props)?;
         let caster = dc.CreateBitmap(size, None, 0, &props)?;
-        let before = dc.GetTarget().ok();
         let black = dc.CreateSolidColorBrush(&color([0.0, 0.0, 0.0, 1.0]), None)?;
-        dc.SetTransform(&Matrix3x2::identity());
-        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         let clear = color([0.0; 4]);
-        let mut drawn = Ok(());
-        for (i, (dy, sigma, alpha, spread)) in LAYERS.into_iter().enumerate() {
-            dc.SetTarget(&caster);
-            dc.BeginDraw();
-            dc.Clear(Some(&clear));
-            black.SetOpacity(alpha);
-            for (a, r) in plates {
-                dc.FillRoundedRectangle(&shape(&a.inset(spread), r - spread, dy), &black);
-            }
-            drawn = drawn.and(dc.EndDraw(None, None));
+        let hole = dc.CreateSolidColorBrush(&clear, None)?;
+        // Everything that can fail comes before the target changes.
+        let mut blurs = Vec::with_capacity(LAYERS.len());
+        for (_, sigma, ..) in LAYERS {
             let blur = dc.CreateEffect(&CLSID_D2D1GaussianBlur)?;
             blur.SetInput(0, &caster, true);
             let amount = (sigma * scale).to_ne_bytes();
@@ -110,6 +101,21 @@ fn make(
                 D2D1_PROPERTY_TYPE_UNKNOWN,
                 &amount,
             )?;
+            blurs.push(blur.cast::<ID2D1Image>()?);
+        }
+        let before = dc.GetTarget().ok();
+        dc.SetTransform(&Matrix3x2::identity());
+        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        let mut drawn = Ok(());
+        for (i, ((dy, _, alpha, spread), blur)) in LAYERS.into_iter().zip(&blurs).enumerate() {
+            dc.SetTarget(&caster);
+            dc.BeginDraw();
+            dc.Clear(Some(&clear));
+            black.SetOpacity(alpha);
+            for (a, r) in plates {
+                dc.FillRoundedRectangle(&shape(&a.inset(spread), r - spread, dy), &black);
+            }
+            drawn = drawn.and(dc.EndDraw(None, None));
             dc.SetTarget(&out);
             dc.BeginDraw();
             if i == 0 {
@@ -117,7 +123,7 @@ fn make(
             }
             let at = Vector2 { X: 0.0, Y: 0.0 };
             dc.DrawImage(
-                &blur.cast::<ID2D1Image>()?,
+                blur,
                 Some(&at),
                 None,
                 D2D1_INTERPOLATION_MODE_LINEAR,
@@ -128,7 +134,6 @@ fn make(
         // As in the mock-up, nothing falls under the glass itself.
         dc.BeginDraw();
         dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
-        let hole = dc.CreateSolidColorBrush(&clear, None)?;
         for (a, r) in plates {
             dc.FillRoundedRectangle(&shape(a, *r, 0.0), &hole);
         }

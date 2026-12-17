@@ -1,0 +1,20 @@
+# SNAPR-018A retrospective
+
+| What went wrong | Real cause | Caught by | Fix |
+|---|---|---|---|
+| Everything on the recording bar was dark on the real screen | Direct2D's MIN blend ignores a clear brush, so the shadow was never cut out under the glass. The offline pictures draw the shadow under the glass, where it hardly shows | Looking at the picture of the live capture test | COPY blend, and the test `glass_look_shadow_falls_around_the_glass_and_never_on_it` |
+| The clock of a long GIF did not read over a white page (3.0:1) | Colour taken from the mock-up, which shows that state over a photo only | `glass_contrast_recording_bar_reads_over_every_backdrop` | White words on red |
+| 48 MB for the bar, limit 25 | The bar made a graphics device of its own; the spike had measured on a shared one | The live cost test, written late | It shares the app's device: 22.1 to 22.8 MB |
+| The bar was drawn about 75 times a second under a moving mouse | One drawing for every mouse report | The same test, by accident, when a pointer crossed the bar | At most one drawing in 16 ms, with a test |
+| The panel's shadow dulled the Stop button | Window order set in one place and undone in another | Looking at the live picture, twice | One place sets the order, the bar last |
+| Builds failed for lack of memory | Two sessions compiled at the same time | The compiler | One job, and waiting for free memory |
+
+## For next time
+
+- A window made of several layers needs a capture of the real screen in the first round. Pictures drawn into memory cannot show the order of windows.
+- Measure cost with the same objects the app uses, in round one. The spike was right about the method and silent about the device.
+- A test that counts drawings must know where the mouse is. `measured` in `rec/live_tests.rs` repeats a run that the pointer disturbed.
+
+## Suggested for the contract template
+
+- For a live window: ask for one screen capture with protection switched off as evidence of every round, not only as the control at the end.

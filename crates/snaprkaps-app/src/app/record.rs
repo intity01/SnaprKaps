@@ -146,6 +146,7 @@ impl App {
         monitor_count: usize,
     ) {
         self.cancel_recording();
+        self.saved = None;
         let dir = config::clips_folder(&self.settings);
         let thai = host::thai_ui();
         let picks = load_bar_picks();

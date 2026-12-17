@@ -138,7 +138,7 @@ impl App {
             self.pending_record_mode = false;
             return;
         }
-        self.saved = None;
+        self.saved.take_if(|bar| bar.clip.is_some()); // A failed save stays until closed.
         self.overlay.take_events();
         self.mode = CaptureMode::Region; // always open here, not in the mode used last
         if let Err(e) = self.try_begin(Instant::now()) {

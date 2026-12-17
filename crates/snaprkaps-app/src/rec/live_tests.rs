@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_MOUSEMOVE};
 use super::bar_cmd::{BarPhase, BarViewState, Menu};
 use super::bar_win::{RecBarWin, BAR};
 use super::steps::tests::{in_phase, ready_view, saved_view};
-use crate::live_bench::{differ, wait, windows_of, Scene};
+use crate::live_bench::{differ, place, wait, windows_of, Scene};
 
 const CLASS: &str = "SnaprKaps.rec.bar";
 
@@ -67,6 +67,11 @@ fn bar_not_captured_recording_bar_lists_names_and_number() {
         let windows = windows_of(CLASS);
         let panels = usize::from(matches!(name, "video" | "draw")) * 2;
         assert_eq!(windows.len(), 2 + panels + usize::from(count), "{name}");
+        if count {
+            let middle = |r: Rect| (r.left + r.right, r.top + r.bottom);
+            let mut all = windows.iter().map(|w| middle(place(*w)));
+            assert!(all.any(|at| at == middle(target)), "number off the middle");
+        }
         assert_eq!(differ(&clean, &scene.grab()), 0, "{name} is in a capture");
         let seen = scene.control(&windows, &clean, name);
         assert!(seen.iter().all(|n| *n > 2000), "{name}: control {seen:?}");

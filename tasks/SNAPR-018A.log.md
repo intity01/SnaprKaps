@@ -42,3 +42,9 @@
 - The bar was drawn once for every report of the mouse. At most 60 times a second now; the sound meter moves 30 times a second.
 - A graphics device of its own cost the bar about 20 MB. It shares the app's.
 - Cost (release build, `glass_still_recording_bar_on_screen_...`, 7 runs): 22.1 to 22.8 MB more with the bar open, 0.22 to 0.74% of the machine's processor while recording with sound, no drawing at rest. One earlier run showed 25.5 MB, before the pacing of the mouse was measured apart. About 10 MB of it is Direct2D's blur effect, which makes the shadow. Not counted: 4.9 MB for Direct2D and fonts, which the capture bar has loaded by then.
+
+## First review (2026-12-17)
+
+Twelve findings, verdict "accept with fixes". Fixed: a late result of a discarded recording no longer takes the bar of a newer one, and no result is lost; a failed save stays open when the capture hotkey is pressed; the bar lets go of the pointer when the button is up; a window that cannot be kept out of captures is logged; failed drawing leaves the target alone; a panel beside a screen edge opens over its button; contrast is also measured on small second lines and on names. The number of the countdown was not off the middle, the picture was cut; a test says so now.
+
+Left as they are: after the graphics device was lost the saved bar shows no first frame (it stays up 8 s); a message that arrives while the bar itself works is let go, and no case of that was found. The blur of the recording bar is softer than the contract's 16 px: for the owner to judge.

@@ -44,8 +44,8 @@ use std::time::Instant;
 use snaprkaps_capture::Gpu;
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    list_audio_devices, AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool,
-    RecordConfig, RecordFormat, RecordOutput, RecordSize, RecordTarget, Recorder,
+    AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool, RecordConfig, RecordFormat,
+    RecordOutput, RecordSize, RecordTarget, Recorder,
 };
 use windows::Win32::Foundation::HWND;
 
@@ -112,8 +112,8 @@ impl RecordController {
         } else {
             p.format.default_fps()
         };
-        let system_device = resolve_device_name(true, &mut p.audio_devices.system_id);
-        let mic_device = resolve_device_name(false, &mut p.audio_devices.mic_id);
+        let system_device = device_pick::resolve_device_name(true, &mut p.audio_devices.system_id);
+        let mic_device = device_pick::resolve_device_name(false, &mut p.audio_devices.mic_id);
         let t0 = Instant::now();
         let ink = Arc::new(Mutex::new(InkBoard::new()));
         let monitor_rect = match p.target {
@@ -200,6 +200,11 @@ impl RecordController {
         self.view.phase == BarPhase::Recording
     }
 
+    /// The recorder runs, or is writing the clip.
+    pub fn has_started(&self) -> bool {
+        matches!(self.view.phase, BarPhase::Recording | BarPhase::Saving)
+    }
+
     pub fn current_format(&self) -> RecordFormat {
         self.view.format
     }
@@ -284,16 +289,4 @@ impl RecordController {
             rec.cancel();
         }
     }
-}
-
-fn resolve_device_name(loopback: bool, id: &mut Option<String>) -> Option<String> {
-    let target = id.as_deref()?;
-    let found = list_audio_devices(loopback)
-        .into_iter()
-        .find(|d| d.id == target)
-        .map(|d| d.name);
-    if found.is_none() {
-        *id = None;
-    }
-    found
 }

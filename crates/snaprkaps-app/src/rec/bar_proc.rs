@@ -14,6 +14,7 @@ use super::bar_cmd::BarCmd;
 use super::bar_state::Bar;
 use super::bar_win::{BAR, CMD_TICK, MOVE_TIMER, TICK_TIMER};
 
+const MK_LBUTTON: usize = 1;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// The glass follows the pointer this often at most.
 const MOVE_PACE: Duration = Duration::from_millis(16);
@@ -56,7 +57,7 @@ pub(super) extern "system" fn wndproc(
             let _ = ValidateRect(Some(hwnd), None);
         },
         WM_ERASEBKGND => return LRESULT(1),
-        WM_MOUSEMOVE => on_move(hwnd, lparam),
+        WM_MOUSEMOVE => on_move(hwnd, wparam.0 & MK_LBUTTON != 0, lparam),
         WM_MOUSELEAVE => {
             with(|b| {
                 let p = b.plate(hwnd)?;
@@ -112,9 +113,11 @@ fn part(b: &mut Bar, hwnd: HWND, lparam: LPARAM) -> Option<(usize, Option<BarCmd
     Some((i, part.more, part.cmd?))
 }
 
-fn on_move(hwnd: HWND, lparam: LPARAM) {
+fn on_move(hwnd: HWND, held: bool, lparam: LPARAM) {
     let (x, y) = point(lparam);
     with(|b| {
+        // The button can come up without a word, when the bar was busy.
+        b.drag = b.drag.filter(|_| held);
         if let Some((dx, dy)) = b.drag {
             let mut at = POINT::default();
             // SAFETY: plain query with a live out-pointer.

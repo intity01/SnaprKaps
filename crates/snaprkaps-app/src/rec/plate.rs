@@ -31,10 +31,10 @@ pub(super) fn clamp_middle(middle: i32, w: i32, work: Rect) -> i32 {
 }
 
 pub struct Plate {
+    /// Glass and halo; gone while the graphics device is lost. Dropped before their windows.
+    panes: Option<(Pane, Pane)>,
     pub win: Win,
     halo: Win,
-    /// Glass and halo; gone while the graphics device is lost.
-    panes: Option<(Pane, Pane)>,
     shadow: Shadow,
     pub sheet: Sheet,
     pub motion: Motion,
@@ -119,7 +119,6 @@ impl Plate {
         Ok(())
     }
 
-    /// Nothing to draw on until [`Plate::dress`].
     pub fn undress(&mut self) {
         self.panes = None;
     }
@@ -150,8 +149,9 @@ impl Plate {
         let w = even(sheet.w * self.scale);
         let width = w as f32 / self.scale;
         self.sheet = sheet;
-        let middle = clamp_middle(self.middle, w, self.work);
-        self.motion.change(&self.sheet, width, middle, step, now);
+        self.middle = clamp_middle(self.middle, w, self.work);
+        self.motion
+            .change(&self.sheet, width, self.middle, step, now);
         (self.last, self.last_halo) = (None, None);
         let mut room = w;
         if !self.motion.settled(now) {

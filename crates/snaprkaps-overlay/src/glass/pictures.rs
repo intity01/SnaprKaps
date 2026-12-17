@@ -52,6 +52,19 @@ pub fn digit(
             p.text(text, Face::Digit, Align::Centre, whole, c);
             p.end();
         };
+        // Everything that can fail comes before the target changes.
+        let mut blurs = Vec::with_capacity(EDGE.len());
+        for (_, sigma, _) in EDGE {
+            let blur = dc.CreateEffect(&CLSID_D2D1GaussianBlur)?;
+            blur.SetInput(0, &ink, true);
+            let amount = (sigma * scale).to_ne_bytes();
+            blur.SetValue(
+                D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32,
+                D2D1_PROPERTY_TYPE_UNKNOWN,
+                &amount,
+            )?;
+            blurs.push(blur.cast::<ID2D1Image>()?);
+        }
         dc.SetTarget(&ink);
         dc.BeginDraw();
         dc.Clear(Some(&color([0.0; 4])));
@@ -61,15 +74,7 @@ pub fn digit(
         dc.BeginDraw();
         dc.SetTransform(&Matrix3x2::identity());
         dc.Clear(Some(&color([0.0; 4])));
-        for (drop, sigma, alpha) in EDGE {
-            let blur = dc.CreateEffect(&CLSID_D2D1GaussianBlur)?;
-            blur.SetInput(0, &ink, true);
-            let amount = (sigma * scale).to_ne_bytes();
-            blur.SetValue(
-                D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32,
-                D2D1_PROPERTY_TYPE_UNKNOWN,
-                &amount,
-            )?;
+        for ((drop, _, alpha), blur) in EDGE.into_iter().zip(&blurs) {
             let at = Vector2 {
                 X: 0.0,
                 Y: drop * scale,
@@ -88,7 +93,7 @@ pub fn digit(
             };
             dc.PushLayer(&faint, None);
             dc.DrawImage(
-                &blur.cast::<ID2D1Image>()?,
+                blur,
                 Some(&at),
                 None,
                 D2D1_INTERPOLATION_MODE_LINEAR,

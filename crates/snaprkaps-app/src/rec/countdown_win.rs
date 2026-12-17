@@ -42,8 +42,8 @@ fn size_in(target: Rect, scale: f32) -> f32 {
 }
 
 pub struct Digit {
-    win: Win,
     pane: Pane,
+    win: Win,
     scale: f32,
     shown: Option<u32>,
 }
