@@ -48,3 +48,7 @@
 Twelve findings, verdict "accept with fixes". Fixed: a late result of a discarded recording no longer takes the bar of a newer one, and no result is lost; a failed save stays open when the capture hotkey is pressed; the bar lets go of the pointer when the button is up; a window that cannot be kept out of captures is logged; failed drawing leaves the target alone; a panel beside a screen edge opens over its button; contrast is also measured on small second lines and on names. The number of the countdown was not off the middle, the picture was cut; a test says so now.
 
 Left as they are: after the graphics device was lost the saved bar shows no first frame (it stays up 8 s); a message that arrives while the bar itself works is let go, and no case of that was found. The blur of the recording bar is softer than the contract's 16 px: for the owner to judge.
+
+## Second review (2026-12-17)
+
+Verdict "accept", nothing to fix. One of its remarks was taken up all the same: the fix for a panel at a screen edge had made a bar stay where a wide step pushed it. `Centre` in `rec/motion.rs` now keeps the place the bar wants apart from the place the screen allows, with the test `bar_comes_back_to_its_centre_when_it_narrows_at_an_edge`. That the number of the countdown stands in the middle is checked by the live test `bar_not_captured_`, which the plain test run leaves out.

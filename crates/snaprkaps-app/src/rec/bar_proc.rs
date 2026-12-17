@@ -164,7 +164,7 @@ fn on_down(hwnd: HWND, lparam: LPARAM) {
             let mut at = POINT::default();
             // SAFETY: plain query with a live out-pointer.
             unsafe { GetCursorPos(&mut at) }.ok()?;
-            b.drag = Some((b.bar.middle - at.x, b.bar.top - at.y));
+            b.drag = Some((b.bar.centre.at - at.x, b.bar.top - at.y));
         }
         b.step();
         Some(())

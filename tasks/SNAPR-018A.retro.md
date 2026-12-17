@@ -8,12 +8,16 @@
 | The bar was drawn about 75 times a second under a moving mouse | One drawing for every mouse report | The same test, by accident, when a pointer crossed the bar | At most one drawing in 16 ms, with a test |
 | The panel's shadow dulled the Stop button | Window order set in one place and undone in another | Looking at the live picture, twice | One place sets the order, the bar last |
 | Builds failed for lack of memory | Two sessions compiled at the same time | The compiler | One job, and waiting for free memory |
+| A late result of a discarded recording could close the bar of the next one | One slot for results, and no check of which recording it came from | The independent review | Results wait in order, and a discarded one touches no bar. Test `saved_bar_hears_of_every_recording_in_order` covers the order, not the choice of bar |
+| A failed save vanished when the capture hotkey was pressed | "Close the old bar" was written with the saved state in mind only | The independent review | A failed save stays until it is closed |
+| A bar pushed in by a screen edge never went back to its centre | A fix for the first review wrote the limited place over the wanted one | The second review, as a side remark | Two separate values, with a test |
 
 ## For next time
 
 - A window made of several layers needs a capture of the real screen in the first round. Pictures drawn into memory cannot show the order of windows.
 - Measure cost with the same objects the app uses, in round one. The spike was right about the method and silent about the device.
 - A test that counts drawings must know where the mouse is. `measured` in `rec/live_tests.rs` repeats a run that the pointer disturbed.
+- The contrast test took the best pixel of a whole part, so a weak second line could hide behind a strong first one. Measure each line alone.
 
 ## Suggested for the contract template
 

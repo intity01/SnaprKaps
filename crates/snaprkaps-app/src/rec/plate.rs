@@ -10,7 +10,7 @@ use snaprkaps_overlay::glass::{tip_width, Area, Shadow};
 use snaprkaps_overlay::live::{Pane, Stage};
 use windows_core::Result;
 
-use super::motion::{Frame, Motion};
+use super::motion::{Centre, Frame, Motion};
 use super::paint::{self, Extras};
 use super::sheet::Sheet;
 use super::win::Win;
@@ -24,12 +24,6 @@ pub(super) fn even(v: f32) -> i32 {
     v + (v & 1)
 }
 
-/// Where a piece `w` wide may have its middle, as near to `middle` as `work` allows.
-pub(super) fn clamp_middle(middle: i32, w: i32, work: Rect) -> i32 {
-    let (from, to) = (work.left + w / 2, work.right - w / 2);
-    middle.clamp(from, to.max(from))
-}
-
 pub struct Plate {
     /// Glass and halo; gone while the graphics device is lost. Dropped before their windows.
     panes: Option<(Pane, Pane)>,
@@ -40,7 +34,7 @@ pub struct Plate {
     pub motion: Motion,
     pub scale: f32,
     /// Middle and top of the glass at rest, in desktop pixels.
-    pub middle: i32,
+    pub centre: Centre,
     pub top: i32,
     /// 1 = no glass, 0 = as clear as the bar.
     solid: f32,
@@ -75,7 +69,8 @@ impl Plate {
     ) -> Result<Self> {
         let scale = spot.scale;
         let w = even(sheet.w * scale);
-        let middle = clamp_middle(spot.middle, w, spot.work);
+        let centre = Centre::new(spot.middle, w, spot.work);
+        let middle = centre.at;
         let now = Instant::now();
         let width = w as f32 / scale;
         let motion = Motion::new(&sheet, width, middle, spot.panel, animate, now);
@@ -87,7 +82,7 @@ impl Plate {
             sheet,
             motion,
             scale,
-            middle,
+            centre,
             top: spot.top,
             solid,
             above: spot.above,
@@ -149,9 +144,8 @@ impl Plate {
         let w = even(sheet.w * self.scale);
         let width = w as f32 / self.scale;
         self.sheet = sheet;
-        self.middle = clamp_middle(self.middle, w, self.work);
-        self.motion
-            .change(&self.sheet, width, self.middle, step, now);
+        let middle = self.centre.fit(w, self.work);
+        self.motion.change(&self.sheet, width, middle, step, now);
         (self.last, self.last_halo) = (None, None);
         let mut room = w;
         if !self.motion.settled(now) {
@@ -171,17 +165,17 @@ impl Plate {
         self.panes = None;
         self.scale = scale;
         let w = even(self.sheet.w * scale);
-        self.middle = clamp_middle(self.middle, w, self.work);
+        let middle = self.centre.fit(w, self.work);
         let now = Instant::now();
         self.motion
-            .change(&self.sheet, w as f32 / scale, self.middle, false, now);
-        self.motion.settle(self.middle);
+            .change(&self.sheet, w as f32 / scale, middle, false, now);
+        self.motion.settle(middle);
         self.dress(stage)
     }
 
     /// The glass was dragged here.
     pub fn move_to(&mut self, middle: i32, top: i32, work: Rect) {
-        (self.middle, self.top, self.work) = (middle, top, work);
+        (self.centre, self.top, self.work) = (Centre::at(middle), top, work);
         self.motion.settle(middle);
         self.last = None;
     }
@@ -290,7 +284,7 @@ impl Plate {
     /// The glass at rest, in desktop pixels.
     pub fn rect(&self) -> Rect {
         let (w, h) = self.glass_size();
-        Rect::from_size(self.middle - w / 2, self.top, w, h)
+        Rect::from_size(self.centre.at - w / 2, self.top, w, h)
     }
 
     pub fn raise(&self) {

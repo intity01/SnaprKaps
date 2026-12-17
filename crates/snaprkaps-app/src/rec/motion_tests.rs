@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use snaprkaps_core::Rect;
-
-use super::super::plate::{clamp_middle, even};
+use super::super::plate::even;
 use super::super::steps::{bar, tests::ready_view};
 use super::*;
 
@@ -21,9 +19,10 @@ fn bar_keeps_its_centre_when_it_resizes() {
     let t0 = Instant::now();
     let s = sheet();
     let mut m = Motion::new(&s, 300.0, 960, false, true, t0);
+    let mut centre = Centre::new(960, 300, WORK);
     for (i, w) in [251.0, 300.0].into_iter().enumerate() {
         let from = after(t0, 1000 * (i as u64 + 1));
-        m.change(&s, w, clamp_middle(960, even(w), WORK), true, from);
+        m.change(&s, w, centre.fit(even(w), WORK), true, from);
         for ms in (0..=600).step_by(20) {
             let f = m.frame(after(from, ms));
             assert_eq!(f.middle, 960.0, "the middle never moves");
@@ -34,10 +33,19 @@ fn bar_keeps_its_centre_when_it_resizes() {
 
 #[test]
 fn bar_stays_inside_the_work_area_when_it_grows() {
-    assert_eq!(clamp_middle(1800, 400, WORK), 1720);
-    assert_eq!(clamp_middle(100, 400, WORK), 200);
+    assert_eq!(Centre::new(1800, 400, WORK).at, 1720);
+    assert_eq!(Centre::new(100, 400, WORK).at, 200);
     // Wider than the screen: its left end stays in reach.
-    assert_eq!(clamp_middle(500, 2400, WORK), 1200);
+    assert_eq!(Centre::new(500, 2400, WORK).at, 1200);
+}
+
+#[test]
+fn bar_comes_back_to_its_centre_when_it_narrows_at_an_edge() {
+    let mut centre = Centre::new(1800, 600, WORK);
+    assert_eq!(centre.at, 1620, "pushed in by the edge");
+    assert_eq!(centre.fit(200, WORK), 1800, "room again");
+    centre = Centre::at(900);
+    assert_eq!(centre.fit(600, WORK), 900, "dragged: this is its place now");
 }
 
 #[test]

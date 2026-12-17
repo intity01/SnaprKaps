@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use snaprkaps_core::glass::{FADE_IN_MS, MORPH_MS, RIM_FADE_MS, THUMB_MS, TIP_FADE_MS};
+use snaprkaps_core::Rect;
 use snaprkaps_overlay::glass::Tween;
 use snaprkaps_overlay::{tip_alpha, Press, TIP_DELAY};
 
@@ -201,6 +202,34 @@ impl Motion {
         }
         let wait = (self.since + TIP_DELAY).saturating_duration_since(now);
         Some((wait.as_millis() as u32 + 1).max(FRAME_MS))
+    }
+}
+
+/// The middle of a piece of glass on the desktop: where it wants to be, and where the screen
+/// lets it be. A wide step near an edge moves the glass, the next narrow one brings it back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Centre {
+    wanted: i32,
+    pub at: i32,
+}
+
+impl Centre {
+    /// Put here by hand.
+    pub fn at(at: i32) -> Self {
+        Self { wanted: at, at }
+    }
+
+    pub fn new(wanted: i32, w: i32, work: Rect) -> Self {
+        let mut centre = Self::at(wanted);
+        centre.fit(w, work);
+        centre
+    }
+
+    /// The middle for a piece `w` wide, as near to the wanted one as `work` allows.
+    pub fn fit(&mut self, w: i32, work: Rect) -> i32 {
+        let (from, to) = (work.left + w / 2, work.right - w / 2);
+        self.at = self.wanted.clamp(from, to.max(from));
+        self.at
     }
 }
 

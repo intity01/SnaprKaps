@@ -279,11 +279,11 @@ impl Bar {
 
     /// Moves the bar, and the panel with it.
     pub fn move_to(&mut self, middle: i32, top: i32) {
-        let by = (middle - self.bar.middle, top - self.bar.top);
+        let by = (middle - self.bar.centre.at, top - self.bar.top);
         let work = work_area_for_hwnd(self.bar.win.0);
         self.bar.move_to(middle, top, work);
         if let Some(p) = &mut self.panel {
-            p.move_to(p.middle + by.0, p.top + by.1, work);
+            p.move_to(p.centre.at + by.0, p.top + by.1, work);
         }
         self.name_side();
         self.step();
