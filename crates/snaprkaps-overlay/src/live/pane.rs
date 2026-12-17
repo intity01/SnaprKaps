@@ -9,17 +9,18 @@ use windows::Win32::Graphics::Direct2D::{ID2D1DeviceContext, D2D1_ANTIALIAS_MODE
 use windows::Win32::System::WinRT::Composition::ICompositionDrawingSurfaceInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
-    CompositionDrawingSurface, CompositionRoundedRectangleGeometry, SpriteVisual,
+    CompositionDrawingSurface, CompositionRoundedRectangleGeometry, ContainerVisual, SpriteVisual,
 };
 use windows_numerics::{Matrix3x2, Vector2, Vector3};
 
 use super::Stage;
-use crate::glass::{Area, Painter};
+use crate::glass::Painter;
 
 /// Drawn content is `size` pixels, centred in its window and touching the window's top edge, so
 /// the window may grow and shrink around it without a redraw.
 pub struct Pane {
     _target: DesktopWindowTarget,
+    root: ContainerVisual,
     blur: Option<(SpriteVisual, CompositionRoundedRectangleGeometry)>,
     front: SpriteVisual,
     surface: CompositionDrawingSurface,
@@ -75,6 +76,7 @@ impl Stage {
         front.SetSize(vec2((size.0 as f32, size.1 as f32)))?;
         Ok(Pane {
             _target: target,
+            root,
             blur: blur.ok(),
             front,
             surface,
@@ -116,11 +118,23 @@ impl Pane {
         Ok(())
     }
 
-    pub fn set_opacity(&self, alpha: f32) -> Result<()> {
+    /// How strong everything shows, and how large: `zoom` grows from the point `about`, in
+    /// pixels of the window. Costs no drawing.
+    pub fn appear(&self, alpha: f32, zoom: f32, about: (f32, f32)) -> Result<()> {
         if let Some((sprite, _)) = &self.blur {
             sprite.SetOpacity(alpha)?;
         }
-        self.front.SetOpacity(alpha)
+        self.front.SetOpacity(alpha)?;
+        self.root.SetCenterPoint(Vector3 {
+            X: about.0,
+            Y: about.1,
+            Z: 0.0,
+        })?;
+        self.root.SetScale(Vector3 {
+            X: zoom,
+            Y: zoom,
+            Z: 1.0,
+        })
     }
 
     /// Replaces the drawing. The painter's (0, 0) is the content's top left corner.
@@ -148,15 +162,5 @@ impl Pane {
             dc.PopAxisAlignedClip();
             interop.EndDraw()
         }
-    }
-
-    /// The content's box in logical pixels.
-    pub fn area(&self, scale: f32) -> Area {
-        Area::new(
-            0.0,
-            0.0,
-            self.size.0 as f32 / scale,
-            self.size.1 as f32 / scale,
-        )
     }
 }

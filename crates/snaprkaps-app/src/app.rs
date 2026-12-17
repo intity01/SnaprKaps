@@ -15,7 +15,7 @@ use snaprkaps_settings::{Saver, Settings};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use crate::rec::RecordController;
+use crate::rec::{RecordController, SavedBar};
 use crate::toast::Toast;
 use crate::trace::{ms, Trace};
 
@@ -31,6 +31,7 @@ mod editors;
 mod ocr_flow;
 mod record;
 mod record_devices;
+mod record_end;
 mod session;
 
 use session::{trim_memory, Session};
@@ -65,6 +66,7 @@ pub struct App {
     pub(super) known_apps: Vec<AppGroup>,
     pub(super) initial_bar: Option<app_capture::FirstBar>,
     pub(super) record: Option<RecordController>,
+    pub(super) saved: Option<SavedBar>,
     pub(super) last_rec_audio: AudioConfig,
     pub(super) pending_record_mode: bool,
 }
@@ -122,6 +124,7 @@ impl App {
             takeover: None,
             initial_bar: Some(first_bar),
             record: None,
+            saved: None,
             last_rec_audio: start_audio,
             pending_record_mode: false,
         };
@@ -135,6 +138,7 @@ impl App {
             self.pending_record_mode = false;
             return;
         }
+        self.saved = None;
         self.overlay.take_events();
         self.mode = CaptureMode::Region; // always open here, not in the mode used last
         if let Err(e) = self.try_begin(Instant::now()) {

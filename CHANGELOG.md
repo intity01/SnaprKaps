@@ -27,6 +27,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **New look for the capture bar and the recording bar**: one clear piece of glass with line icons,
+  a light key on the chosen mode, and names with their shortcut. Solid when Windows transparency
+  effects are off; no movement when Windows animations are off.
+- **Recording bar**: size and frame rate share one list, the countdown has "Cancel" and "Start now"
+  with the number in the middle of the area, and a sound meter runs while recording.
+- **After a recording** the bar itself says "Clip saved", with the first frame, Open folder and
+  Open, and goes away after 8 seconds. When saving fails it says what to do and stays until closed.
 - **Settings** has six tabs along the top (Capture, Record, Files, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
   Reset all shortcuts can be undone until you set another shortcut or close the window.

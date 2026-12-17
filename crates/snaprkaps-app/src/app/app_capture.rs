@@ -279,3 +279,7 @@ impl App {
         on_app_icons(self);
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod live_tests;

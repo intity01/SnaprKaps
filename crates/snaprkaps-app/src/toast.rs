@@ -209,7 +209,7 @@ fn hide(hwnd: HWND) {
 }
 
 /// Whether clicking a saved file's notice opens the file (rather than its folder).
-fn notice_opens_file(c: NoticeClick) -> bool {
+pub fn notice_opens_file(c: NoticeClick) -> bool {
     c == NoticeClick::Clip
 }
 

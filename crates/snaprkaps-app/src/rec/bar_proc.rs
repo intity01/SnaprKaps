@@ -1,26 +1,45 @@
-//! Window procedure, drag-move, hover tracking, and click routing for `RecBarWin`.
+//! Window procedure of the recording bar and its panel: pointing, clicking, dragging.
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
-    EndPaint, InvalidateRect, SelectObject, HDC, PAINTSTRUCT, SRCCOPY,
-};
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::ValidateRect;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use super::super::bar_draw::paint_bar;
-use super::super::bar_layout::{hit_test, BarCmd};
-use super::{BAR, CMD_TICK, FADE_TIMER, TICK_TIMER};
+use super::bar_cmd::BarCmd;
+use super::bar_state::Bar;
+use super::bar_win::{BAR, CMD_TICK, MOVE_TIMER, TICK_TIMER};
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// The glass follows the pointer this often at most.
+const MOVE_PACE: Duration = Duration::from_millis(16);
 
-fn pt_in(lparam: LPARAM) -> (i32, i32) {
+thread_local! {
+    static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+fn point(lparam: LPARAM) -> (i32, i32) {
     (
         i32::from((lparam.0 & 0xFFFF) as u16 as i16),
         i32::from(((lparam.0 >> 16) & 0xFFFF) as u16 as i16),
     )
+}
+
+/// Runs `body` on the bar. Messages that arrive while the bar itself works are let go.
+fn with<T>(body: impl FnOnce(&mut Bar) -> Option<T>) -> Option<T> {
+    BAR.with(|b| body(b.try_borrow_mut().ok()?.as_mut()?))
+}
+
+/// Asks the app for `raw`, after the bar is free again.
+fn send(target: Option<(HWND, u32)>, raw: usize) {
+    if let Some((owner, msg)) = target {
+        // SAFETY: posting to the app's own window.
+        let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(raw), LPARAM(0)) };
+    }
 }
 
 pub(super) extern "system" fn wndproc(
@@ -31,216 +50,140 @@ pub(super) extern "system" fn wndproc(
 ) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_PAINT => {
-            let mut ps = PAINTSTRUCT::default();
-            // SAFETY: BeginPaint/EndPaint on our own window.
-            let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
-            BAR.with(|s| {
-                if let Some(st) = s.borrow().as_ref() {
-                    paint_buffered(hdc, st.layout.width, st.layout.height, |dc| {
-                        paint_bar(dc, st.dpi, &st.view, &st.layout);
-                    });
-                }
-            });
-            // SAFETY: closes BeginPaint.
-            let _ = unsafe { EndPaint(hwnd, &ps) };
-        }
-        // Every pixel is painted in WM_PAINT; erasing first would flash the class background.
+        // Composition shows the content; there is nothing to paint.
+        // SAFETY: our own window.
+        WM_PAINT => unsafe {
+            let _ = ValidateRect(Some(hwnd), None);
+        },
         WM_ERASEBKGND => return LRESULT(1),
-        WM_MOUSEMOVE => on_mouse_move(hwnd, lparam),
+        WM_MOUSEMOVE => on_move(hwnd, lparam),
         WM_MOUSELEAVE => {
-            BAR.with(|s| {
-                if let Some(st) = s.borrow_mut().as_mut() {
-                    st.tracking_leave = false;
-                    st.view.hover_idx = None;
-                    st.tip.hide();
-                }
+            with(|b| {
+                let p = b.plate(hwnd)?;
+                p.motion.point(None, &p.sheet, Instant::now());
+                b.step();
+                Some(())
             });
-            // SAFETY: invalidate our own window.
-            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
         }
-        WM_LBUTTONDOWN => on_lbutton_down(hwnd, lparam),
-        WM_LBUTTONUP => on_lbutton_up(lparam),
-        WM_RBUTTONDOWN => {}
-        WM_RBUTTONUP => on_rbutton_up(lparam),
-        WM_TIMER if wparam.0 == FADE_TIMER => {
-            BAR.with(|s| {
-                if let Some(st) = s.borrow_mut().as_mut() {
-                    if let Some(ref f) = st.fade {
-                        if f.tick(hwnd, FADE_TIMER).is_some() {
-                            st.fade = None;
-                        }
-                    }
-                }
+        WM_LBUTTONDOWN => on_down(hwnd, lparam),
+        WM_LBUTTONUP => on_up(hwnd, lparam),
+        WM_CAPTURECHANGED => {
+            with(|b| {
+                b.drag = None;
+                Some(())
+            });
+        }
+        WM_RBUTTONUP => {
+            let asked = with(|b| {
+                let to = (b.owner, b.cmd_msg);
+                Some((to, part(b, hwnd, lparam)?.1?))
+            });
+            if let Some((to, cmd)) = asked {
+                send(Some(to), cmd.encode());
+            }
+        }
+        WM_TIMER if wparam.0 == MOVE_TIMER => {
+            with(|b| {
+                b.step();
+                Some(())
             });
         }
         WM_TIMER if wparam.0 == TICK_TIMER => {
-            let target = BAR.with(|s| {
-                let g = s.borrow();
-                let st = g.as_ref()?;
-                Some((st.owner, st.cmd_msg))
+            let to = with(|b| {
+                if b.drag.is_none() {
+                    b.mend();
+                }
+                Some((b.owner, b.cmd_msg))
             });
-            if let Some((owner, cmd_msg)) = target {
-                // SAFETY: thread-safe PostMessageW to main owner window.
-                let _ = unsafe { PostMessageW(Some(owner), cmd_msg, WPARAM(CMD_TICK), LPARAM(0)) };
-            }
+            send(to, CMD_TICK);
         }
-        // SAFETY: default DefWindowProcW.
+        // SAFETY: default handling for everything else.
         _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     LRESULT(0)
 }
 
-/// Draws the whole bar off screen, then copies it in one step, so a repaint (the 250 ms timer,
-/// hover changes) never shows a half-drawn bar. Falls back to drawing directly if GDI fails.
-fn paint_buffered(hdc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC)) {
-    // SAFETY: a memory DC and bitmap compatible with the paint DC, selected, blitted and freed
-    // within this call.
-    unsafe {
-        let mem = CreateCompatibleDC(Some(hdc));
-        let bmp = CreateCompatibleBitmap(hdc, w.max(1), h.max(1));
-        if mem.is_invalid() || bmp.is_invalid() {
-            if !bmp.is_invalid() {
-                let _ = DeleteObject(bmp.into());
-            }
-            if !mem.is_invalid() {
-                let _ = DeleteDC(mem);
-            }
-            draw(hdc);
-            return;
-        }
-        let old = SelectObject(mem, bmp.into());
-        draw(mem);
-        let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
-        SelectObject(mem, old);
-        let _ = DeleteObject(bmp.into());
-        let _ = DeleteDC(mem);
-    }
+/// The commands of the part under the pointer: for a click, and for a right click.
+fn part(b: &mut Bar, hwnd: HWND, lparam: LPARAM) -> Option<(usize, Option<BarCmd>, BarCmd)> {
+    let (x, y) = point(lparam);
+    let p = b.plate(hwnd)?;
+    let i = p.sheet.hit(p.at(x, y, Instant::now()))?;
+    let part = p.sheet.parts.get(i)?;
+    Some((i, part.more, part.cmd?))
 }
 
-fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
-    let (x, y) = pt_in(lparam);
-    let dragging = BAR.with(|s| s.borrow().as_ref().is_some_and(|st| st.dragging));
-    if dragging {
-        let mut cur = POINT::default();
-        // SAFETY: moving our own window based on current cursor position.
-        unsafe {
-            if GetCursorPos(&mut cur).is_ok() {
-                let (dx, dy) = BAR.with(|s| {
-                    s.borrow()
-                        .as_ref()
-                        .map_or((0, 0), |st| (st.drag_dx, st.drag_dy))
-                });
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOPMOST),
-                    cur.x - dx,
-                    cur.y - dy,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
+fn on_move(hwnd: HWND, lparam: LPARAM) {
+    let (x, y) = point(lparam);
+    with(|b| {
+        if let Some((dx, dy)) = b.drag {
+            let mut at = POINT::default();
+            // SAFETY: plain query with a live out-pointer.
+            unsafe { GetCursorPos(&mut at) }.ok()?;
+            b.move_to(at.x + dx, at.y + dy);
+            return Some(());
         }
-        return;
-    }
-    let (need_paint, need_track) = BAR.with(|s| {
-        let mut g = s.borrow_mut();
-        let Some(st) = g.as_mut() else {
-            return (false, false);
-        };
-        let next = hit_test(&st.layout.buttons, x, y);
-        let changed = st.view.hover_idx != next;
-        st.view.hover_idx = next;
-        if changed {
-            if let Some(btn) = next.and_then(|i| st.layout.buttons.get(i)) {
-                st.tip.show_for(hwnd, btn.rect, st.dpi, &btn.tooltip);
-            } else {
-                st.tip.hide();
-            }
+        let now = Instant::now();
+        let p = b.plate(hwnd)?;
+        let at = p.at(x, y, now);
+        p.motion.point(Some(at), &p.sheet, now);
+        // A mouse reports far more often than the screen shows anything.
+        let since = now.saturating_duration_since(MOVED.get().unwrap_or(now - MOVE_PACE));
+        if since >= MOVE_PACE {
+            MOVED.set(Some(now));
+            b.step();
+        } else {
+            let rest = (MOVE_PACE - since).as_millis() as u32 + 1;
+            // SAFETY: a timer on our own window; the next step sets it anew.
+            unsafe { SetTimer(Some(b.bar.win.0), MOVE_TIMER, rest, None) };
         }
-        let track = !st.tracking_leave;
-        st.tracking_leave = true;
-        (changed, track)
+        Some(())
     });
-    if need_track {
-        let mut tme = TRACKMOUSEEVENT {
-            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-            dwFlags: TME_LEAVE,
-            hwndTrack: hwnd,
-            dwHoverTime: 0,
-        };
-        // SAFETY: live struct for this window.
-        let _ = unsafe { TrackMouseEvent(&mut tme) };
-    }
-    if need_paint {
-        // SAFETY: invalidate our own window.
-        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-    }
+    let mut leave = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    // SAFETY: live struct for this window.
+    let _ = unsafe { TrackMouseEvent(&mut leave) };
 }
 
-fn on_lbutton_down(hwnd: HWND, lparam: LPARAM) {
-    let (x, y) = pt_in(lparam);
-    let mut cur = POINT::default();
-    let mut rc = RECT::default();
-    // SAFETY: querying cursor + window rect and capturing mouse on this window.
-    unsafe {
-        let _ = GetCursorPos(&mut cur);
-        let _ = GetWindowRect(hwnd, &mut rc);
-        SetCapture(hwnd);
-    }
-    BAR.with(|s| {
-        if let Some(st) = s.borrow_mut().as_mut() {
-            if let Some(f) = st.fade.take() {
-                f.snap_opaque(hwnd, FADE_TIMER);
-            }
-            st.tip.hide();
-            if let Some(idx) = hit_test(&st.layout.buttons, x, y) {
-                st.pressed_idx = Some(idx);
-                st.dragging = false;
-            } else {
-                st.pressed_idx = None;
-                st.dragging = true;
-                st.drag_dx = cur.x - rc.left;
-                st.drag_dy = cur.y - rc.top;
-            }
+fn on_down(hwnd: HWND, lparam: LPARAM) {
+    // SAFETY: the mouse goes on reporting to our own window until the button is up.
+    unsafe { SetCapture(hwnd) };
+    with(|b| {
+        let hit = part(b, hwnd, lparam).map(|(i, ..)| i);
+        let on_bar = hwnd == b.bar.win.0;
+        let p = b.plate(hwnd)?;
+        if let Some(i) = hit {
+            p.motion.press(i, Instant::now());
+        } else if on_bar {
+            let mut at = POINT::default();
+            // SAFETY: plain query with a live out-pointer.
+            unsafe { GetCursorPos(&mut at) }.ok()?;
+            b.drag = Some((b.bar.middle - at.x, b.bar.top - at.y));
         }
+        b.step();
+        Some(())
     });
 }
 
-fn on_lbutton_up(lparam: LPARAM) {
-    // SAFETY: releasing mouse capture on our own window.
+fn on_up(hwnd: HWND, lparam: LPARAM) {
+    let asked = with(|b| {
+        if b.drag.take().is_some() {
+            b.mend();
+            return None;
+        }
+        let hit = part(b, hwnd, lparam);
+        let p = b.plate(hwnd)?;
+        let held = p.motion.release(Instant::now());
+        b.step();
+        let (i, _, cmd) = hit?;
+        (held == Some(i)).then_some(((b.owner, b.cmd_msg), cmd))
+    });
+    // SAFETY: ends the capture taken in `on_down`.
     let _ = unsafe { ReleaseCapture() };
-    let (x, y) = pt_in(lparam);
-    let fire = BAR.with(|s| {
-        let mut g = s.borrow_mut();
-        let st = g.as_mut()?;
-        st.dragging = false;
-        let idx = st.pressed_idx.take()?;
-        let hit = hit_test(&st.layout.buttons, x, y)?;
-        (hit == idx).then(|| (st.owner, st.cmd_msg, st.layout.buttons[idx].cmd.encode()))
-    });
-    if let Some((owner, msg, code)) = fire {
-        // SAFETY: posting button command to main UI window after dropping borrow.
-        let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(code), LPARAM(0)) };
-    }
-}
-
-fn on_rbutton_up(lparam: LPARAM) {
-    let (x, y) = pt_in(lparam);
-    let fire = BAR.with(|s| {
-        let g = s.borrow();
-        let st = g.as_ref()?;
-        let idx = hit_test(&st.layout.buttons, x, y)?;
-        let cmd = match st.layout.buttons[idx].cmd {
-            BarCmd::ToggleSystemAudio => BarCmd::OpenSystemDevices,
-            BarCmd::ToggleMicAudio => BarCmd::OpenMicDevices,
-            _ => return None,
-        };
-        Some((st.owner, st.cmd_msg, cmd.encode()))
-    });
-    if let Some((owner, msg, code)) = fire {
-        // SAFETY: posting device-list command to main UI window after dropping borrow.
-        let _ = unsafe { PostMessageW(Some(owner), msg, WPARAM(code), LPARAM(0)) };
+    if let Some((to, cmd)) = asked {
+        send(Some(to), cmd.encode());
     }
 }

@@ -68,6 +68,18 @@ impl<'a> Painter<'a> {
         self.transform((0.0, 0.0), 1.0);
     }
 
+    /// Draws `body` only where `area` is.
+    pub fn clipped(&self, area: Area, body: impl FnOnce(&Self)) {
+        // SAFETY: push and pop are paired inside the caller's drawing block.
+        unsafe {
+            self.dc
+                .PushAxisAlignedClip(&area.rect(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+        body(self);
+        // SAFETY: as above.
+        unsafe { self.dc.PopAxisAlignedClip() };
+    }
+
     pub(crate) fn ink(&self, c: Rgba) -> &ID2D1SolidColorBrush {
         let c = [c[0], c[1], c[2], c[3] * self.alpha];
         // SAFETY: plain state change; the brush is used only on this thread.

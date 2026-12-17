@@ -29,7 +29,9 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows_core::Result;
 
+pub use bar_anim::{tip_alpha, TIP_DELAY};
 pub use bar_layer::BarView;
+pub use bar_press::Press;
 pub use viewfinder::SelectionView;
 pub use window::OverlayEvent;
 

@@ -127,7 +127,7 @@ fn make(
         }
         // As in the mock-up, nothing falls under the glass itself.
         dc.BeginDraw();
-        dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_MIN);
+        dc.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
         let hole = dc.CreateSolidColorBrush(&clear, None)?;
         for (a, r) in plates {
             dc.FillRoundedRectangle(&shape(a, *r, 0.0), &hole);
@@ -138,5 +138,43 @@ fn make(
         dc.SetTarget(before.as_ref());
         drawn?;
         Ok((out, area))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::bench::Bench;
+    use super::*;
+
+    #[test]
+    fn glass_look_shadow_falls_around_the_glass_and_never_on_it() {
+        let bench = Bench::new(400, 300);
+        let glass = Area::new(100.0, 100.0, 200.0, 56.0);
+        let mut shadow = Shadow::default();
+        let made = shadow.get(&bench.dc, &[(glass, 28.0)], 1.0);
+        let (bmp, at) = made.expect("shadow");
+        let white = vec![255u8; 400 * 300 * 4];
+        let page = bench.picture(&white);
+        bench.draw(|dc| {
+            // SAFETY: live context between BeginDraw and EndDraw.
+            unsafe {
+                dc.DrawBitmap(&page, None, 1.0, D2D1_INTERPOLATION_MODE_LINEAR, None, None);
+                let to = at.rect();
+                dc.DrawBitmap(
+                    &bmp,
+                    Some(&to),
+                    1.0,
+                    D2D1_INTERPOLATION_MODE_LINEAR,
+                    None,
+                    None,
+                );
+            }
+        });
+        let px = bench.pixels();
+        let light = |x: usize, y: usize| px[(y * 400 + x) * 4];
+        for (x, y) in [(200, 102), (200, 128), (200, 153), (104, 128), (296, 128)] {
+            assert_eq!(light(x, y), 255, "{x},{y} is glass");
+        }
+        assert!(light(200, 165) < 200, "{}", light(200, 165));
     }
 }

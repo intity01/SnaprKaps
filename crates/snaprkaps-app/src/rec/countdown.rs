@@ -7,9 +7,8 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use super::bar_layout::BarPhase;
-use super::countdown_win::{countdown_digit, countdown_seconds, CountdownWin};
-use super::win_util::monitor_work_and_dpi;
+use super::bar_cmd::BarPhase;
+use super::countdown_win::{countdown_digit, countdown_seconds};
 use super::RecordController;
 
 /// What a timer tick means for a running countdown.
@@ -38,7 +37,7 @@ impl RecordController {
         self.bar_win.contains_cursor() || (ok && self.frame_win.target_rect().contains(p))
     }
 
-    /// Starts the 3-2-1 from setup: shows the badge on the target and the digit on the bar.
+    /// Starts the 3-2-1 from setup: the number stands in the middle of the target.
     pub(super) fn begin_countdown(&mut self) {
         if self.view.phase != BarPhase::Setup {
             return;
@@ -47,24 +46,24 @@ impl RecordController {
             self.bar_win.update(self.view.clone());
             return;
         }
-        let target = self.frame_win.target_rect();
-        let (_, dpi) = monitor_work_and_dpi(target);
         // Clear key presses made before the countdown began.
         let _ = (key_hit(VK_ESCAPE.0), key_hit(VK_RETURN.0));
-        let secs = countdown_seconds();
-        // With the countdown off there is no badge; the next tick starts recording.
-        self.countdown_win = (secs > 0)
-            .then(|| CountdownWin::show(self.owner, self.cmd_msg, target, dpi))
-            .flatten();
         self.countdown_t0 = Some(Instant::now());
         self.view.phase = BarPhase::Countdown;
-        self.view.countdown = secs;
-        self.bar_win.update(self.view.clone());
+        // With the countdown off there is nothing to show; the next tick starts recording.
+        if countdown_seconds() > 0 {
+            self.bar_win.update(self.view.clone());
+            self.show_count(countdown_digit(0));
+        }
+    }
+
+    fn show_count(&self, n: Option<u32>) {
+        self.bar_win.count(self.frame_win.target_rect(), n);
     }
 
     /// Back to setup without recording.
     pub(super) fn abort_countdown(&mut self) {
-        self.countdown_win = None;
+        self.show_count(None);
         self.countdown_t0 = None;
         if self.view.phase == BarPhase::Countdown {
             self.view.phase = BarPhase::Setup;
@@ -74,7 +73,7 @@ impl RecordController {
 
     /// Ends the countdown so recording can start now.
     pub(super) fn finish_countdown(&mut self) {
-        self.countdown_win = None;
+        self.show_count(None);
         self.countdown_t0 = None;
         if self.view.phase == BarPhase::Countdown {
             self.view.phase = BarPhase::Setup;
@@ -99,13 +98,7 @@ impl RecordController {
         let elapsed = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
         match countdown_digit(elapsed) {
             Some(d) => {
-                if d != self.view.countdown {
-                    self.view.countdown = d;
-                    self.bar_win.update(self.view.clone());
-                }
-                if let Some(w) = &self.countdown_win {
-                    w.set_digit(d);
-                }
+                self.show_count(Some(d));
                 CountdownStep::None
             }
             None => CountdownStep::Go,
