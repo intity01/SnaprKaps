@@ -6,7 +6,7 @@ use snaprkaps_overlay::Overlay;
 use snaprkaps_settings::Settings;
 
 use super::warm_first_bar;
-use crate::live_bench::{differ, wait, Scene};
+use crate::live_bench::{wait, Scene, QUIET};
 
 #[test]
 #[ignore = "covers the screen for a moment and captures it"]
@@ -22,7 +22,7 @@ fn bar_not_captured_capture_bar() {
         .show(&scene.gpu, &desktop, Some(&bar.4), false)
         .expect("shown");
     wait(500);
-    assert_eq!(differ(&clean, &scene.grab()), 0, "it is in a capture");
+    scene.check_clean(&clean, &[QUIET], "capture bar");
     let seen = scene.control(&[overlay.hwnd()], &clean, "capture");
     overlay.hide();
     assert!(seen[0] > 100_000, "control {seen:?}");

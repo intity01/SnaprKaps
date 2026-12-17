@@ -76,6 +76,27 @@ impl Scene {
             .collect()
     }
 
+    /// A capture must look like `clean` wherever `areas` are. Elsewhere the desktop may live
+    /// its own life: the taskbar shows its previews over the lower edge of the picture.
+    pub fn check_clean(&self, clean: &[u8], areas: &[Rect], name: &str) {
+        let seen = self.grab();
+        let spots: Vec<usize> = areas
+            .iter()
+            .flat_map(|r| changed(clean, &seen, *r))
+            .collect();
+        if !spots.is_empty() {
+            keep(&seen, &format!("leak-{name}"));
+        }
+        let first = spots.first().map(|i| (i % W as usize, i / W as usize));
+        let n = spots.len();
+        assert_eq!(first, None, "{name} is in a capture: {n} pixels, the first");
+    }
+
+    /// Where a window stands in the picture.
+    pub fn area(&self, hwnd: HWND) -> Rect {
+        place(hwnd).relative_to(Point::new(self.rect.left, self.rect.top))
+    }
+
     /// Captures `windows` on purpose, to prove that the check would see them. Returns the
     /// picture and how many of its pixels differ from `clean` inside each window.
     pub fn control(&self, windows: &[HWND], clean: &[u8], name: &str) -> Vec<usize> {
@@ -85,18 +106,8 @@ impl Scene {
         }
         wait(400);
         let seen = self.grab();
-        if let Ok(dir) = std::env::var("SNAPR_PREVIEW") {
-            let file = std::path::Path::new(&dir).join(format!("live-{name}.raw"));
-            std::fs::write(file, &seen).expect("written");
-        }
-        let count = |hwnd: &HWND| {
-            let r = place(*hwnd).relative_to(Point::new(self.rect.left, self.rect.top));
-            let spots = (r.top.max(0)..r.bottom.min(H))
-                .flat_map(|y| (r.left.max(0)..r.right.min(W)).map(move |x| (y * W + x) as usize));
-            spots
-                .filter(|i| seen[i * 4..i * 4 + 4] != clean[i * 4..i * 4 + 4])
-                .count()
-        };
+        keep(&seen, &format!("live-{name}"));
+        let count = |hwnd: &HWND| changed(clean, &seen, self.area(*hwnd)).len();
         windows.iter().map(count).collect()
     }
 }
@@ -108,6 +119,13 @@ impl Drop for Scene {
     }
 }
 
+fn keep(picture: &[u8], name: &str) {
+    if let Ok(dir) = std::env::var("SNAPR_PREVIEW") {
+        let file = std::path::Path::new(&dir).join(format!("{name}.raw"));
+        std::fs::write(file, picture).expect("written");
+    }
+}
+
 /// Where a window stands on the desktop.
 pub fn place(hwnd: HWND) -> Rect {
     let mut r = RECT::default();
@@ -116,10 +134,15 @@ pub fn place(hwnd: HWND) -> Rect {
     Rect::new(r.left, r.top, r.right, r.bottom)
 }
 
-/// How many pixels of two captures are not the same.
-pub fn differ(a: &[u8], b: &[u8]) -> usize {
-    let pairs = a.chunks_exact(4).zip(b.chunks_exact(4));
-    pairs.filter(|(a, b)| a != b).count()
+/// Part of the picture that the taskbar's previews do not reach.
+pub const QUIET: Rect = Rect::new(0, 0, W, H - 100);
+
+/// The pixels inside `r` that are not the same in two captures.
+fn changed(a: &[u8], b: &[u8], r: Rect) -> Vec<usize> {
+    (r.top.max(0)..r.bottom.min(H))
+        .flat_map(|y| (r.left.max(0)..r.right.min(W)).map(move |x| (y * W + x) as usize))
+        .filter(|i| a[i * 4..i * 4 + 4] != b[i * 4..i * 4 + 4])
+        .collect()
 }
 
 /// Lets windows, timers and animations run for `ms`.

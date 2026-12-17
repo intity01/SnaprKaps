@@ -11,6 +11,7 @@
 | A late result of a discarded recording could close the bar of the next one | One slot for results, and no check of which recording it came from | The independent review | Results wait in order, and a discarded one touches no bar. Test `saved_bar_hears_of_every_recording_in_order` covers the order, not the choice of bar |
 | A failed save vanished when the capture hotkey was pressed | "Close the old bar" was written with the saved state in mind only | The independent review | A failed save stays until it is closed |
 | A bar pushed in by a screen edge never went back to its centre | A fix for the first review wrote the limited place over the wanted one | The second review, as a side remark | Two separate values, with a test |
+| The capture check failed now and then | It compared the whole test picture, and the taskbar put its previews over the edge | The full check run, then 25 repeats with the pictures kept | Compare only where the app's windows stand |
 
 ## For next time
 

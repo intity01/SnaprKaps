@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_MOUSEMOVE};
 use super::bar_cmd::{BarPhase, BarViewState, Menu};
 use super::bar_win::{RecBarWin, BAR};
 use super::steps::tests::{in_phase, ready_view, saved_view};
-use crate::live_bench::{differ, place, wait, windows_of, Scene};
+use crate::live_bench::{place, wait, windows_of, Scene, QUIET};
 
 const CLASS: &str = "SnaprKaps.rec.bar";
 
@@ -44,7 +44,7 @@ fn drawn() -> u32 {
 fn bar_not_captured_recording_bar_lists_names_and_number() {
     let scene = Scene::new();
     let clean = scene.grab();
-    assert_eq!(differ(&clean, &scene.grab()), 0, "the scene stands still");
+    scene.check_clean(&clean, &[QUIET], "nothing");
     let video = BarViewState {
         menu: Some(Menu::Video),
         ..ready_view()
@@ -72,7 +72,9 @@ fn bar_not_captured_recording_bar_lists_names_and_number() {
             let mut all = windows.iter().map(|w| middle(place(*w)));
             assert!(all.any(|at| at == middle(target)), "number off the middle");
         }
-        assert_eq!(differ(&clean, &scene.grab()), 0, "{name} is in a capture");
+        let areas: Vec<Rect> = windows.iter().map(|w| scene.area(*w)).collect();
+        assert!(areas.iter().all(|r| r.bottom <= QUIET.bottom), "{areas:?}");
+        scene.check_clean(&clean, &areas, name);
         let seen = scene.control(&windows, &clean, name);
         assert!(seen.iter().all(|n| *n > 2000), "{name}: control {seen:?}");
         drop(bar);

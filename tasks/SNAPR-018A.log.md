@@ -52,3 +52,7 @@ Left as they are: after the graphics device was lost the saved bar shows no firs
 ## Second review (2026-12-17)
 
 Verdict "accept", nothing to fix. One of its remarks was taken up all the same: the fix for a panel at a screen edge had made a bar stay where a wide step pushed it. `Centre` in `rec/motion.rs` now keeps the place the bar wants apart from the place the screen allows, with the test `bar_comes_back_to_its_centre_when_it_narrows_at_an_edge`. That the number of the countdown stands in the middle is checked by the live test `bar_not_captured_`, which the plain test run leaves out.
+
+## The capture check that failed now and then (2026-12-17)
+
+`bar_not_captured_` failed in one full run and in 11 of 25 repeats, also before any bar was open. The saved pictures showed the taskbar's own window previews over the lower edge of the test picture, not the bar. The test now compares where the app's windows stand, and a part the previews do not reach. With the protection switched off on purpose both tests fail (141,926 and 1,064,000 pixels); with it on, 12 of 12 repeats pass. No code of the app changed.
