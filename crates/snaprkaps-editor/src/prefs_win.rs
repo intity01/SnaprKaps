@@ -293,8 +293,8 @@ mod tests {
         let (host, opened) = (crate::fields::tests::host(), (Instant::now(), false));
         let view = PrefsView::open(&gpu, PrefsPage::Settings, host, opened, None).expect("window");
         win::with_inbox(view.hwnd, |ib| ib.dirty = true);
-        // The loop notes the time first and asks after: a later answer is never painted.
-        let now = Some(Instant::now());
-        assert!(view.next_paint() <= now && view.next_paint().is_some());
+        let now = Instant::now(); // the loop notes the time first and asks after
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(view.next_paint().is_some_and(|due| due <= now));
     }
 }
