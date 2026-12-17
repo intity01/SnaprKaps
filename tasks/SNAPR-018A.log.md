@@ -37,7 +37,7 @@
 ## Found on the real screen (2026-12-17)
 
 - The soft shadow was never cut out under the glass: Direct2D's MIN blend ignores a clear brush. On the recording bar, whose shadow lies in a window above the glass, it darkened everything. Cut with COPY now, with a test.
-- The panel's shadow dulled the bar under it: the bar's windows now stand over the panel's.
+- The panel's shadow dulled the bar under it: the bar's windows now stand over the panel's (raised last).
 - The clock of a GIF near its limit was coral words, 3.0:1 over a white page. It is white on the red of "Discard?" now.
 - The bar was drawn once for every report of the mouse. At most 60 times a second now; the sound meter moves 30 times a second.
 - A graphics device of its own cost the bar about 20 MB. It shares the app's.

@@ -134,10 +134,11 @@ impl Bar {
         self.name_side();
         if order {
             // The drawing layer may have come to the front meanwhile.
-            self.bar.raise();
             if let Some(p) = &self.panel {
                 p.raise();
             }
+            // Last, so that the panel's shadow falls behind it.
+            self.bar.raise();
         }
         self.step();
     }
@@ -188,9 +189,6 @@ impl Bar {
         let solid = self.solid.max(MENU_SOLID);
         let mut panel = Plate::new(&self.stage, sheet, &spot, solid, self.animate)?;
         panel.name_below(!above);
-        if above {
-            self.bar.raise(); // The panel's shadow falls behind the bar.
-        }
         Ok(panel)
     }
 
