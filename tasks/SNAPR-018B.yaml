@@ -32,6 +32,9 @@ scope:
     - "crates/snaprkaps-editor/src/frame_preview.rs"
     - "crates/snaprkaps-editor/src/frame_swatches.rs"
     - "crates/snaprkaps-editor/src/library_win.rs"
+    # Added 2026-12-17 with the owner's answer "แก้ทั้งสองจุด" (see the decision log).
+    - "crates/snaprkaps-editor/src/library_cards.rs"
+    - "crates/snaprkaps-editor/src/view.rs"
     - "crates/snaprkaps-editor/src/lib.rs"
     - "crates/snaprkaps-settings/src/labels.rs"
     - "crates/snaprkaps-capture/src/**"

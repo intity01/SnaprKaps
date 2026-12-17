@@ -64,7 +64,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- The Settings and Library windows could stay white and keep one processor core busy on a slow build.
+- The Settings, Library and image editor windows could stay white and keep one processor core busy
+  on a slow build.
+- The Library's button for turning auto-save on names the tab it opens: General.
 
 ### Removed
 

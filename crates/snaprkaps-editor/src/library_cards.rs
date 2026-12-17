@@ -38,7 +38,9 @@ pub(crate) fn draw_empty(
                 "Turn it on and every screenshot shows up here. Clips always do.",
             );
             ui.label(RichText::new(msg).color(tokens::TEXT_2));
-            if ui.button(pick("เปิดตั้งค่า", "Open Files settings")).clicked()
+            if ui
+                .button(pick("เปิดตั้งค่า", "Open General settings"))
+                .clicked()
             {
                 *act = Some(LibraryAction::OpenFileSettings);
             }
