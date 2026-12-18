@@ -12,6 +12,8 @@ pub mod bar;
 pub mod capture_keys;
 pub mod dib;
 pub mod geometry;
+pub mod glass;
+pub mod glass_icon;
 pub mod image;
 pub mod monitor;
 pub mod selection;

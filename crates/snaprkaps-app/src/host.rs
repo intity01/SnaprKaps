@@ -249,7 +249,9 @@ pub fn start_watchdog(owner: HWND, after: std::time::Duration) {
 pub fn exclude_from_capture(hwnd: HWND) {
     #[cfg(not(feature = "record-demo"))]
     // SAFETY: `hwnd` is a live top-level window owned by this process.
-    let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+    if let Err(e) = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) } {
+        crate::applog::error(&format!("a window of the app will show in captures: {e}"));
+    }
     #[cfg(feature = "record-demo")]
     let _ = hwnd;
 }

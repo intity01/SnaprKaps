@@ -1,12 +1,8 @@
 //! Screen-recording overlay coordinator: setup bar, border frame, live ink canvas, and worker.
 
 mod bar_cmd;
-pub mod bar_draw;
-mod bar_gdi;
-mod bar_icons;
-pub mod bar_layout;
-mod bar_meter;
-mod bar_tip;
+mod bar_proc;
+mod bar_state;
 mod bar_win;
 mod controller_cmd;
 mod countdown;
@@ -19,28 +15,45 @@ mod frame_win;
 mod guards;
 mod ink_win;
 mod layered;
+mod motion;
+mod paint;
 mod palette;
+mod panels;
 pub mod picks;
+mod plate;
+mod saved;
+mod sheet;
+mod steps;
+mod win;
 mod win_util;
 
+#[cfg(test)]
+mod live_tests;
+#[cfg(test)]
+mod look_tests;
+#[cfg(test)]
+pub use layered::upload_bgra;
+
+pub use saved::{After, SavedBar};
 pub use win_util::window_rect;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use snaprkaps_capture::Gpu;
 use snaprkaps_core::Rect;
 use snaprkaps_record::{
-    list_audio_devices, AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool,
-    RecordConfig, RecordFormat, RecordOutput, RecordSize, RecordTarget, Recorder,
+    AudioConfig, AudioDevice, AudioDeviceSelection, InkBoard, InkTool, RecordConfig, RecordFormat,
+    RecordOutput, RecordSize, RecordTarget, Recorder,
 };
 use windows::Win32::Foundation::HWND;
 
-use bar_layout::{dock_bar, layout_bar, BarPhase, BarViewState};
+use bar_cmd::{BarPhase, BarViewState};
 use bar_win::RecBarWin;
 use frame_win::RecFrameWin;
 use ink_win::RecInkWin;
-use win_util::{format_target_label, monitor_rect_for, monitor_work_and_dpi, window_display_name};
+use win_util::{format_target_label, monitor_rect_for, window_display_name};
 
 use palette::{FRAME_PAUSED, FRAME_RECORDING, FRAME_SETUP};
 
@@ -66,6 +79,8 @@ pub struct SetupParams {
     pub thai: bool,
     pub monitor_idx: usize,
     pub monitor_count: usize,
+    /// The app's graphics device, for the bar to draw with.
+    pub gpu: Option<Gpu>,
 }
 
 pub struct RecordController {
@@ -84,9 +99,6 @@ pub struct RecordController {
     monitor_count: usize,
     window_name: Option<String>,
     window_hidden: bool,
-    owner: HWND,
-    cmd_msg: u32,
-    countdown_win: Option<countdown_win::CountdownWin>,
     countdown_t0: Option<Instant>,
     last_disk_check: Instant,
     trash_armed_at: Option<Instant>,
@@ -100,8 +112,8 @@ impl RecordController {
         } else {
             p.format.default_fps()
         };
-        let system_device = resolve_device_name(true, &mut p.audio_devices.system_id);
-        let mic_device = resolve_device_name(false, &mut p.audio_devices.mic_id);
+        let system_device = device_pick::resolve_device_name(true, &mut p.audio_devices.system_id);
+        let mic_device = device_pick::resolve_device_name(false, &mut p.audio_devices.mic_id);
         let t0 = Instant::now();
         let ink = Arc::new(Mutex::new(InkBoard::new()));
         let monitor_rect = match p.target {
@@ -147,23 +159,14 @@ impl RecordController {
             tool: InkTool::Pen,
             color_idx: 0,
             thai: p.thai,
-            hover_idx: None,
-            device_menu: None,
-            countdown: 0,
+            window: matches!(p.target, RecordTarget::Window { .. }),
+            menu: None,
+            done: None,
             system_level_milli: 0,
             low_disk: false,
             trash_armed: false,
         };
-        let (work, dpi) = monitor_work_and_dpi(p.rect);
-        let layout = layout_bar(&view, dpi);
-        let (bx, by) = dock_bar(
-            p.rect,
-            work,
-            layout.width,
-            layout.height,
-            (14 * dpi as i32) / 96,
-        );
-        let bar_win = RecBarWin::create(p.owner, p.cmd_msg, bx, by, dpi, view.clone())?;
+        let bar_win = RecBarWin::create((p.owner, p.cmd_msg), p.rect, view.clone(), p.gpu)?;
         let mut ctrl = Self {
             target: p.target,
             output_dir: p.output_dir,
@@ -180,9 +183,6 @@ impl RecordController {
             monitor_count: p.monitor_count,
             window_name,
             window_hidden: false,
-            owner: p.owner,
-            cmd_msg: p.cmd_msg,
-            countdown_win: None,
             countdown_t0: None,
             last_disk_check: Instant::now(),
             trash_armed_at: None,
@@ -198,6 +198,11 @@ impl RecordController {
 
     pub fn is_recording(&self) -> bool {
         self.view.phase == BarPhase::Recording
+    }
+
+    /// The recorder runs, or is writing the clip.
+    pub fn has_started(&self) -> bool {
+        matches!(self.view.phase, BarPhase::Recording | BarPhase::Saving)
     }
 
     pub fn current_format(&self) -> RecordFormat {
@@ -276,25 +281,12 @@ impl RecordController {
     }
 
     pub fn cancel(&mut self) {
-        self.countdown_win = None;
         self.countdown_t0 = None;
         self.ink_win.hide();
         self.frame_win.hide();
-        self.bar_win.hide();
+        self.bar_win.close();
         if let Some(mut rec) = self.recorder.take() {
             rec.cancel();
         }
     }
-}
-
-fn resolve_device_name(loopback: bool, id: &mut Option<String>) -> Option<String> {
-    let target = id.as_deref()?;
-    let found = list_audio_devices(loopback)
-        .into_iter()
-        .find(|d| d.id == target)
-        .map(|d| d.name);
-    if found.is_none() {
-        *id = None;
-    }
-    found
 }

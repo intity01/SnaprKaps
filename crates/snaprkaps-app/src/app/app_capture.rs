@@ -28,7 +28,7 @@ pub fn start_overlay_capture(
     gpu: &mut Option<Gpu>,
     desktop: &Desktop,
     handles: &[snaprkaps_capture::monitors::MonitorHandle],
-    layout: (&BarLayout, u32),
+    layout: &BarLayout,
     animate: bool,
 ) -> windows_core::Result<(Instant, Option<CaptureJob>, Option<Canvas>)> {
     let active_gpu = match gpu.take() {
@@ -39,6 +39,7 @@ pub fn start_overlay_capture(
         overlay.hide();
         overlay.reset();
     }
+    overlay.set_solid(!crate::host::system_transparency());
     #[cfg(not(feature = "record-demo"))]
     {
         let shown = overlay.show(&active_gpu, desktop, Some(layout), animate);
@@ -144,6 +145,7 @@ pub fn ensure_initial_bar<'a>(
                 settings,
                 record_mode,
                 false,
+                None,
             );
             (mon, monitor_count, mode, record_mode, layout)
         })
@@ -161,8 +163,8 @@ pub fn warm_first_bar(
     let mon = bar_monitor(desktop, None);
     let count = desktop.monitors().len();
     let layout =
-        super::bar_view::build_layout(mon, count, mode, known, None, settings, false, false);
-    let _ = overlay.warm_bar(&layout, mon.dpi);
+        super::bar_view::build_layout(mon, count, mode, known, None, settings, false, false, None);
+    let _ = overlay.warm_bar(&layout);
     (mon, count, mode, false, layout)
 }
 
@@ -277,3 +279,7 @@ impl App {
         on_app_icons(self);
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod live_tests;

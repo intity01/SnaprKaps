@@ -10,11 +10,12 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows_core::Result;
 
-use crate::bar_res::BarResources;
+use crate::bar_look::BarLook;
+use crate::labels::Labels;
 use crate::sel_anim::RectF;
 use crate::viewfinder::{draw_viewfinder, ViewfinderBrushes};
 
-const DIM_MAX_ALPHA: f32 = 0.55;
+pub const DIM_MAX_ALPHA: f32 = 0.55;
 pub const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
     r: 0.0,
     g: 0.0,
@@ -37,10 +38,10 @@ pub struct Pipeline {
     pub visual: IDCompositionVisual,
     pub swapchain: IDXGISwapChain1,
     pub dc: ID2D1DeviceContext,
-    pub target_bmp: ID2D1Bitmap1,
     pub dim: ID2D1SolidColorBrush,
     pub vf: ViewfinderBrushes,
-    pub bar_res: BarResources,
+    pub labels: Labels,
+    pub look: BarLook,
 }
 
 pub fn rect_f(r: Rect) -> D2D_RECT_F {
@@ -116,17 +117,18 @@ pub fn create_pipeline(gpu: &Gpu, hwnd: HWND, width: u32, height: u32) -> Result
         };
         let dim = dc.CreateSolidColorBrush(&dim_col, None)?;
         let vf = ViewfinderBrushes::new(&dc)?;
-        let bar_res = BarResources::new(&dc)?;
+        let labels = Labels::new()?;
+        let look = BarLook::new(&dc)?;
         Ok(Pipeline {
             dcomp,
             target_comp,
             visual,
             swapchain,
             dc,
-            target_bmp,
             dim,
             vf,
-            bar_res,
+            labels,
+            look,
         })
     }
 }
@@ -138,7 +140,7 @@ pub fn create_pipeline(gpu: &Gpu, hwnd: HWND, width: u32, height: u32) -> Result
 pub unsafe fn paint_dim_and_viewfinder(
     dc: &ID2D1DeviceContext,
     dim: &ID2D1SolidColorBrush,
-    bar_res: &mut BarResources,
+    labels: &mut Labels,
     vf: &ViewfinderBrushes,
     full: Rect,
     alpha: f32,
@@ -152,7 +154,7 @@ pub unsafe fn paint_dim_and_viewfinder(
             None => dc.FillRectangle(&rect_f(full), dim),
             Some(s) if s.whole_screen => {
                 dc.FillRectangle(&rect_f(full), dim);
-                draw_viewfinder(dc, bar_res, vf, s, screen, alpha);
+                draw_viewfinder(dc, labels, vf, s, screen, alpha);
             }
             Some(s) => {
                 let hole = Rect::new(
@@ -171,7 +173,7 @@ pub unsafe fn paint_dim_and_viewfinder(
                         dc.FillRectangle(&rect_f(band), dim);
                     }
                 }
-                draw_viewfinder(dc, bar_res, vf, s, screen, alpha);
+                draw_viewfinder(dc, labels, vf, s, screen, alpha);
             }
         }
         dim.SetOpacity(1.0);

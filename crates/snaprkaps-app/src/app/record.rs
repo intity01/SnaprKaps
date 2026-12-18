@@ -1,32 +1,17 @@
-//! Recording flow: entry hotkeys, region/window handoff, control bar commands, and delivery.
-
-use std::sync::Mutex;
+//! Recording flow: entry hotkeys and region/window handoff. What follows is in `record_end`.
 
 use snaprkaps_capture::monitors;
 use snaprkaps_core::{Desktop, Point, Rect};
-use snaprkaps_record::{even_dimensions, RecordOutput, RecordTarget};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindow, PostMessageW};
+use snaprkaps_record::{even_dimensions, RecordTarget};
+use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindow};
 
 use super::bar_flow::rebuild_and_draw;
 use super::record_devices::{load_audio_devices, save_audio_devices};
-use super::{trim_memory, App};
+use super::App;
 use crate::rec::picks::{load_bar_picks, save_bar_picks, BarPicks};
-use crate::rec::{window_rect, Action, RecordController, SetupParams};
+use crate::rec::{window_rect, RecordController, SetupParams};
 use crate::{config, host};
-
-static RECORD_DONE: Mutex<Option<Result<RecordOutput, String>>> = Mutex::new(None);
-fn record_done_hook(owner: HWND) -> impl FnOnce(Result<RecordOutput, String>) + Send + 'static {
-    let raw = owner.0 as isize;
-    move |res| {
-        if let Ok(mut g) = RECORD_DONE.lock() {
-            *g = Some(res);
-        }
-        let hwnd = HWND(raw as *mut core::ffi::c_void);
-        // SAFETY: PostMessageW is thread-safe; wakes UI thread when encoding finishes.
-        let _ = unsafe { PostMessageW(Some(hwnd), host::WM_RECORD_DONE, WPARAM(0), LPARAM(0)) };
-    }
-}
 
 impl App {
     pub fn is_recording(&self) -> bool {
@@ -161,6 +146,7 @@ impl App {
         monitor_count: usize,
     ) {
         self.cancel_recording();
+        self.saved = None;
         let dir = config::clips_folder(&self.settings);
         let thai = host::thai_ui();
         let picks = load_bar_picks();
@@ -179,6 +165,7 @@ impl App {
             thai,
             monitor_idx,
             monitor_count,
+            gpu: self.gpu.clone(),
         }) {
             Ok(ctrl) => self.record = Some(ctrl),
             Err(e) => self.show_record_notice(
@@ -201,99 +188,10 @@ impl App {
         });
     }
 
-    pub fn on_record_cmd(&mut self, raw: usize) {
-        let Some(ctrl) = self.record.as_mut() else {
-            return;
-        };
-        let done_hook = record_done_hook(self.owner);
-        match ctrl.handle_raw_cmd(raw, done_hook) {
-            Action::None => {}
-            Action::Cancelled => {
-                if let Some(ctrl) = self.record.take() {
-                    self.remember_bar_picks(&ctrl);
-                }
-                trim_memory();
-            }
-            Action::Reselect => {
-                if let Some(ctrl) = self.record.take() {
-                    self.remember_bar_picks(&ctrl);
-                }
-                trim_memory();
-                self.begin_record();
-            }
-        }
-    }
-
-    pub fn stop_recording(&mut self) {
-        if let Some(ctrl) = self.record.as_mut() {
-            ctrl.stop();
-        }
-    }
-
-    fn cancel_recording(&mut self) {
-        if let Some(mut ctrl) = self.record.take() {
-            self.remember_bar_picks(&ctrl);
-            ctrl.cancel();
-            trim_memory();
-        }
-    }
-
-    pub fn on_record_done(&mut self) {
-        let res = RECORD_DONE.lock().ok().and_then(|mut g| g.take());
-        if let Some(ctrl) = self.record.take() {
-            self.remember_bar_picks(&ctrl);
-        }
-        trim_memory();
-        let Some(res) = res else { return };
-        match res {
-            Ok(out) => {
-                log_recording(&out);
-                if let Err(e) = snaprkaps_clipboard::copy_file(self.owner, &out.path) {
-                    host::warn_async(format!(
-                        "{}: {e}",
-                        host::pick(
-                            "คัดลอกไฟล์วิดีโอลงคลิปบอร์ดไม่ได้",
-                            "Could not copy video file to clipboard"
-                        )
-                    ));
-                }
-                let mut at = POINT::default();
-                // SAFETY: plain query with live pointer.
-                let _ = unsafe { GetCursorPos(&mut at) };
-                let click = self.settings.record.notice_click;
-                self.toast.show_saved(out.thumbnail, out.path, at, click);
-            }
-            Err(msg) if msg == "Recording cancelled" => {}
-            Err(msg) => self.show_record_notice(
-                host::pick("บันทึกหน้าจอไม่สำเร็จ", "Screen recording failed"),
-                &crate::toast::with_next_step(&msg),
-            ),
-        }
-    }
-
-    fn show_record_notice(&self, title: &str, body: &str) {
+    pub(super) fn show_record_notice(&self, title: &str, body: &str) {
         let mut at = POINT::default();
         // SAFETY: plain cursor query.
         let _ = unsafe { GetCursorPos(&mut at) };
         self.toast.show_notice(title, body, at);
     }
-}
-
-/// One log line per finished recording: what was actually written (no file or window names).
-fn log_recording(out: &RecordOutput) {
-    let encoder = match out.hardware_encoder {
-        Some(true) => "hardware H.264",
-        Some(false) => "software H.264",
-        None => "gif",
-    };
-    crate::applog::info(&format!(
-        "recorded {:?} {}x{} {} fps, {encoder}, {} frames, {} dropped, {} ms",
-        out.format,
-        out.size.0,
-        out.size.1,
-        out.fps,
-        out.frames,
-        out.dropped_frames,
-        out.duration_ms
-    ));
 }

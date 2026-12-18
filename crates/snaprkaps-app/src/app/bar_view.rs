@@ -23,6 +23,7 @@ pub fn build_layout(
     settings: &Settings,
     record_mode: bool,
     ocr_mode: bool,
+    at: Option<Point>,
 ) -> BarLayout {
     let popup_ref = popup.map(|(k, r)| (k, *r));
     let k = &settings.bar_keys;
@@ -47,11 +48,6 @@ pub fn build_layout(
     } else {
         "Record MP4 / GIF"
     };
-    let rec_label = if rec_key.is_empty() {
-        rec_name.to_string()
-    } else {
-        format!("{rec_name} ({rec_key})")
-    };
     let ocr_label = if thai {
         "คัดลอกข้อความ (OCR)"
     } else {
@@ -61,7 +57,8 @@ pub fn build_layout(
         BarItem {
             id: RECORD_BTN_ID,
             icon: BarIcon::Record,
-            label: rec_label,
+            label: rec_name.to_string(),
+            key: rec_key,
             monogram: None,
             exe_name: None,
             window_count: 0,
@@ -73,6 +70,7 @@ pub fn build_layout(
             id: OCR_BTN_ID,
             icon: BarIcon::Ocr,
             label: ocr_label.to_string(),
+            key: String::new(),
             monogram: None,
             exe_name: None,
             window_count: 0,
@@ -99,6 +97,7 @@ pub fn build_layout(
                 bottom: settings.bar.bottom,
                 merge_monitors: settings.bar.merge_monitors,
                 hint: settings.bar.hint,
+                at,
             },
             keys: &keys,
             extra_items: &extra,
@@ -131,7 +130,6 @@ pub(super) fn bar_view<'a>(s: &'a Session, settings: &Settings) -> Option<BarVie
     let visible = !s.bar_hidden && !s.selection.is_dragging();
     visible.then_some(BarView {
         layout: &s.bar_layout,
-        dpi: s.bar_monitor.dpi,
         hover: s.bar_hover,
         dim_idle: settings.bar.dim_idle,
         animate: s.bar_animate,

@@ -1,24 +1,29 @@
-//! The setup bar's audio-device list (open, pick, close on Esc or an outside click) and Esc
-//! to cancel setup.
+//! The lists over the setup bar (open, pick, close on Esc or an outside click) and Esc to
+//! cancel setup.
 
 use snaprkaps_record::{list_audio_devices, AudioDevice};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_LBUTTON};
 
-use super::bar_layout::{BarPhase, DeviceMenu};
+use super::bar_cmd::{BarPhase, DeviceMenu, Menu};
 use super::countdown::key_hit;
 use super::RecordController;
 
 impl RecordController {
+    /// Opens or closes the list of sizes and frame rates.
+    pub(super) fn toggle_video_menu(&mut self) {
+        self.view.menu = match self.view.menu {
+            Some(Menu::Video) => None,
+            _ => Some(Menu::Video),
+        };
+        // Forget clicks made before the list opened.
+        let _ = key_hit(VK_LBUTTON.0);
+    }
+
     /// Opens the device list for desktop audio (`loopback`) or the mic; closes it if that list
     /// is already open.
     pub(super) fn toggle_device_menu(&mut self, loopback: bool) {
-        if self
-            .view
-            .device_menu
-            .as_ref()
-            .is_some_and(|m| m.loopback == loopback)
-        {
-            self.view.device_menu = None;
+        if matches!(&self.view.menu, Some(Menu::Devices(m)) if m.loopback == loopback) {
+            self.view.menu = None;
             return;
         }
         // Forget clicks made before the list opened.
@@ -29,17 +34,17 @@ impl RecordController {
         } else {
             self.audio_devices.mic_id.as_deref()
         };
-        self.view.device_menu = Some(DeviceMenu {
+        self.view.menu = Some(Menu::Devices(DeviceMenu {
             loopback,
             names: devices.iter().map(|d| d.name.clone()).collect(),
             selected: selected_index(&devices, current),
-        });
+        }));
         self.menu_devices = devices;
     }
 
     /// Applies row `idx` of the open list (0 = Windows default) and closes the list.
     pub(super) fn pick_device(&mut self, idx: usize) {
-        let Some(menu) = self.view.device_menu.take() else {
+        let Some(Menu::Devices(menu)) = self.view.menu.take() else {
             return;
         };
         let devices = std::mem::take(&mut self.menu_devices);
@@ -60,24 +65,21 @@ impl RecordController {
 
 impl RecordController {
     /// Timer-tick keys during setup. Esc (with the pointer on the bar or the recording area)
-    /// closes an open device list, otherwise it asks to cancel (returns true); a click outside
+    /// closes an open list, otherwise it asks to cancel (returns true); a click outside
     /// the bar closes the list.
     pub(super) fn setup_tick(&mut self) -> bool {
         if self.view.phase != BarPhase::Setup {
             return false;
         }
         if key_hit(VK_ESCAPE.0) && self.pointer_on_capture() {
-            if self.view.device_menu.take().is_none() {
+            if self.view.menu.take().is_none() {
                 return true;
             }
             self.bar_win.update(self.view.clone());
             return false;
         }
-        if self.view.device_menu.is_some()
-            && key_hit(VK_LBUTTON.0)
-            && !self.bar_win.contains_cursor()
-        {
-            self.view.device_menu = None;
+        if self.view.menu.is_some() && key_hit(VK_LBUTTON.0) && !self.bar_win.contains_cursor() {
+            self.view.menu = None;
             self.bar_win.update(self.view.clone());
         }
         false
@@ -87,6 +89,19 @@ impl RecordController {
 fn selected_index(devices: &[AudioDevice], current: Option<&str>) -> Option<usize> {
     let id = current?;
     devices.iter().position(|d| d.id == id)
+}
+
+/// The device with this id, by name; the id is dropped if it is not there any more.
+pub(super) fn resolve_device_name(loopback: bool, id: &mut Option<String>) -> Option<String> {
+    let target = id.as_deref()?;
+    let found = list_audio_devices(loopback)
+        .into_iter()
+        .find(|d| d.id == target)
+        .map(|d| d.name);
+    if found.is_none() {
+        *id = None;
+    }
+    found
 }
 
 #[cfg(test)]

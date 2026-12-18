@@ -1,6 +1,5 @@
 //! Item builders and popup placement for `bar.rs`.
 
-use super::label::with_key;
 use crate::apps_list::AppGroup;
 use crate::bar::{BarAction, BarIcon, BarInput, BarItem, PopupKind};
 use crate::geometry::Rect;
@@ -11,6 +10,7 @@ fn button(id: u32, icon: BarIcon, label: String, action: BarAction) -> BarItem {
         id,
         icon,
         label,
+        key: String::new(),
         monogram: None,
         exe_name: None,
         window_count: 0,
@@ -36,14 +36,9 @@ pub(crate) fn all_screens_name(thai: bool) -> &'static str {
     }
 }
 
-/// The screen's name with its shortcut, for the screens that have one.
-pub(crate) fn screen_label(input: &BarInput<'_>, idx: usize) -> String {
-    let key = input.keys.screens.get(idx).map_or("", String::as_str);
-    with_key(&screen_name(input.thai, idx), key)
-}
-
-pub(crate) fn all_screens_label(input: &BarInput<'_>) -> String {
-    with_key(all_screens_name(input.thai), &input.keys.all_screens)
+/// The shortcut for a screen; the screens past the fourth have none.
+pub(crate) fn screen_key(input: &BarInput<'_>, idx: usize) -> String {
+    input.keys.screens.get(idx).cloned().unwrap_or_default()
 }
 
 pub(crate) fn screen_number(idx: usize) -> u8 {
@@ -81,8 +76,9 @@ pub(crate) fn static_items(
     ]
     .into_iter()
     .map(|(id, icon, mode, (th, en), key)| {
-        let name = with_key(if thai { th } else { en }, key);
+        let name = if thai { th } else { en }.to_string();
         BarItem {
+            key: key.clone(),
             active: input.mode == mode,
             ..button(id, icon, name, BarAction::SetMode(mode))
         }
@@ -108,20 +104,24 @@ pub(crate) fn static_items(
         for idx in 0..input.monitor_count {
             out.push(BarItem {
                 separator_before: idx == 0,
+                key: screen_key(input, idx),
                 ..button(
                     10 + idx as u32,
                     BarIcon::Screen(screen_number(idx)),
-                    screen_label(input, idx),
+                    screen_name(thai, idx),
                     BarAction::CaptureMonitor(idx),
                 )
             });
         }
-        out.push(button(
-            99,
-            BarIcon::AllScreens,
-            all_screens_label(input),
-            BarAction::CaptureAllMonitors,
-        ));
+        out.push(BarItem {
+            key: keys.all_screens.clone(),
+            ..button(
+                99,
+                BarIcon::AllScreens,
+                all_screens_name(thai).into(),
+                BarAction::CaptureAllMonitors,
+            )
+        });
     }
     out
 }
@@ -135,12 +135,8 @@ pub(crate) fn trailing_items(input: &BarInput<'_>) -> Vec<BarItem> {
     };
     out.push(BarItem {
         separator_before: true,
-        ..button(
-            900,
-            BarIcon::Close,
-            with_key(name, &input.keys.cancel),
-            BarAction::Close,
-        )
+        key: input.keys.cancel.clone(),
+        ..button(900, BarIcon::Close, name.into(), BarAction::Close)
     });
     out
 }
@@ -157,8 +153,8 @@ pub(crate) fn app_item(input: &BarInput<'_>, slot: usize, g: &AppGroup) -> Optio
             name.push_str(&format!(" · {n} windows"));
         }
     }
-    let key = input.keys.apps.get(slot).map_or("", String::as_str);
     Some(BarItem {
+        key: input.keys.apps.get(slot).cloned().unwrap_or_default(),
         monogram: monogram(&g.display_name),
         exe_name: Some(g.exe_name.clone()),
         window_count: g.windows.len(),
@@ -166,7 +162,7 @@ pub(crate) fn app_item(input: &BarInput<'_>, slot: usize, g: &AppGroup) -> Optio
         ..button(
             100 + slot as u32,
             BarIcon::App,
-            with_key(&name, key),
+            name,
             BarAction::CaptureApp {
                 exe_name: g.exe_name.clone(),
                 hwnd: top.hwnd,

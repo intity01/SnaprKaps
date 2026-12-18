@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use snaprkaps_record::{free_disk_bytes, must_stop_recording, too_little_to_start, RecordFormat};
 
-use super::bar_layout::live_row::GIF_MAX_MS;
-use super::bar_layout::BarPhase;
+use super::bar_cmd::BarPhase;
+use super::steps::GIF_MAX_MS;
 use super::{Action, RecordController};
 
 /// How often free space is checked while recording.

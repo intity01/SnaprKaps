@@ -24,3 +24,6 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-12-15 | [Mica shows behind an HWND blt-model swap chain (DXGI_SWAP_EFFECT_DISCARD) after DwmEnableBlurBehi...](2026-12-15-mica-shows-behind-an-hwnd-blt-model-swap-chain-d.md) | SNAPR-017 | dwm, ui |
 | 2026-12-15 | [Compare a built UI with its picked mock-up as two pictures side by side, not with the direction text](2026-12-15-compare-a-built-ui-with-its-picked-mock-up-as-tw.md) | SNAPR-017 | ui, design, review |
 | 2026-12-16 | [egui Slider fixed_decimals rounds the stored value when the slider is merely drawn; use max_decim...](2026-12-16-egui-slider-fixed-decimals-rounds-the-stored-val.md) | SNAPR-018B | egui, ui, settings |
+| 2026-12-17 | [Direct2D MIN blend with a transparent brush changes nothing; cut a hole with COPY blend](2026-12-17-direct2d-min-blend-with-a-transparent-brush-chan.md) | SNAPR-018A | direct2d, shadow |
+| 2026-12-17 | [A Direct3D device of its own costs a window about 18 MB of private memory; share the app's](2026-12-17-a-direct3d-device-of-its-own-costs-a-window-abou.md) | SNAPR-018A | memory, direct3d |
+| 2026-12-17 | [Only a screen capture with WDA_NONE shows window order and shadows of a layered live window; offl...](2026-12-17-only-a-screen-capture-with-wda-none-shows-window.md) | SNAPR-018A | testing, win32 |

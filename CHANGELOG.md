@@ -32,6 +32,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The recording bar's picks are also kept when SnaprKaps is closed while the bar is open.
 - If Windows cannot start the recording thread, the recording now ends with an error instead of
   leaving the bar stuck.
+- **New look for the capture bar and the recording bar**: one clear piece of glass with line icons,
+  a light key on the chosen mode, and names with their shortcut. Solid when Windows transparency
+  effects are off; no movement when Windows animations are off.
+- On the capture bar, **Record** and **Copy text** stay lit after a press, and the hint says
+  what to do next, for example "Drag over the area to record".
+- **Recording bar**: size and frame rate share one list, the countdown has "Cancel" and "Start now"
+  with the number in the middle of the area, and a sound meter runs while recording.
+- **After a recording** the bar itself says "Clip saved", with the first frame, Open folder and
+  Open, and goes away after 8 seconds. When saving fails it says what to do and stays until closed.
 - **Settings** has six tabs along the top (Capture, Record, Editor, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
   Reset all shortcuts can be undone until you set another shortcut or close the window.

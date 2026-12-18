@@ -1,22 +1,20 @@
-//! The 3-2-1 badge shown centred on the target before recording starts. It is excluded from
-//! capture, and a click on it starts recording at once.
+//! The big number in the middle of the area while the countdown runs. The mouse goes through
+//! it and no capture holds it; "Start now" is on the bar.
 
-use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Once;
 
 use snaprkaps_core::Rect;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows_core::w;
+use snaprkaps_overlay::glass::Area;
+use snaprkaps_overlay::live::{Pane, Stage};
+use windows_core::Result;
 
-use super::bar_gdi::{draw_text, fill_solid, ACCENT_YELLOW, BG_SURFACE};
-use super::bar_layout::{scale_px, BarCmd};
+use super::plate::even;
+use super::win::Win;
 
 /// Countdown length in seconds (Settings > Record > Countdown: 0 = off, 3 or 5).
 static COUNTDOWN_S: AtomicU32 = AtomicU32::new(3);
+/// Box of the number with its shadow, in logical pixels.
+const SIDE: f32 = 260.0;
 
 /// Sets the countdown length for the next recordings.
 pub fn set_countdown_seconds(s: u32) {
@@ -37,132 +35,56 @@ fn digit_for(total_ms: u64, elapsed_ms: u64) -> Option<u32> {
     (elapsed_ms < total_ms).then(|| ((total_ms - elapsed_ms).div_ceil(1000)) as u32)
 }
 
-thread_local! {
-    static DIGIT: Cell<u32> = const { Cell::new(3) };
-    static TARGET: Cell<(isize, u32)> = const { Cell::new((0, 0)) };
+/// Pixels per logical pixel for the number: the screen's scaling, less in a small area.
+fn size_in(target: Rect, scale: f32) -> f32 {
+    let room = target.width().min(target.height()).max(48) as f32;
+    scale.min(room * 1.2 / SIDE)
 }
 
-fn ensure_class() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        // SAFETY: static class registration for the countdown badge.
-        unsafe {
-            if let Ok(inst) = GetModuleHandleW(None) {
-                let wc = WNDCLASSEXW {
-                    cbSize: size_of::<WNDCLASSEXW>() as u32,
-                    lpfnWndProc: Some(wndproc),
-                    hInstance: inst.into(),
-                    hCursor: LoadCursorW(None, IDC_HAND).unwrap_or_default(),
-                    lpszClassName: w!("SnaprKaps.rec.countdown"),
-                    ..Default::default()
-                };
-                RegisterClassExW(&wc);
-            }
-        }
-    });
+pub struct Digit {
+    pane: Pane,
+    win: Win,
+    scale: f32,
+    shown: Option<u32>,
 }
 
-pub struct CountdownWin {
-    hwnd: HWND,
-}
-
-impl CountdownWin {
-    /// Shows the badge centred on `target` with the first digit.
-    pub fn show(owner: HWND, cmd_msg: u32, target: Rect, dpi: u32) -> Option<Self> {
-        ensure_class();
-        let size = scale_px(132, dpi);
-        let x = target.left + (target.width() - size) / 2;
-        let y = target.top + (target.height() - size) / 2;
-        DIGIT.with(|d| d.set(3));
-        TARGET.with(|t| t.set((owner.0 as isize, cmd_msg)));
-        // SAFETY: creating, shaping and showing our own non-activating topmost popup.
-        let hwnd = unsafe {
-            let inst = GetModuleHandleW(None).ok()?.into();
-            let hwnd = CreateWindowExW(
-                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                w!("SnaprKaps.rec.countdown"),
-                w!("SnaprKaps Countdown"),
-                WS_POPUP,
-                x,
-                y,
-                size,
-                size,
-                None,
-                None,
-                Some(inst),
-                None,
-            )
-            .ok()?;
-            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 235, LWA_ALPHA);
-            let radius = scale_px(28, dpi);
-            let rgn = CreateRoundRectRgn(0, 0, size + 1, size + 1, radius, radius);
-            // The system owns the region after SetWindowRgn.
-            let _ = SetWindowRgn(hwnd, Some(rgn), false);
-            hwnd
-        };
-        crate::host::exclude_from_capture(hwnd);
-        // SAFETY: showing our own window without activating it.
-        let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
-        Some(Self { hwnd })
+impl Digit {
+    pub fn new(stage: &Stage, target: Rect, scale: f32) -> Result<Self> {
+        let scale = size_in(target, scale);
+        let side = even(SIDE * scale);
+        let (x, y) = (
+            target.left + (target.width() - side) / 2,
+            target.top + (target.height() - side) / 2,
+        );
+        let win = Win::new(Rect::from_size(x, y, side, side), true)?;
+        let pane = stage.pane(win.0, (side, side), false)?;
+        Ok(Self {
+            win,
+            pane,
+            scale,
+            shown: None,
+        })
     }
 
-    /// Updates the digit, repainting only when it changes.
-    pub fn set_digit(&self, digit: u32) {
-        if DIGIT.with(|d| d.replace(digit)) != digit {
-            // SAFETY: invalidating our own live window.
-            let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+    /// Shows `n`; draws only when it is another number.
+    pub fn set(&mut self, stage: &Stage, n: u32) -> Result<()> {
+        if self.shown == Some(n) {
+            return Ok(());
         }
-    }
-}
-
-impl Drop for CountdownWin {
-    fn drop(&mut self) {
-        // SAFETY: destroying our own window on the UI thread that created it.
-        let _ = unsafe { DestroyWindow(self.hwnd) };
-    }
-}
-
-extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match msg {
-        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_ERASEBKGND => return LRESULT(1),
-        WM_PAINT => {
-            let mut ps = PAINTSTRUCT::default();
-            let mut rc = RECT::default();
-            // SAFETY: painting our own window between BeginPaint and EndPaint.
-            unsafe {
-                let hdc = BeginPaint(hwnd, &mut ps);
-                let _ = GetClientRect(hwnd, &mut rc);
-                fill_solid(hdc, rc, BG_SURFACE);
-                SetBkMode(hdc, TRANSPARENT);
-                let digit = DIGIT.with(Cell::get).to_string();
-                let px = (rc.bottom - rc.top) * 6 / 10;
-                draw_text(hdc, &digit, &mut rc, px, 700, ACCENT_YELLOW, "Segoe UI");
-                let _ = EndPaint(hwnd, &ps);
-            }
+        let picture = stage.digit(&n.to_string(), SIDE, self.scale)?;
+        self.pane.draw(stage, self.scale, |p| {
+            p.picture(&picture, Area::new(0.0, 0.0, SIDE, SIDE), true);
+        })?;
+        if self.shown.replace(n).is_none() {
+            self.win.show();
         }
-        WM_LBUTTONUP => {
-            let (owner, cmd_msg) = TARGET.with(Cell::get);
-            let owner = HWND(owner as *mut _);
-            // SAFETY: posting the start command to the main UI window.
-            let _ = unsafe {
-                PostMessageW(
-                    Some(owner),
-                    cmd_msg,
-                    WPARAM(BarCmd::Start.encode()),
-                    LPARAM(0),
-                )
-            };
-        }
-        // SAFETY: default handling for everything else.
-        _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+        Ok(())
     }
-    LRESULT(0)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{countdown_digit, digit_for};
+    use super::*;
 
     #[test]
     fn counts_three_two_one_then_ends() {
@@ -179,5 +101,12 @@ mod tests {
         assert_eq!(digit_for(5000, 0), Some(5));
         assert_eq!(digit_for(5000, 4999), Some(1));
         assert_eq!(digit_for(0, 0), None, "off starts at once");
+    }
+
+    #[test]
+    fn rec_bar_steps_countdown_number_fits_a_small_area() {
+        assert_eq!(size_in(Rect::from_size(0, 0, 1920, 1080), 1.5), 1.5);
+        let small = size_in(Rect::from_size(0, 0, 400, 100), 1.5);
+        assert!(150.0 * small < 100.0, "{small}");
     }
 }

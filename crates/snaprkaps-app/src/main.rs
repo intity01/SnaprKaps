@@ -20,6 +20,8 @@ mod host_ui;
 mod hotkey;
 #[cfg(windows)]
 mod legacy_proc;
+#[cfg(all(test, windows))]
+mod live_bench;
 #[cfg(windows)]
 mod migrate;
 #[cfg(windows)]

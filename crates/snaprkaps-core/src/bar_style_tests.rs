@@ -52,27 +52,29 @@ fn many_apps(n: usize) -> Vec<AppGroup> {
 #[test]
 fn buttons_are_square_icons_whose_tooltips_name_the_shortcut() {
     let l = build(2, &many_apps(2), BarStyle::default(), None);
-    assert!(l
+    assert!(
+        l.items
+            .iter()
+            .all(|(it, r)| r.height() == 40
+                && r.width() == if place::is_choice(it) { 46 } else { 40 })
+    );
+    let tips: Vec<(BarIcon, &str, &str)> = l
         .items
         .iter()
-        .all(|(_, r)| r.width() == 32 && r.height() == 32));
-    let tips: Vec<(BarIcon, &str)> = l
-        .items
-        .iter()
-        .map(|(i, _)| (i.icon, i.label.as_str()))
+        .map(|(i, _)| (i.icon, i.label.as_str(), i.key.as_str()))
         .collect();
     assert_eq!(
         tips,
         vec![
-            (BarIcon::Region, "Region (1)"),
-            (BarIcon::Window, "Window (2)"),
-            (BarIcon::Fullscreen, "Full screen (3)"),
-            (BarIcon::Screen(1), "Capture screen 1"),
-            (BarIcon::Screen(2), "Capture screen 2"),
-            (BarIcon::AllScreens, "Capture all screens"),
-            (BarIcon::App, "App0 (4)"),
-            (BarIcon::App, "App1 · 2 windows (5)"),
-            (BarIcon::Close, "Cancel (Esc)"),
+            (BarIcon::Region, "Region", "1"),
+            (BarIcon::Window, "Window", "2"),
+            (BarIcon::Fullscreen, "Full screen", "3"),
+            (BarIcon::Screen(1), "Capture screen 1", ""),
+            (BarIcon::Screen(2), "Capture screen 2", ""),
+            (BarIcon::AllScreens, "Capture all screens", ""),
+            (BarIcon::App, "App0", "4"),
+            (BarIcon::App, "App1 · 2 windows", "5"),
+            (BarIcon::Close, "Cancel", "Esc"),
         ]
     );
 }
@@ -173,4 +175,44 @@ fn labels_never_leave_the_monitor() {
         assert!(r.top >= l.bar_rect.bottom);
     }
     assert!(place_label(&l, l.bar_rect, 5000, 24).width() <= 1920);
+}
+
+#[test]
+fn capture_bar_items_start_with_the_bear_and_share_one_track() {
+    let l = build(2, &many_apps(3), BarStyle::default(), None);
+    assert_eq!(l.grip_rect.width(), 38);
+    assert_eq!(l.grip_rect.left - l.bar_rect.left, 8);
+    assert_eq!(l.bar_rect.height(), 56);
+    let track = l.track().expect("three modes");
+    assert_eq!(track.width(), 3 * 46);
+    assert_eq!(track.left - l.grip_rect.right, 4);
+    // Between groups: a gap, the line with 6 px on each side, a gap.
+    assert_eq!(l.items[3].1.left - track.right, 21);
+    assert_eq!(l.items[4].1.left - l.items[3].1.right, 4);
+    let last = l.items.last().expect("close");
+    assert_eq!(l.bar_rect.right - last.1.right, 8);
+}
+
+#[test]
+fn capture_bar_items_follow_a_moved_bar_that_stays_on_its_screen() {
+    let at = |x, y| BarStyle {
+        at: Some(Point::new(x, y)),
+        merge_monitors: true,
+        ..Default::default()
+    };
+    let low = build(2, &[], at(300, 900), None);
+    assert_eq!(low.bar_rect.top_left(), Point::new(300, 900));
+    assert!(low.bottom, "near the bottom, labels and lists open upwards");
+    assert!(low.hint_rect.expect("hint").bottom <= low.bar_rect.top);
+    let high = build(2, &[], at(300, 100), None);
+    assert!(!high.bottom);
+    let open = build(
+        2,
+        &[],
+        at(300, 900),
+        Some((&PopupKind::Monitors, low.items[3].1)),
+    );
+    assert!(open.popup_rect.expect("list").bottom <= low.bar_rect.top - 12);
+    let off = build(2, &[], at(-500, 5000), None);
+    assert_eq!((off.bar_rect.left, off.bar_rect.bottom), (8, 1080 - 8));
 }

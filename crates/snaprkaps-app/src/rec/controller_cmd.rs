@@ -2,7 +2,7 @@
 
 use snaprkaps_record::{RecordFormat, RecordOutput, RecordTarget};
 
-use super::bar_layout::{BarCmd, BarPhase};
+use super::bar_cmd::{BarCmd, BarPhase, Menu};
 use super::bar_win::{CMD_FRAME_CHANGED, CMD_TICK};
 use super::countdown::CountdownStep;
 use super::win_util::{format_target_label, is_window_minimized, monitor_rect_for, window_rect};
@@ -52,9 +52,12 @@ impl RecordController {
         };
         if !matches!(
             cmd,
-            BarCmd::OpenSystemDevices | BarCmd::OpenMicDevices | BarCmd::PickDevice(_)
+            BarCmd::OpenVideoMenu
+                | BarCmd::OpenSystemDevices
+                | BarCmd::OpenMicDevices
+                | BarCmd::PickDevice(_)
         ) {
-            self.view.device_menu = None;
+            self.view.menu = None;
         }
         match cmd {
             BarCmd::SelectFormat(fmt) if self.view.phase == BarPhase::Setup => {
@@ -72,8 +75,11 @@ impl RecordController {
                     self.view.fps = fps;
                 }
             }
-            BarCmd::CycleSize if self.view.phase == BarPhase::Setup => {
-                self.view.size = self.view.size.next();
+            BarCmd::OpenVideoMenu if self.view.phase == BarPhase::Setup => {
+                self.toggle_video_menu();
+            }
+            BarCmd::SelectSize(size) if self.view.phase == BarPhase::Setup => {
+                self.view.size = size;
             }
             BarCmd::ToggleSystemAudio
                 if self.view.phase == BarPhase::Setup && self.view.format == RecordFormat::Mp4 =>
@@ -90,7 +96,9 @@ impl RecordController {
             {
                 self.toggle_device_menu(cmd == BarCmd::OpenSystemDevices);
             }
-            BarCmd::PickDevice(idx) if self.view.device_menu.is_some() => self.pick_device(idx),
+            BarCmd::PickDevice(idx) if matches!(self.view.menu, Some(Menu::Devices(_))) => {
+                self.pick_device(idx);
+            }
             BarCmd::Reselect if self.view.phase == BarPhase::Setup => {
                 self.cancel();
                 return Action::Reselect;
@@ -210,6 +218,14 @@ impl RecordController {
         }
         if self.view.phase == BarPhase::Recording {
             self.bar_win.update(self.view.clone());
+            let loudest = self.view.mic_level_milli.max(self.view.system_level_milli);
+            self.bar_win.hear(level_height(loudest));
         }
     }
+}
+
+/// How high the meter stands for a level of 0..=1000: the square root, so speech reads
+/// clearly.
+fn level_height(milli: u16) -> f32 {
+    (f32::from(milli.min(1000)) / 1000.0).sqrt()
 }
