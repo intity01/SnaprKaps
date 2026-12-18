@@ -23,3 +23,5 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-12-15 | [egui on an sRGB render target blends low-alpha white in linear light, so a 5-9% white plate is ne...](2026-12-15-egui-on-an-srgb-render-target-blends-low-alpha-w.md) | SNAPR-017 | egui, ui |
 | 2026-12-15 | [Mica shows behind an HWND blt-model swap chain (DXGI_SWAP_EFFECT_DISCARD) after DwmEnableBlurBehi...](2026-12-15-mica-shows-behind-an-hwnd-blt-model-swap-chain-d.md) | SNAPR-017 | dwm, ui |
 | 2026-12-15 | [Compare a built UI with its picked mock-up as two pictures side by side, not with the direction text](2026-12-15-compare-a-built-ui-with-its-picked-mock-up-as-tw.md) | SNAPR-017 | ui, design, review |
+| 2026-12-18 | [check_docs.py fails in a fresh git worktree: the benchmark evidence JSON it compares (tasks/SNAPR...](2026-12-18-check-docs-py-fails-in-a-fresh-git-worktree-the.md) | SNAPR-019 | worktree, dod, evidence |
+| 2026-12-18 | [OCR layout rules tuned on prose break on screenshots of code, label lists, settings pages and cha...](2026-12-18-ocr-layout-rules-tuned-on-prose-break-on-screens.md) | SNAPR-019 | ocr, testing, heuristics |
