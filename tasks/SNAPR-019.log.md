@@ -105,3 +105,9 @@ numbered list; editor OCR button on build 69c3d2c).
 3. Blank lines between list items came from bug 1; with it fixed, items of one list are separated by
    one line break and the bullet list and the numbered list by a blank line (they are separate lists
    with a larger gap between them).
+- 2026-12-18 manual run of 062ef26 by the testing session (not the owner's hand test, item 11 is
+  still open): same Edge page, editor OCR button, paste into Notepad. Paragraph, columns and both
+  lists came out whole, one line per list item, and "1." was read too. That capture's text was drawn
+  a little larger than the failing one, so the dropped "1" likely depends on text size; one data
+  point, the 2x upscale question stays with the owner. Files: the session's
+  `scratchpad\manual\ocr-clipboard-3.txt` and `36-notepad-fixed.png`.
