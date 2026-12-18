@@ -5,7 +5,7 @@ use super::{layout_ocr, OcrWord};
 use crate::ocr_text::{is_list_marker, is_spaceless_language};
 
 /// A line of words separated by single spaces, starting at (`x`, `y`), at `scale` × body size.
-fn ln_scaled(x: f32, y: f32, text: &str, scale: f32) -> Vec<OcrWord> {
+pub(super) fn ln_scaled(x: f32, y: f32, text: &str, scale: f32) -> Vec<OcrWord> {
     let mut left = x;
     let mut out = Vec::new();
     for w in text.split(' ').filter(|w| !w.is_empty()) {
@@ -23,7 +23,7 @@ fn ln_scaled(x: f32, y: f32, text: &str, scale: f32) -> Vec<OcrWord> {
     out
 }
 
-fn ln(x: f32, y: f32, text: &str) -> Vec<OcrWord> {
+pub(super) fn ln(x: f32, y: f32, text: &str) -> Vec<OcrWord> {
     ln_scaled(x, y, text, 1.0)
 }
 

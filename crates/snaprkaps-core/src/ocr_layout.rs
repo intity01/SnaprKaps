@@ -27,9 +27,12 @@ impl OcrWord {
 /// A gap between two words, or a gutter between columns, wider than this many line heights
 /// separates them. Word gaps are about 0.3 to 0.6 line heights, even in justified text.
 const SPLIT_GAP: f32 = 1.2;
-/// Each side of a column gutter needs lines at least this many line heights wide (median), so a
-/// table or a form with short cells is not read as text columns.
-const MIN_COLUMN_WIDTH: f32 = 4.0;
+/// Each side of a column gutter needs lines at least this many line heights wide (median, about
+/// 16 characters), so a table or a settings page of labels and values is not read as columns.
+const MIN_COLUMN_WIDTH: f32 = 8.0;
+/// Text columns run side by side: at least this many lines on the left share a row with a line
+/// on the right. Chat bubbles on both sides take turns and never do.
+const MIN_SIDE_BY_SIDE: usize = 2;
 /// Two pieces are on the same row when their boxes overlap by this share of the smaller height.
 const ROW_OVERLAP: f32 = 0.5;
 
@@ -41,6 +44,8 @@ pub(crate) struct Line {
     pub(crate) top: f32,
     pub(crate) right: f32,
     pub(crate) bottom: f32,
+    /// Made of pieces that were far apart on one row (a table row, a label and its value).
+    pub(crate) split: bool,
 }
 
 impl Line {
@@ -52,6 +57,7 @@ impl Line {
             right: first.right(),
             bottom: first.top + first.height,
             words: Vec::new(),
+            split: false,
         };
         for w in &words {
             line.left = line.left.min(w.left);
@@ -74,7 +80,12 @@ impl Line {
     /// Joins the pieces of one row, left to right, into one line.
     fn merge(mut parts: Vec<Line>) -> Option<Self> {
         parts.sort_by(|a, b| a.left.total_cmp(&b.left));
-        Self::new(parts.into_iter().flat_map(|p| p.words).collect())
+        let split = parts
+            .windows(2)
+            .any(|p| p[1].left - p[0].right > SPLIT_GAP * p[0].height().max(p[1].height()));
+        let mut line = Self::new(parts.into_iter().flat_map(|p| p.words).collect())?;
+        line.split = split;
+        Some(line)
     }
 }
 
@@ -220,6 +231,7 @@ fn vertical_cut(pieces: &[Line], h: f32) -> Option<f32> {
             let x = (left + end) / 2.0;
             if is_text_column(pieces, h, |p| p.right <= x)
                 && is_text_column(pieces, h, |p| p.left >= x)
+                && side_by_side(pieces, x) >= MIN_SIDE_BY_SIDE
             {
                 best = Some((gap, x));
             }
@@ -232,6 +244,18 @@ fn vertical_cut(pieces: &[Line], h: f32) -> Option<f32> {
 fn is_text_column(pieces: &[Line], h: f32, side: impl Fn(&Line) -> bool) -> bool {
     let widths: Vec<f32> = pieces.iter().filter(|p| side(p)).map(Line::width).collect();
     widths.len() >= 2 && lower_median(widths.into_iter()) >= MIN_COLUMN_WIDTH * h
+}
+
+/// How many pieces left of `x` share a row (overlap vertically) with a piece right of it.
+fn side_by_side(pieces: &[Line], x: f32) -> usize {
+    let (left, right): (Vec<&Line>, Vec<&Line>) = pieces.iter().partition(|p| p.right <= x);
+    left.iter()
+        .filter(|l| {
+            right
+                .iter()
+                .any(|r| r.bottom.min(l.bottom) > r.top.max(l.top))
+        })
+        .count()
 }
 
 /// A gap that at least two rows share (as an x range), from the gaps between pieces of a row.
@@ -261,3 +285,7 @@ fn row_gutter(rows: &[Vec<Line>], h: f32) -> Option<(f32, f32)> {
 #[cfg(test)]
 #[path = "ocr_layout_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ocr_layout_screen_tests.rs"]
+mod screen_tests;

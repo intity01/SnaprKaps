@@ -27,10 +27,14 @@ const SIZE_MIN_UNITS: f32 = 4.0;
 const SHORT_LINE: f32 = 0.35;
 /// A wrapped list item line stays within this many line heights of the item's text.
 const ITEM_ALIGN: f32 = 0.8;
+/// A column narrower than this many line heights (about 16 characters) holds labels, not prose.
+const MIN_PROSE_WIDTH: f32 = 8.0;
 
 struct Unit {
     item: bool,
     text: String,
+    /// Separated from the unit above by one line break instead of a blank line.
+    soft: bool,
     lines: usize,
     marker_left: f32,
     text_left: f32,
@@ -43,6 +47,7 @@ impl Unit {
         Self {
             item,
             text,
+            soft: false,
             lines: 1,
             marker_left: line.left,
             text_left,
@@ -62,6 +67,11 @@ impl Unit {
             };
         }
         let d = line.left - prev.left;
+        // Centred lines move both edges by the same amount in opposite directions.
+        let centre = (line.left + line.right - prev.left - prev.right) / 2.0;
+        if centre.abs() <= 0.5 * h && centre.abs() <= 0.25 * d.abs() {
+            return true;
+        }
         // An indented first line followed by lines back at the margin is one paragraph.
         d <= INDENT * h && (d >= -INDENT * h || self.lines == 1)
     }
@@ -111,6 +121,20 @@ pub(crate) fn layout_block(lines: &[Line], spaceless: bool) -> String {
     let normal = usual.unwrap_or(h).min(MAX_NORMAL_PITCH * h);
 
     let starts_item = |l: &Line| l.words.first().is_some_and(|w| is_list_marker(&w.text));
+    let full = |l: &Line| {
+        let room = col_right - l.right;
+        room <= SHORT_LINE * col_width || room <= 2.0 * h
+    };
+    // Prose: a wide column where most lines that another line could join run to the right edge.
+    // Code, forms, poems and label lists fail this and keep one line per line.
+    let joinable: Vec<&Line> = lines
+        .windows(2)
+        .filter(|p| !starts_item(&p[1]))
+        .map(|p| &p[0])
+        .collect();
+    let full_count = joinable.iter().filter(|l| full(l)).count();
+    let prose = col_width >= MIN_PROSE_WIDTH * h && full_count * 2 >= joinable.len();
+
     let mut units = vec![Unit::start(
         first,
         starts_item(first),
@@ -121,14 +145,16 @@ pub(crate) fn layout_block(lines: &[Line], spaceless: bool) -> String {
         let text = line_text(line, spaceless);
         let item = starts_item(line);
         let gap = line.top - prev.top > normal + GAP_EXTRA * h;
-        let room = col_right - prev.right;
-        let short = room > SHORT_LINE * col_width && room > 2.0 * h;
-        let new_start = short && (ends_sentence(&line_text(prev, spaceless)) || starts_new(&text));
+        let size = size_changes(prev, line);
+        let new_start =
+            !full(prev) && (ends_sentence(&line_text(prev, spaceless)) || starts_new(&text));
+        // A row made of pieces far apart (a table row, a label and its value) stays a line.
+        let table_row = prev.split || line.split;
         let Some(unit) = units.last_mut() else {
             continue;
         };
         let joins =
-            !item && !gap && !new_start && !size_changes(prev, line) && unit.fits(prev, line, h);
+            prose && !item && !gap && !size && !new_start && !table_row && unit.fits(prev, line, h);
         if joins {
             push_joined(&mut unit.text, &text, spaceless, true);
             unit.lines += 1;
@@ -136,15 +162,17 @@ pub(crate) fn layout_block(lines: &[Line], spaceless: bool) -> String {
                 unit.cont_left = Some(line.left);
             }
         } else {
-            units.push(Unit::start(line, item, text));
+            let soft = (item && unit.item) || ((!prose || table_row) && !gap && !size);
+            let mut next = Unit::start(line, item, text);
+            next.soft = soft;
+            units.push(next);
         }
     }
 
     let mut out = String::new();
     for (i, u) in units.iter().enumerate() {
         if i > 0 {
-            let both_items = u.item && units[i - 1].item;
-            out.push_str(if both_items { "\n" } else { "\n\n" });
+            out.push_str(if u.soft { "\n" } else { "\n\n" });
         }
         out.push_str(&u.text);
     }

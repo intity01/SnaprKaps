@@ -67,3 +67,20 @@
   worktree's own target folder) and `check_docs.py`, which failed only because the git-ignored
   benchmark evidence files were absent in a fresh worktree. After copying those three files from the
   main checkout it passes (`tasks/SNAPR-019.evidence/check_docs-rerun.txt`).
+
+## 2026-12-18 Blind review round 1 (Sonnet): ACCEPT_WITH_FIXES, four findings, all confirmed in code
+1. Short non-prose lines (code, forms, label lists) were joined into one line. Fix: a block is
+   prose only if it is at least 8 h wide (about 16 characters) and at least half of the lines that
+   another line could join run to the right edge (within the short-line tolerance). Other blocks keep
+   one line per line (`\n`), with a blank line only at a larger gap or size change.
+2. A settings page (label left, value right) was read as two columns. Fix: the column minimum width
+   goes from 4 h to 8 h, and a row made of pieces far apart (> 1.2 h) is kept as one line, never
+   joined to its neighbours.
+3. Chat bubbles on both sides were read as two columns. Fix: a gutter splits columns only if at least
+   two lines on the left share a row with a line on the right; bubbles take turns and never do.
+4. Centred text got a blank line between every line. Fix: when both edges move by the same amount in
+   opposite directions (centre moves < 0.5 h and < a quarter of the left-edge move), the indent rule
+   does not apply. A first-line indent moves only the left edge, so it still starts a paragraph.
+- New tests: `ocr_screen_*` in `crates/snaprkaps-core/src/ocr_layout_screen_tests.rs`.
+- Known limit kept: a two-line form ("Name: Johnathan Smith" / "Age: 30") where the first line is
+  the widest still reads as prose and joins.
