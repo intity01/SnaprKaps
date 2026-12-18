@@ -104,7 +104,7 @@ pub fn show(
                 }
             }
             1 => step_apps(ui, hwnd, settings, st, host, thai),
-            2 => frame_card(ui, None, &mut settings.frame, false, thai),
+            2 => frame_card(ui, None, &mut settings.frame, thai),
             _ => step_autosave(ui, hwnd, settings, st, host, thai),
         });
 
@@ -182,7 +182,7 @@ fn step_apps(
     host: &PrefsHost,
     thai: bool,
 ) {
-    pinned_apps_card(ui, hwnd, settings, &mut st.apps, &*host.open_apps, thai);
+    pinned_apps_card(ui, hwnd, settings, &mut st.apps, host);
     ui.add_space(8.0);
     borderless_card(
         ui,

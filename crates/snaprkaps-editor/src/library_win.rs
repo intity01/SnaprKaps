@@ -15,12 +15,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::gfx::{Gpu, Surface};
 use crate::library_bridge::LibraryHost;
-use crate::library_data::{scan_folder, LibraryItem, MediaKind};
+use crate::library_data::{scan_both, FilterKind, LibraryItem, MediaKind};
 use crate::library_thumbs::ThumbPool;
 use crate::library_ui::{self, LibraryAction, LibraryUiState};
+use crate::prefs_bridge::saves;
 use crate::prefs_win::destroy_on_err;
 use crate::view::Status;
-use crate::{cursor, output, place, tokens, ui, win};
+use crate::{cursor, output, place, prefs_tabs, prefs_ui, tokens, ui, win};
 
 pub struct LibraryView {
     pub hwnd: HWND,
@@ -35,6 +36,8 @@ pub struct LibraryView {
     next_paint: Option<Instant>,
     shown: bool,
     thai: bool,
+    /// The settings saves this window has taken in.
+    saves: u32,
 }
 
 impl LibraryView {
@@ -62,7 +65,7 @@ impl LibraryView {
                 PostThreadMessageW(tid, crate::WM_OPEN, Default::default(), Default::default())
             };
         });
-        let items = scan_folder(&host.folder);
+        let items = scan_both(&host.folder, &host.clips_folder);
         Ok(Self {
             hwnd,
             host,
@@ -76,17 +79,13 @@ impl LibraryView {
             next_paint: Some(Instant::now()),
             shown: false,
             thai,
+            saves: saves(),
         })
     }
 
     /// Refreshes the folder listing and brings the existing Library window to front.
     pub fn focus(&mut self, host: LibraryHost) {
-        if self.host.folder != host.folder {
-            self.thumbs.clear();
-        }
-        self.host = host;
-        self.items = scan_folder(&self.host.folder);
-        self.ui.confirm_delete = None;
+        self.take_host(host);
         // SAFETY: bringing our own Library window to front.
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_RESTORE);
@@ -95,9 +94,20 @@ impl LibraryView {
         win::with_inbox(self.hwnd, |ib| ib.dirty = true);
     }
 
+    fn take_host(&mut self, host: LibraryHost) {
+        self.saves = saves();
+        if self.host.folder != host.folder || self.host.clips_folder != host.clips_folder {
+            self.thumbs.clear();
+        }
+        self.host = host;
+        self.items = scan_both(&self.host.folder, &self.host.clips_folder);
+        self.ui.confirm_delete = None;
+    }
+
     pub fn next_paint(&self) -> Option<Instant> {
-        if win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
-            return Some(Instant::now());
+        if self.saves != saves() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
+            // Already due: the loop took its time before it asked.
+            return Some(self.start);
         }
         let thumb_poll = self
             .thumbs
@@ -121,6 +131,10 @@ impl LibraryView {
             let _ = unsafe { DestroyWindow(self.hwnd) };
             win::forget(self.hwnd);
             return (Status::Closed, None);
+        }
+        if self.saves != saves() {
+            let host = (self.host.latest)();
+            self.take_host(host);
         }
         if let Some(size) = ib.resized {
             let _ = self.surface.resize(size);
@@ -207,15 +221,23 @@ impl LibraryView {
                 (self.host.new_record)();
             }
             LibraryAction::OpenSettings => (self.host.open_settings)(),
+            LibraryAction::OpenFileSettings => {
+                prefs_ui::request_tab(prefs_tabs::FOLDER_TAB);
+                (self.host.open_settings)();
+            }
             LibraryAction::OpenFolder => {
-                if !self.host.folder.exists() {
-                    let _ = std::fs::create_dir_all(&self.host.folder);
+                let folder = match self.ui.kind {
+                    FilterKind::Recordings => &self.host.clips_folder,
+                    _ => &self.host.folder,
+                };
+                if !folder.exists() {
+                    let _ = std::fs::create_dir_all(folder);
                 }
-                (self.host.open_external)(&self.host.folder);
+                (self.host.open_external)(folder);
             }
             LibraryAction::Refresh => {
                 self.thumbs.clear();
-                self.items = scan_folder(&self.host.folder);
+                self.items = scan_both(&self.host.folder, &self.host.clips_folder);
                 self.set_status("อัปเดตรายการแล้ว", "Library refreshed", false);
             }
             LibraryAction::EditImage(p) => match load_image(&p) {
@@ -228,7 +250,7 @@ impl LibraryView {
             LibraryAction::Trash(p) => match (self.host.trash_file)(&p) {
                 Ok(()) => {
                     self.ui.confirm_delete = None;
-                    self.items = scan_folder(&self.host.folder);
+                    self.items = scan_both(&self.host.folder, &self.host.clips_folder);
                     self.set_status("ย้ายลงถังขยะแล้ว", "Moved to Recycle Bin", false);
                 }
                 Err(e) => self.ui.status = Some((e, true, Instant::now())),

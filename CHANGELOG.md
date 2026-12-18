@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Settings → Record**: size and frame rate, a clips folder of its own (default
+  `Videos\SnaprKaps`), which sound is on at the start, the countdown (off, 3 or 5 seconds) and
+  what a click on the "saved" notice opens.
 - **Library Hub**: an offline window, opened from the tray, for browsing captures saved in your
   capture folder. Open, copy, or reveal a file, and move it to the Recycle Bin in two steps
   (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
@@ -29,6 +32,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The recording bar's picks are also kept when SnaprKaps is closed while the bar is open.
 - If Windows cannot start the recording thread, the recording now ends with an error instead of
   leaving the bar stuck.
+- **Settings** has six tabs along the top (Capture, Record, Editor, Shortcuts, General, About), each
+  setting in one place, and no Save button: a change applies at once. Old settings files still read.
+  Reset all shortcuts can be undone until you set another shortcut or close the window.
+- **Settings → Capture** shows a live picture of the bar beside its settings. Pinned apps stand there
+  with their own names and icons, a switch each, and arrows for their order on the bar.
+- **Settings → Editor** (was Files) has the frame with a live picture; its controls show only while
+  the frame is on. The yellow border, auto-save and the screenshots folder are on **General**.
+- **Settings → Shortcuts** shows each shortcut as key caps. The keys of the capture bar and of the
+  editor are in two folds; a fold that is closed says in red how many of its keys need fixing.
+- Clips have a folder apart from screenshots; the Library shows both. If you had picked your own
+  auto-save folder, clips stay there until you change it in Settings → Record.
+- Clicking the notice after saving a picture opens the picture instead of its folder (Settings →
+  Record changes it back).
+- The app is in English on every Windows language.
+- Messages about a shortcut another app uses, and recording errors, say what to do next.
 - At start, the old `snapr` start-with-Windows entry left from the rename is removed, and old
   settings are copied over when SnaprKaps has none yet. This stops the "settings were not used"
   box that appeared after every restart.
@@ -48,6 +66,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The frame panel now defaults to a **desktop wallpaper** frame, with a quieter viewfinder and subtle
   motion.
 - Overlay open and close **fade** is longer, and the capture bar now fades out when you cancel.
+
+### Fixed
+
+- The Settings, Library and image editor windows could stay white and keep one processor core busy
+  on a slow build.
+- The Library's button for turning auto-save on names the tab it opens: General.
 
 ### Removed
 

@@ -1,4 +1,4 @@
-//! The 3-2-1 between pressing Record and the recorder starting.
+//! The countdown between pressing Record and the recorder starting (length from Settings).
 
 use std::time::Instant;
 
@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, V
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use super::bar_layout::BarPhase;
-use super::countdown_win::{countdown_digit, CountdownWin};
+use super::countdown_win::{countdown_digit, countdown_seconds, CountdownWin};
 use super::win_util::monitor_work_and_dpi;
 use super::RecordController;
 
@@ -51,10 +51,14 @@ impl RecordController {
         let (_, dpi) = monitor_work_and_dpi(target);
         // Clear key presses made before the countdown began.
         let _ = (key_hit(VK_ESCAPE.0), key_hit(VK_RETURN.0));
-        self.countdown_win = CountdownWin::show(self.owner, self.cmd_msg, target, dpi);
+        let secs = countdown_seconds();
+        // With the countdown off there is no badge; the next tick starts recording.
+        self.countdown_win = (secs > 0)
+            .then(|| CountdownWin::show(self.owner, self.cmd_msg, target, dpi))
+            .flatten();
         self.countdown_t0 = Some(Instant::now());
         self.view.phase = BarPhase::Countdown;
-        self.view.countdown = 3;
+        self.view.countdown = secs;
         self.bar_win.update(self.view.clone());
     }
 

@@ -161,7 +161,7 @@ impl App {
         monitor_count: usize,
     ) {
         self.cancel_recording();
-        let dir = config::recordings_folder(&self.settings);
+        let dir = config::clips_folder(&self.settings);
         let thai = host::thai_ui();
         let picks = load_bar_picks();
         match RecordController::open_setup(SetupParams {
@@ -183,7 +183,7 @@ impl App {
             Ok(ctrl) => self.record = Some(ctrl),
             Err(e) => self.show_record_notice(
                 host::pick("เริ่มบันทึกหน้าจอไม่ได้", "Could not open recorder"),
-                &e.to_string(),
+                &crate::toast::with_next_step(&e.to_string()),
             ),
         }
     }
@@ -260,15 +260,14 @@ impl App {
                 let mut at = POINT::default();
                 // SAFETY: plain query with live pointer.
                 let _ = unsafe { GetCursorPos(&mut at) };
-                self.toast.show_saved(out.thumbnail, out.path, at);
+                let click = self.settings.record.notice_click;
+                self.toast.show_saved(out.thumbnail, out.path, at, click);
             }
             Err(msg) if msg == "Recording cancelled" => {}
-            Err(msg) => {
-                self.show_record_notice(
-                    host::pick("บันทึกหน้าจอไม่สำเร็จ", "Screen recording failed"),
-                    &msg,
-                );
-            }
+            Err(msg) => self.show_record_notice(
+                host::pick("บันทึกหน้าจอไม่สำเร็จ", "Screen recording failed"),
+                &crate::toast::with_next_step(&msg),
+            ),
         }
     }
 

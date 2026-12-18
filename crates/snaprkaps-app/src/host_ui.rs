@@ -3,7 +3,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::UI::WindowsAndMessaging::{
     MessageBoxW, PostMessageW, SystemParametersInfoW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK,
     MB_TOPMOST, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, SPI_GETCLIENTAREAANIMATION,
@@ -26,13 +25,10 @@ pub fn system_animations() -> bool {
     asked.is_err() || on.as_bool()
 }
 
+/// The interface is English only (owner decision 2026-12-15, SNAPR-017), whatever language Windows uses.
+/// The Thai strings behind `pick` stay until a later cleanup removes them.
 pub fn thai_ui() -> bool {
-    static THAI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *THAI.get_or_init(|| {
-        // SAFETY: plain query.
-        let lang = unsafe { GetUserDefaultUILanguage() };
-        lang & 0x3FF == 0x1E
-    })
+    false
 }
 
 pub fn capture_failed(error: &dyn std::fmt::Display) {
@@ -103,4 +99,15 @@ fn message_box(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     let caption = HSTRING::from(format!("SnaprKaps{}", crate::config::channel().badge()));
     // SAFETY: a modal message box with valid strings.
     unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), &caption, buttons) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn english_ui_is_used_on_every_windows_language() {
+        assert!(!thai_ui());
+        assert_eq!(pick("ไทย", "English"), "English");
+    }
 }

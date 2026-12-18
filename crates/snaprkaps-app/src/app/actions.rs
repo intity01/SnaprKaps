@@ -44,7 +44,8 @@ impl App {
     }
 
     pub fn open_library(&mut self) {
-        let host_cb = prefs_rpc::build_library_host(self.owner, &self.settings);
+        let host_cb =
+            prefs_rpc::build_library_host(self.owner, &self.settings, self.settings_path.clone());
         for _ in 0..2 {
             let Some(ed) = self.ensure_editors() else {
                 return;
@@ -95,6 +96,12 @@ impl App {
         );
         if let Some(ed) = &self.editors {
             ed.update_config(self.editor_config.clone());
+        }
+        crate::rec::set_countdown_seconds(new_settings.record.countdown_s);
+        // Only a new sound choice replaces what the recording bar was last left at.
+        let (new, old) = (&new_settings.record, &self.settings.record);
+        if (new.system_audio, new.mic) != (old.system_audio, old.mic) {
+            self.last_rec_audio = config::start_audio(new);
         }
         self.settings = new_settings.clone();
         self.sync_takeover();

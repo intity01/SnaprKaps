@@ -155,12 +155,9 @@ impl View {
 
     /// When this window next wants to paint, if it does.
     pub fn next_paint(&self) -> Option<Instant> {
-        let dirty = win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close);
-        if dirty {
-            Some(Instant::now())
-        } else {
-            self.next_paint
-        }
+        let news = win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close);
+        // Never later than the time the loop noted before asking, or it would not paint.
+        news.then_some(self.start).or(self.next_paint)
     }
 
     /// The image as it would be exported now, framed if this window's frame is on.
@@ -280,5 +277,22 @@ impl View {
                 self.next_paint = Some(self.next_paint.map_or(until, |n| n.min(until)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_editor_window_with_news_is_due_when_the_loop_looks() {
+        let gpu = Gpu::new().expect("a Direct3D device");
+        let (base, config) = (Image::filled(8, 8, [0; 4]), Config::default());
+        let (outer, opened) = (place::centered(400.0, 300.0), (Instant::now(), false));
+        let view = View::open(&gpu, base, None, &config, outer, opened).expect("window");
+        win::with_inbox(view.hwnd, |ib| ib.dirty = true);
+        let now = Instant::now(); // the loop notes the time first and asks after
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(view.next_paint().is_some_and(|due| due <= now));
     }
 }

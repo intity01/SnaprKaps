@@ -26,9 +26,79 @@ pub struct KeyManagerState {
     /// Global keys that are not known to be free.
     pub conflicts: HashMap<KeySlot, Probe>,
     pub record_error: Option<String>,
+    /// The settings as they were before "Reset all shortcuts", for its Undo.
+    pub before_reset: Option<Box<Settings>>,
+    /// The fold open on the Shortcuts tab, at most one.
+    pub open: Option<KeyScope>,
 }
 
 impl KeyManagerState {
+    pub fn reset_all(&mut self, settings: &mut Settings, host: &PrefsHost) {
+        self.before_reset = Some(Box::new(settings.clone()));
+        copy_shortcuts(&Settings::default(), settings);
+        self.shortcuts_replaced(settings, host);
+    }
+
+    /// Whether the last reset can still be undone. A shortcut set after it ends the offer, so
+    /// Undo never throws that one away.
+    pub fn can_undo_reset(&mut self, settings: &Settings) -> bool {
+        if !all_default(settings) {
+            self.before_reset = None;
+        }
+        self.before_reset.is_some()
+    }
+
+    /// Puts back the shortcuts only; other settings changed since the reset stay.
+    pub fn undo_reset(&mut self, settings: &mut Settings, host: &PrefsHost) {
+        if let Some(before) = self.before_reset.take() {
+            copy_shortcuts(&before, settings);
+            self.shortcuts_replaced(settings, host);
+        }
+    }
+
+    fn shortcuts_replaced(&mut self, settings: &Settings, host: &PrefsHost) {
+        self.stop_listening(host);
+        self.refresh_probes(settings, host);
+    }
+
+    /// Ends recording and trying a key; nothing happens when neither is going on.
+    pub fn stop_listening(&mut self, host: &PrefsHost) {
+        self.recording = None;
+        self.record_error = None;
+        if self.try_slot.take().is_some() {
+            (host.arm_try)(None);
+        }
+    }
+
+    /// Starts listening for the new key of `slot`, or stops when it already listens.
+    pub fn toggle_recording(&mut self, slot: KeySlot, host: &PrefsHost) {
+        self.recording = (self.recording != Some(slot)).then_some(slot);
+        self.record_error = None;
+        self.try_slot = None;
+        (host.arm_try)(None);
+    }
+
+    /// Starts waiting for `key` to be pressed, or stops when it already waits.
+    pub fn toggle_try(&mut self, slot: KeySlot, key: Hotkey, host: &PrefsHost) {
+        self.recording = None;
+        self.try_heard_at = None;
+        let start = self.try_slot != Some(slot);
+        self.try_slot = start.then_some(slot);
+        (host.arm_try)(start.then_some(key));
+    }
+
+    /// Opens one fold and closes the other; a key recorded in a closed one stops.
+    pub fn toggle_fold(&mut self, scope: KeyScope) {
+        self.open = (self.open != Some(scope)).then_some(scope);
+        if self
+            .recording
+            .is_some_and(|s| s.scope() != KeyScope::Global)
+        {
+            self.recording = None;
+            self.record_error = None;
+        }
+    }
+
     pub fn refresh_probes(&mut self, settings: &Settings, host: &PrefsHost) {
         self.conflicts.clear();
         for &slot in GLOBAL_ROWS {
@@ -100,6 +170,23 @@ impl KeyManagerState {
     }
 }
 
+fn copy_shortcuts(from: &Settings, to: &mut Settings) {
+    to.hotkey = from.hotkey;
+    to.hotkey_fullscreen = from.hotkey_fullscreen;
+    to.hotkey_repeat = from.hotkey_repeat;
+    to.hotkey_last_editor = from.hotkey_last_editor;
+    to.hotkey_record = from.hotkey_record;
+    to.bar_keys = from.bar_keys.clone();
+    to.editor_keys = from.editor_keys.clone();
+}
+
+/// Whether every shortcut is the one SnaprKaps starts with.
+pub fn all_default(settings: &Settings) -> bool {
+    let mut reset = settings.clone();
+    copy_shortcuts(&Settings::default(), &mut reset);
+    reset == *settings
+}
+
 /// Why a pressed combination cannot be recorded.
 fn refusal(key: Hotkey, scope: KeyScope, thai: bool) -> String {
     let needs_modifier =
@@ -115,5 +202,65 @@ fn refusal(key: Hotkey, scope: KeyScope, thai: bool) -> String {
         "ใช้ปุ่มนี้ไม่ได้ ลองปุ่มอื่น".into()
     } else {
         "This key cannot be used; try another.".into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prefs_slots::{clear_slot, default_slot, BAR_ROWS, EDITOR_ROWS};
+
+    fn key(text: &str, scope: KeyScope) -> Hotkey {
+        Hotkey::parse_in(text, scope).unwrap()
+    }
+
+    /// Every slot holds something else than its default.
+    fn all_changed() -> Settings {
+        let mut s = Settings::default();
+        for &slot in GLOBAL_ROWS.iter().chain(BAR_ROWS).chain(EDITOR_ROWS) {
+            if slot.is_optional() && default_slot(slot).is_some() {
+                clear_slot(&mut s, slot);
+            } else {
+                set_slot(&mut s, slot, key("Ctrl+Alt+F9", slot.scope()));
+            }
+        }
+        s
+    }
+
+    #[test]
+    fn undo_brings_back_every_shortcut_and_leaves_the_rest() {
+        let host = crate::fields::tests::host();
+        let mut km = KeyManagerState::default();
+        let before = all_changed();
+        let mut s = before.clone();
+        assert!(!km.can_undo_reset(&s));
+
+        km.reset_all(&mut s, &host);
+        assert_eq!(s, Settings::default());
+        assert!(all_default(&s) && km.can_undo_reset(&s));
+
+        s.autosave = !s.autosave;
+        assert!(km.can_undo_reset(&s));
+        km.undo_reset(&mut s, &host);
+        let mut expected = before;
+        expected.autosave = !expected.autosave;
+        assert_eq!(s, expected);
+        assert!(!km.can_undo_reset(&s));
+    }
+
+    #[test]
+    fn a_shortcut_set_after_the_reset_ends_the_undo() {
+        let host = crate::fields::tests::host();
+        let mut km = KeyManagerState::default();
+        let mut s = all_changed();
+        km.reset_all(&mut s, &host);
+        set_slot(
+            &mut s,
+            KeySlot::Hotkey,
+            key("Ctrl+Alt+F8", KeyScope::Global),
+        );
+        assert!(!km.can_undo_reset(&s));
+        set_slot(&mut s, KeySlot::Hotkey, Settings::default().hotkey);
+        assert!(!km.can_undo_reset(&s));
     }
 }

@@ -7,7 +7,7 @@ pub fn drawn(ui: &egui::Ui, key: &'static str) {
     ui.ctx().data_mut(|d| {
         d.get_temp_mut_or_default::<tests::Drawn>(egui::Id::NULL)
             .0
-            .insert(key);
+            .push(key);
     });
     #[cfg(not(test))]
     let _ = (ui, key);
@@ -19,19 +19,19 @@ pub mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    use snaprkaps_settings::{Settings, StartupState, SCHEMA_KEYS};
+    use snaprkaps_settings::{KeyScope, Settings, StartupState, SCHEMA_KEYS};
     use windows::Win32::Foundation::HWND;
 
-    use crate::prefs_bridge::PrefsHost;
-    use crate::prefs_keys::{show_shortcuts_tab, KeyManagerState};
+    use crate::prefs_bridge::{AppCandidate, PrefsHost};
+    use crate::prefs_keys::KeyManagerState;
     use crate::prefs_slots::KeySlot;
-    use crate::prefs_tabs::{show_autosave_editor_tab, show_capture_bar_tab, show_frame_tab};
-    use crate::prefs_ui::SettingsState;
+    use crate::prefs_ui::{draw_tab, toolbar::TABS, SettingsState, SettingsTab};
 
+    /// Every key drawn, once per control (so a key on two tabs shows up twice).
     #[derive(Clone, Default)]
-    pub struct Drawn(pub BTreeSet<&'static str>);
+    pub struct Drawn(pub Vec<&'static str>);
 
-    fn host() -> PrefsHost {
+    pub fn host() -> PrefsHost {
         PrefsHost {
             settings_path: None,
             settings: Settings::default(),
@@ -42,6 +42,11 @@ pub mod tests {
             is_store: false,
             updater_present: false,
             open_apps: Arc::new(Vec::new),
+            describe_app: Arc::new(|path| AppCandidate {
+                exe_name: String::new(),
+                display_name: path.display().to_string(),
+                icon: None,
+            }),
             probe_hotkey: Arc::new(|_| Some(true)),
             arm_try: Arc::new(|_| {}),
             take_try_heard: Arc::new(|| false),
@@ -53,6 +58,8 @@ pub mod tests {
             open_url: Arc::new(|_| {}),
             launch_updater: Arc::new(|| Ok(())),
             request_borderless: Arc::new(|| Ok(())),
+            record_picks: Arc::new(Default::default),
+            set_record_picks: Arc::new(|_| {}),
         }
     }
 
@@ -71,26 +78,61 @@ pub mod tests {
         assert!(keys.try_slot.is_none() && released.load(Ordering::SeqCst));
     }
 
-    #[test]
-    fn every_schema_key_has_a_control_on_some_tab() {
+    /// The keys reported by the controls `add` draws.
+    pub fn drawn_by(mut add: impl FnMut(&mut egui::Ui)) -> Vec<&'static str> {
+        let ctx = egui::Context::default();
+        ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::MIN);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, &mut add);
+        });
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::NULL).0.clone())
+    }
+
+    /// Draws every Settings section once, and both folds of Shortcuts (only one can be open),
+    /// and returns the keys their controls reported.
+    fn draw_every_tab() -> Vec<&'static str> {
         let host = host();
         let mut settings = Settings::default();
+        settings.frame.enabled = true; // its controls hide while it is off
         let mut state = SettingsState::new(&host);
         let mut keys = KeyManagerState::default();
-        let ctx = egui::Context::default();
-        let owner = HWND::default();
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                show_shortcuts_tab(ui, &mut settings, &mut keys, &host, false);
-                let replace = &mut settings.replace_windows_keys;
-                crate::prefs_windows_keys::card(ui, replace, false, false);
-                show_capture_bar_tab(ui, owner, &mut settings, &mut state, &host, false);
-                show_frame_tab(ui, owner, &mut settings, false);
-                show_autosave_editor_tab(ui, owner, &mut settings, false);
-            });
-        });
-        let drawn = ctx.data_mut(|d| d.get_temp_mut_or_default::<Drawn>(egui::Id::NULL).clone());
+        let mut draw = |tab: SettingsTab, open: Option<KeyScope>| {
+            (state.tab, keys.open) = (tab, open);
+            drawn_by(|ui| {
+                let window = HWND::default();
+                draw_tab(ui, window, &mut settings, &mut state, &mut keys, &host);
+            })
+        };
+        let mut all: Vec<_> = TABS.iter().flat_map(|(tab, _)| draw(*tab, None)).collect();
+        let closed = draw(SettingsTab::Shortcuts, None);
+        for fold in [KeyScope::CaptureBar, KeyScope::Editor] {
+            let mut open = draw(SettingsTab::Shortcuts, Some(fold));
+            for key in &closed {
+                let at = open.iter().position(|k| k == key);
+                open.remove(at.expect("a fold hides no other control"));
+            }
+            all.extend(open);
+        }
+        all
+    }
+
+    #[test]
+    fn every_schema_key_has_a_control_on_some_tab() {
+        let drawn: BTreeSet<&str> = draw_every_tab().into_iter().collect();
         let schema: BTreeSet<&str> = SCHEMA_KEYS.iter().copied().collect();
-        assert_eq!(drawn.0, schema, "controls drawn and settings keys differ");
+        assert_eq!(drawn, schema, "controls drawn and settings keys differ");
+    }
+
+    #[test]
+    fn settings_once_each_key_has_exactly_one_control() {
+        let drawn = draw_every_tab();
+        let twice: Vec<&&str> = drawn
+            .iter()
+            .filter(|k| drawn.iter().filter(|j| j == k).count() > 1)
+            .collect();
+        assert!(
+            twice.is_empty(),
+            "settings drawn in more than one place: {twice:?}"
+        );
     }
 }

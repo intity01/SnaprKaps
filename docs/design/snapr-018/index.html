@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnaprKaps glass bar</title>
+<meta name="claude:search" content="Interactive design mock-up for SnaprKaps, a Windows screenshot and screen-recording app. One frosted-glass bar changes shape from capture to recording to saved clip; below it, how the glass is layered, how it reads over white and dark screens, and redesigned Capture, Editor, Shortcuts and General settings tabs.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<section class="scene" id="hero" data-bd="photo">
+  <div class="bd"></div>
+  <header class="head">
+    <h1>SnaprKaps glass bar</h1>
+    <div class="opts" role="group" aria-label="What is under the glass">
+      <button type="button" data-bd="photo" aria-pressed="true">Photo</button>
+      <button type="button" data-bd="white" aria-pressed="false">White page</button>
+      <button type="button" data-bd="code" aria-pressed="false">Dark code</button>
+      <span></span>
+      <button type="button" id="solid" aria-pressed="false">Transparency off</button>
+    </div>
+  </header>
+  <div class="sel" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+  <div class="dock">
+    <div class="hold" id="hold"></div>
+    <div class="step" role="group" aria-label="Show the bar at"></div>
+  </div>
+</section>
+
+<section class="band"><div class="wrap">
+  <h2>Five layers make the glass</h2>
+  <p>Light falls from the top left on every bar, button and window. Nothing glows.</p>
+  <div class="build">
+    <div class="stack" id="stack">
+      <div class="l0" style="--n:0"></div><div class="l1" style="--n:1"></div><div class="l2" style="--n:2"></div><div class="l3" style="--n:3"></div>
+      <div class="l4" style="--n:4"><span></span></div>
+      <button type="button" aria-pressed="false">Press together</button>
+    </div>
+    <ol class="parts">
+      <li><b>Controls</b><span>Sharp icons, a sliding thumb, and one yellow key: Record.</span></li>
+      <li><b>Rim</b><span>A 1 px edge, bright where the light lands, faint on the far side. It brightens under the pointer.</span></li>
+      <li><b>Smoke</b><span>A dark tint, so white text reads over a white page.</span></li>
+      <li><b>Frost</b><span>The screen below, blurred 16 px, with its colour kept.</span></li>
+      <li><b>Shadow</b><span>Three shadows: contact, near and far.</span></li>
+    </ol>
+  </div>
+</div></section>
+
+<section class="trio" id="trio" aria-label="The same bar over a white page, dark code and with transparency off"></section>
+
+<section class="scene" id="set">
+  <div class="bd"></div><div class="veil"></div>
+  <h2>Settings, regrouped by job</h2>
+  <p>Click through the tabs. Files becomes Editor; Record and About stay as they are.</p>
+  <div class="fit"><div class="win" id="win"></div></div>
+</section>
+
+<section class="band"><div class="wrap">
+  <h2>What moves in Settings</h2>
+  <div class="moved">
+    <div><b>Frame</b>From the end of Capture to Editor, beside a live preview. Its controls appear when it is on.</div>
+    <div><b>Screenshots folder</b>From Files to General, with auto-save.</div>
+    <div><b>Yellow border</b>From Capture to General, as one line.</div>
+    <div><b>34 bar and editor keys</b>Folded under the five shortcuts that work anywhere.</div>
+  </div>
+</div></section>
+</main>
+<script src="parts.js"></script>
+<script src="bar.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

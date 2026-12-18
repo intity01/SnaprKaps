@@ -88,6 +88,16 @@ pub fn load_bar_picks() -> BarPicks {
     }
 }
 
+/// The picks as the Settings window edits them.
+pub fn load_picks_text() -> RecordPicks {
+    to_text(load_bar_picks())
+}
+
+/// Saves picks the Settings window changed; the next recording opens with them.
+pub fn save_picks_text(t: &RecordPicks) {
+    save_bar_picks(from_text(t));
+}
+
 pub fn save_bar_picks(picks: BarPicks) {
     if let Ok(mut g) = PICKS.lock() {
         if *g == Some(picks) {
@@ -123,5 +133,26 @@ mod tests {
             size: RecordSize::P720,
         };
         assert_eq!(from_text(&to_text(gif)), gif);
+    }
+
+    #[test]
+    fn settings_record_choices_match_the_recorder() {
+        let keys: Vec<&str> = RecordSize::ALL.iter().map(|s| s.key()).collect();
+        let shown: Vec<&str> = snaprkaps_settings::RECORD_SIZES
+            .iter()
+            .map(|(k, _)| *k)
+            .collect();
+        assert_eq!(keys, shown);
+        assert_eq!(RecordFormat::Mp4.fps_options(), snaprkaps_settings::MP4_FPS);
+        assert_eq!(RecordFormat::Gif.fps_options(), snaprkaps_settings::GIF_FPS);
+        let t = RecordPicks {
+            size: Some("720p".into()),
+            ..to_text(from_text(&RecordPicks::default()))
+        };
+        assert_eq!(
+            to_text(from_text(&t)),
+            t,
+            "settings edits survive the round trip"
+        );
     }
 }

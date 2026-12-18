@@ -12,11 +12,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::gfx::{Gpu, Surface};
 use crate::prefs_bridge::{PrefsHost, PrefsPage};
 use crate::prefs_keys::KeyManagerState;
-use crate::prefs_ui::{self, SettingsState};
+use crate::prefs_ui::{self, titlebar, SettingsState};
 use crate::record_hook::Recorder;
 use crate::setup_ui::SetupState;
 use crate::view::Status;
-use crate::{cursor, ms, place, tokens, ui, win, Report, Reporter};
+use crate::{cursor, ms, place, tokens, win, Report, Reporter};
 
 #[path = "prefs_win_setup.rs"]
 mod setup_page;
@@ -40,6 +40,8 @@ pub struct PrefsView {
     opened: Option<(Instant, bool)>,
     report: Option<Reporter>,
     thai: bool,
+    /// Windows' glass is behind the window, so its empty parts are see-through.
+    glass: bool,
     /// Something that went wrong while closing, for the runner to show.
     pub close_problem: Option<String>,
 }
@@ -65,19 +67,23 @@ impl PrefsView {
         report: Option<Reporter>,
     ) -> windows::core::Result<Self> {
         let thai = place::thai_ui();
-        let hwnd = win::create(title_for(page, thai), place::centered(780.0, 560.0))?;
-        place::dark_title(hwnd, tokens::GROUND, tokens::TEXT);
+        let hwnd = win::create(title_for(page, thai), size_for(page))?;
+        let solid = prefs_ui::window_fill_over(tokens::GROUND);
+        place::dark_title(hwnd, solid, tokens::TEXT);
+        titlebar::no_maximise(hwnd);
+        let glass = place::glass(hwnd) && titlebar::take_over(hwnd);
         let surface = destroy_on_err(hwnd, Surface::new(gpu, hwnd, win::client_size(hwnd)))?;
         let renderer = destroy_on_err(hwnd, egui_directx11::Renderer::new(&gpu.device))?;
         let ctx = egui::Context::default();
         tokens::apply_a2(&ctx);
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        ui::install_fonts(&ctx);
+        prefs_ui::fonts::apply(&ctx);
 
         let settings = host.settings.clone();
         let fingerprint = host.fingerprint;
         let setup = SetupState::new(&host);
-        let prefs = SettingsState::new(&host);
+        let mut prefs = SettingsState::new(&host);
+        prefs.own_title = glass;
         let mut km = KeyManagerState::default();
         km.refresh_probes(&settings, &host);
 
@@ -100,6 +106,7 @@ impl PrefsView {
             opened: Some(opened),
             report,
             thai,
+            glass,
             close_problem: None,
         })
     }
@@ -109,6 +116,10 @@ impl PrefsView {
         self.prefs.startup_state = (self.host.refresh_startup)();
         self.setup.startup_state = self.prefs.startup_state.clone();
         self.prefs.apps = (self.host.open_apps)();
+        self.prefs.picks = (self.host.record_picks)();
+        if let Some(tab) = prefs_ui::take_requested_tab() {
+            self.prefs.tab = tab;
+        }
         self.setup.apps = self.prefs.apps.clone();
         // SAFETY: bringing our own preferences window to front.
         unsafe {
@@ -120,7 +131,7 @@ impl PrefsView {
 
     pub fn next_paint(&self) -> Option<Instant> {
         if self.recorder.pending() || win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close) {
-            return Some(Instant::now());
+            return Some(self.start);
         }
         let poll = (self.km.try_slot.is_some() || self.km.try_heard_at.is_some())
             .then(|| Instant::now() + Duration::from_millis(75));
@@ -163,9 +174,7 @@ impl PrefsView {
 
         let mut close_now = false;
         let ctx = self.ctx.clone();
-        let frame = egui::Frame::new()
-            .fill(tokens::GROUND)
-            .inner_margin(egui::Margin::same(16));
+        let frame = egui::Frame::new();
         let out = ctx.run(raw, |ctx| {
             egui::CentralPanel::default()
                 .frame(frame)
@@ -183,9 +192,9 @@ impl PrefsView {
 
     fn draw_body(&mut self, ui: &mut egui::Ui) -> bool {
         match self.page {
-            PrefsPage::Setup => self.draw_setup(ui),
+            PrefsPage::Setup => self.draw_setup_page(ui),
             PrefsPage::Settings => {
-                let (close, _) = prefs_ui::show(
+                prefs_ui::show(
                     ui,
                     self.hwnd,
                     &mut self.settings,
@@ -193,13 +202,11 @@ impl PrefsView {
                     &mut self.prefs,
                     &mut self.km,
                     &self.host,
-                    self.thai,
                 );
                 if let Some(next) = self.prefs.switch_to.take() {
-                    self.page = next;
-                    self.setup = SetupState::new(&self.host);
+                    self.go_to(next);
                 }
-                close
+                false
             }
         }
     }
@@ -217,7 +224,7 @@ impl PrefsView {
             // SAFETY: clearing live swap chain render target on immediate context.
             unsafe {
                 gpu.context
-                    .ClearRenderTargetView(&rtv, &[0.094, 0.094, 0.106, 1.0])
+                    .ClearRenderTargetView(&rtv, &prefs_ui::clear_color(self.glass))
             };
             let _ = self
                 .renderer
@@ -259,11 +266,35 @@ impl PrefsView {
     }
 }
 
+/// Setup's steps need the wider window; Settings has the board's size.
+fn size_for(page: PrefsPage) -> windows::Win32::Foundation::RECT {
+    match page {
+        PrefsPage::Setup => place::centered(780.0, 640.0),
+        PrefsPage::Settings => place::centered(740.0, 640.0),
+    }
+}
+
 fn title_for(page: PrefsPage, thai: bool) -> &'static str {
     match (page, thai) {
         (PrefsPage::Setup, true) => "SnaprKaps — ตั้งค่าเริ่มต้น",
         (PrefsPage::Setup, false) => "SnaprKaps — Setup",
         (PrefsPage::Settings, true) => "SnaprKaps — ตั้งค่า",
         (PrefsPage::Settings, false) => "SnaprKaps — Settings",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_with_news_is_due_when_the_loop_looks() {
+        let gpu = Gpu::new().expect("a Direct3D device");
+        let (host, opened) = (crate::fields::tests::host(), (Instant::now(), false));
+        let view = PrefsView::open(&gpu, PrefsPage::Settings, host, opened, None).expect("window");
+        win::with_inbox(view.hwnd, |ib| ib.dirty = true);
+        let now = Instant::now(); // the loop notes the time first and asks after
+        std::thread::sleep(Duration::from_millis(2));
+        assert!(view.next_paint().is_some_and(|due| due <= now));
     }
 }

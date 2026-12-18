@@ -20,6 +20,7 @@ pub mod rebind;
 #[cfg(test)]
 mod rebind_tests;
 mod record_devices;
+mod record_options;
 mod record_picks;
 pub mod schema;
 pub mod shortcut_rules;
@@ -40,6 +41,9 @@ pub use parse::{load, parse};
 pub use record_devices::{
     format_record_devices, load_record_devices, parse_record_devices, save_record_devices,
     RecordDevices,
+};
+pub use record_options::{
+    NoticeClick, RecordOptions, COUNTDOWN_CHOICES, GIF_FPS, MP4_FPS, RECORD_SIZES,
 };
 pub use record_picks::{
     format_record_picks, load_record_picks, parse_record_picks, save_record_picks, RecordPicks,
@@ -99,6 +103,7 @@ pub struct Settings {
     pub bar: BarOptions,
     pub editor_keys: EditorShortcuts,
     pub frame: FrameSettings,
+    pub record: RecordOptions,
 }
 
 impl Default for Settings {
@@ -119,6 +124,7 @@ impl Default for Settings {
             bar: BarOptions::default(),
             editor_keys: EditorShortcuts::default(),
             frame: FrameSettings::default(),
+            record: RecordOptions::default(),
         }
     }
 }

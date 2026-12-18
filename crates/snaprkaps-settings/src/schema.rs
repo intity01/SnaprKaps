@@ -63,6 +63,11 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "frame.shadow",
     "frame.aspect",
     "frame.window_bar",
+    "record.clips_folder",
+    "record.notice_click",
+    "record.countdown",
+    "record.system_audio",
+    "record.mic",
 ];
 
 /// Shortcuts inside the capture mode bar (not global; active while the overlay is open).

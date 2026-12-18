@@ -1,4 +1,5 @@
-//! Shared card widgets reused by both the Setup Wizard and Settings tabs.
+//! The frame's controls in Setup and in the editor's Frame panel, and Setup's yellow border
+//! card. Settings draws its own in `prefs_frame.rs` and `prefs_tabs.rs`.
 
 use egui::RichText;
 use snaprkaps_settings::{
@@ -9,23 +10,18 @@ use windows::Win32::Foundation::HWND;
 
 use crate::fields;
 use crate::frame_preview::draw_frame_preview;
+use crate::prefs_ui::rows::{card, check, heading, segmented, slide};
 use crate::{frame_swatches, tokens};
 
-pub fn frame_card(
-    ui: &mut egui::Ui,
-    hwnd: Option<HWND>,
-    style: &mut FrameSettings,
-    full_controls: bool,
-    thai: bool,
-) {
-    tokens::card_frame().show(ui, |ui| {
-        frame_controls(ui, hwnd, style, full_controls, false, thai);
+pub fn frame_card(ui: &mut egui::Ui, hwnd: Option<HWND>, style: &mut FrameSettings, thai: bool) {
+    card(ui, |ui| {
+        frame_controls(ui, hwnd, style, false, false, thai);
         ui.add_space(6.0);
         draw_frame_preview(ui, style);
     });
 }
 
-/// The frame's options, shared by Setup, Settings and the editor's Frame panel.
+/// The frame's options, shared by Setup and the editor's Frame panel.
 pub fn frame_controls(
     ui: &mut egui::Ui,
     hwnd: Option<HWND>,
@@ -41,7 +37,7 @@ pub fn frame_controls(
         (false, true) => "ใส่กรอบอัตโนมัติ",
         (false, false) => "Frame every capture",
     };
-    let cb = ui.checkbox(&mut style.enabled, enabled_lbl);
+    let cb = check(ui, &mut style.enabled, enabled_lbl);
     if compact {
         cb.on_hover_text(if thai {
             "มีผลกับภาพนี้เท่านั้น ใส่กรอบตอนคัดลอกหรือบันทึก"
@@ -49,77 +45,43 @@ pub fn frame_controls(
             "For this picture only; applied at Copy and Save"
         });
     }
-    ui.add_space(4.0);
     fields::drawn(ui, "frame.aspect");
-    ui.horizontal(|ui| {
-        for (asp, lbl) in [
-            (FrameAspect::Auto, "Auto"),
-            (FrameAspect::Ratio16x9, "16:9"),
-            (FrameAspect::Ratio4x3, "4:3"),
-            (FrameAspect::Ratio1x1, "1:1"),
-        ] {
-            let r = ui.selectable_value(&mut style.aspect, asp, lbl);
-            if asp == FrameAspect::Auto {
-                r.on_hover_text(if thai {
-                    "สัดส่วนอัตโนมัติตามภาพ"
-                } else {
-                    "Match capture aspect"
-                });
-            }
-        }
-    });
-    ui.add_space(2.0);
+    let say = |th: &'static str, en: &'static str| if thai { th } else { en };
+    let choices = [
+        (FrameAspect::Auto, say("อัตโนมัติ", "Auto")),
+        (FrameAspect::Ratio16x9, "16:9"),
+        (FrameAspect::Ratio4x3, "4:3"),
+        (FrameAspect::Ratio1x1, "1:1"),
+    ];
+    segmented(ui, &mut style.aspect, &choices);
     fields::drawn(ui, "frame.background");
-    frame_swatches::show(ui, hwnd, &mut style.background, full_controls, thai);
-    if full_controls {
-        fields::drawn(ui, "frame.wallpaper_blur");
-        if matches!(style.background, FrameBg::Wallpaper | FrameBg::Image(_)) {
-            ui.add_space(4.0);
-            ui.add(
-                egui::Slider::new(&mut style.wallpaper_blur, WALLPAPER_BLUR_RANGE)
-                    .suffix(" px")
-                    .text(if thai {
-                        "เบลอพื้นหลัง"
-                    } else {
-                        "Blur"
-                    }),
-            );
-        }
-        ui.add_space(4.0);
-        fields::drawn(ui, "frame.corner_radius");
-        ui.add(
-            egui::Slider::new(&mut style.corner_radius, CORNER_RANGE).text(if thai {
-                "มุมโค้ง"
-            } else {
-                "Radius"
-            }),
-        );
-        fields::drawn(ui, "frame.padding");
-        ui.add(
-            egui::Slider::new(&mut style.padding, PADDING_RANGE).text(if thai {
-                "ขอบ"
-            } else {
-                "Padding"
-            }),
-        );
-        fields::drawn(ui, "frame.shadow");
-        ui.add(
-            egui::Slider::new(&mut style.shadow, SHADOW_RANGE).text(if thai {
-                "เงา"
-            } else {
-                "Shadow"
-            }),
-        );
-        fields::drawn(ui, "frame.window_bar");
-        ui.checkbox(
-            &mut style.window_bar,
-            if thai {
-                "แถบหัวหน้าต่าง"
-            } else {
-                "Window bar"
-            },
-        );
+    ui.vertical(|ui| {
+        frame_swatches::show(ui, hwnd, &mut style.background, full_controls, thai);
+    });
+    if !full_controls {
+        return;
     }
+    fields::drawn(ui, "frame.wallpaper_blur");
+    if matches!(style.background, FrameBg::Wallpaper | FrameBg::Image(_)) {
+        let blur = egui::Slider::new(&mut style.wallpaper_blur, WALLPAPER_BLUR_RANGE);
+        slider(ui, say("เบลอพื้นหลัง", "Blur"), blur.suffix(" px"));
+    }
+    fields::drawn(ui, "frame.corner_radius");
+    let corners = egui::Slider::new(&mut style.corner_radius, CORNER_RANGE);
+    slider(ui, say("มุมโค้ง", "Corners"), corners);
+    fields::drawn(ui, "frame.padding");
+    let padding = egui::Slider::new(&mut style.padding, PADDING_RANGE);
+    slider(ui, say("ขอบ", "Padding"), padding);
+    fields::drawn(ui, "frame.shadow");
+    let shadow = egui::Slider::new(&mut style.shadow, SHADOW_RANGE).fixed_decimals(2);
+    slider(ui, say("เงา", "Shadow"), shadow);
+    fields::drawn(ui, "frame.window_bar");
+    let label = say("แถบหัวหน้าต่าง", "Window bar");
+    check(ui, &mut style.window_bar, label);
+}
+
+fn slider(ui: &mut egui::Ui, label: &str, slider: egui::Slider<'_>) {
+    ui.scope(|ui| slide(ui, slider.text(label)));
 }
 
 pub fn borderless_card(
@@ -128,30 +90,30 @@ pub fn borderless_card(
     request: &dyn Fn() -> Result<(), String>,
     thai: bool,
 ) {
-    tokens::card_frame().show(ui, |ui| {
-        let heading = if thai {
+    card(ui, |ui| {
+        let title = if thai {
             "สิทธิ์จับภาพหน้าต่างแบบไร้ขอบ (Windows 11)"
         } else {
-            "Borderless Window Capture Permission (Windows 11)"
+            "Yellow border"
         };
         let desc = if thai {
             "เมื่อเปิดสิทธิ์นี้ Windows จะไม่ใส่กรอบสีเหลืองรอบหน้าต่างระหว่างจับภาพเฉพาะแอป"
         } else {
-            "Allows Windows Graphics Capture to capture windows without the yellow border."
+            "Windows draws a yellow border around a window while it is captured. Windows 11 lets you turn it off."
         };
-        ui.strong(heading);
+        heading(ui, title);
         ui.label(RichText::new(desc).color(tokens::TEXT_2));
         ui.horizontal(|ui| {
             let btn = if thai {
                 "ขอสิทธิ์ไร้กรอบจาก Windows"
             } else {
-                "Grant borderless access"
+                "Hide the yellow border Windows adds"
             };
             if ui.button(btn).clicked() {
                 let ok_msg = if thai {
                     "อัปเดตสิทธิ์แล้ว"
                 } else {
-                    "Access updated"
+                    "Windows will leave the border out"
                 };
                 *status = Some(request().map(|()| ok_msg.into()));
             }

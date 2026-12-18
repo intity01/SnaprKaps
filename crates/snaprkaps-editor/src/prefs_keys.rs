@@ -1,6 +1,7 @@
-//! Shortcut Manager UI: click-to-record, Try-this-shortcut listener, inline conflicts, resets.
+//! One shortcut as a row in Setup, and what is said about a key that cannot be used; the
+//! Shortcuts tab is in `prefs_shortcuts.rs`.
 
-use egui::RichText;
+use egui::{Color32, RichText};
 use snaprkaps_settings::{
     field_label, issue_message, printscreen_advisory, validate_all, windows_reserved, Hotkey,
     KeyScope, Settings, ShortcutIssue, ShortcutIssueKind,
@@ -10,9 +11,7 @@ use crate::fields;
 use crate::prefs_bridge::PrefsHost;
 pub use crate::prefs_key_state::KeyManagerState;
 use crate::prefs_key_state::Probe;
-use crate::prefs_slots::{
-    clear_slot, default_slot, get_slot, set_slot, KeySlot, BAR_ROWS, EDITOR_ROWS, GLOBAL_ROWS,
-};
+use crate::prefs_slots::{clear_slot, default_slot, get_slot, set_slot, KeySlot};
 use crate::tokens;
 
 #[allow(clippy::too_many_arguments)]
@@ -26,65 +25,6 @@ pub fn show_single_global_row(
 ) {
     let issues = validate_all(settings);
     show_row(ui, slot, settings, km, host, &issues, thai);
-}
-
-pub fn show_shortcuts_tab(
-    ui: &mut egui::Ui,
-    settings: &mut Settings,
-    km: &mut KeyManagerState,
-    host: &PrefsHost,
-    thai: bool,
-) {
-    km.poll(host);
-    let issues = validate_all(settings);
-    ui.horizontal(|ui| {
-        let hint = if thai {
-            "คลิกปุ่มคีย์ลัดแล้วกดปุ่มใหม่ (Esc เพื่อยกเลิก)"
-        } else {
-            "Click any shortcut pill and press a key combo (Esc cancels global capture)."
-        };
-        ui.label(RichText::new(hint).color(tokens::MUTED));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let lbl = if thai {
-                "คืนค่าเริ่มต้นทั้งหมด"
-            } else {
-                "Reset all"
-            };
-            if ui.button(lbl).clicked() {
-                let d = Settings::default();
-                settings.hotkey = d.hotkey;
-                settings.hotkey_fullscreen = d.hotkey_fullscreen;
-                settings.hotkey_repeat = d.hotkey_repeat;
-                settings.hotkey_last_editor = d.hotkey_last_editor;
-                settings.hotkey_record = d.hotkey_record;
-                settings.bar_keys = d.bar_keys;
-                settings.editor_keys = d.editor_keys;
-                km.recording = None;
-                km.record_error = None;
-                km.refresh_probes(settings, host);
-            }
-        });
-    });
-    if let Some(err) = &km.record_error {
-        ui.colored_label(tokens::ERROR, err);
-    }
-    ui.add_space(6.0);
-
-    let sections = [
-        ("Global Hotkeys", "ปุ่มลัดระบบ (Global)", GLOBAL_ROWS),
-        ("Capture Bar", "แถบเลือกโหมด", BAR_ROWS),
-        ("Editor", "หน้าต่าง Editor", EDITOR_ROWS),
-    ];
-    for (en_title, th_title, rows) in sections {
-        tokens::card_frame().show(ui, |ui| {
-            ui.strong(if thai { th_title } else { en_title });
-            ui.add_space(4.0);
-            for &slot in rows {
-                show_row(ui, slot, settings, km, host, &issues, thai);
-            }
-        });
-        ui.add_space(8.0);
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -106,7 +46,11 @@ fn show_row(
     ui.horizontal(|ui| {
         fields::drawn(ui, slot.field());
         let label = field_label(slot.field(), thai);
-        ui.add_sized([200.0, 22.0], egui::Label::new(label));
+        let layout = egui::Layout::right_to_left(egui::Align::Center);
+        ui.allocate_ui_with_layout(egui::vec2(200.0, 24.0), layout, |ui| {
+            ui.set_min_width(200.0);
+            ui.label(RichText::new(format!("{label}:")).color(tokens::TEXT));
+        });
         let pill = if is_rec {
             if thai {
                 "กดปุ่ม..."
@@ -132,10 +76,7 @@ fn show_row(
             btn = btn.fill(tokens::ACCENT);
         }
         if ui.add(btn).clicked() {
-            km.recording = (!is_rec).then_some(slot);
-            km.record_error = None;
-            (host.arm_try)(None);
-            km.try_slot = None;
+            km.toggle_recording(slot, host);
         }
         if slot.scope() == KeyScope::Global {
             draw_global_controls(ui, slot, cur, is_trying, heard, km, host, thai);
@@ -173,15 +114,7 @@ fn draw_global_controls(
     };
     if let Some(hk) = cur {
         if ui.button(try_lbl).clicked() {
-            km.recording = None;
-            if is_trying {
-                km.try_slot = None;
-                (host.arm_try)(None);
-            } else {
-                km.try_slot = Some(slot);
-                km.try_heard_at = None;
-                (host.arm_try)(Some(hk));
-            }
+            km.toggle_try(slot, hk, host);
         }
     }
     if heard {
@@ -202,36 +135,67 @@ fn show_warnings(
     issues: &[ShortcutIssue],
     thai: bool,
 ) {
-    if slot.scope() == KeyScope::Global {
-        if let Some(hk) = cur {
-            // A reserved key already has its message among the issues below.
-            let probe = km.conflicts.get(&slot).copied();
-            if let Some(probe) = probe.filter(|_| windows_reserved(hk).is_none()) {
-                let (color, msg) = match (probe, thai) {
-                    (Probe::Taken, true) => (tokens::ERROR, "  ! แอปอื่นใช้ปุ่มนี้อยู่"),
-                    (Probe::Taken, false) => (tokens::ERROR, "  ! Another app uses this key"),
-                    (Probe::Unknown, true) => (tokens::WARN, "  * ตรวจไม่ได้ว่าปุ่มนี้ว่างไหม"),
-                    (Probe::Unknown, false) => {
-                        (tokens::WARN, "  * Could not check whether this key is free")
-                    }
-                };
-                ui.colored_label(color, msg);
-            }
-            if printscreen_advisory(hk) {
-                let adv = if thai {
-                    "  * หมายเหตุ: บน Windows 11 ปุ่ม PrintScreen อาจถูก Snipping Tool ดักจับไว้"
-                } else {
-                    "  * Note: Windows 11 may intercept PrintScreen unless disabled in settings."
-                };
-                ui.colored_label(tokens::WARN, adv);
-            }
-        }
+    for (color, text) in messages(slot, cur, km, issues, thai) {
+        let mark = if color == tokens::ERROR { '!' } else { '*' };
+        ui.colored_label(color, format!("  {mark} {text}"));
     }
+}
+
+/// Whether `issue` is about `slot`, as either side of a pair.
+pub fn concerns(issue: &ShortcutIssue, slot: KeySlot) -> bool {
     let field = slot.field();
-    for iss in issues {
-        let dup = matches!(iss.kind, ShortcutIssueKind::Duplicate { other_field } if other_field == field);
-        if iss.field == field || dup {
-            ui.colored_label(tokens::ERROR, format!("  ! {}", issue_message(iss, thai)));
+    let other =
+        matches!(issue.kind, ShortcutIssueKind::Duplicate { other_field } if other_field == field);
+    issue.field == field || other
+}
+
+/// What is wrong with the key of `slot`, each with its colour.
+pub fn messages(
+    slot: KeySlot,
+    cur: Option<Hotkey>,
+    km: &KeyManagerState,
+    issues: &[ShortcutIssue],
+    thai: bool,
+) -> Vec<(Color32, String)> {
+    let mut out = Vec::new();
+    if let Some(hk) = cur.filter(|_| slot.scope() == KeyScope::Global) {
+        // A reserved key already has its message among the issues below.
+        let probe = km.conflicts.get(&slot).copied();
+        if let Some(probe) = probe.filter(|_| windows_reserved(hk).is_none()) {
+            let (color, text) = match (probe, thai) {
+                (Probe::Taken, true) => (tokens::ERROR, "แอปอื่นใช้ปุ่มนี้อยู่"),
+                (Probe::Taken, false) => (
+                    tokens::ERROR,
+                    "Another app uses this key. Close that app, or click the key and press another.",
+                ),
+                (Probe::Unknown, true) => (tokens::WARN, "ตรวจไม่ได้ว่าปุ่มนี้ว่างไหม"),
+                (Probe::Unknown, false) => {
+                    (tokens::WARN, "Could not check whether this key is free")
+                }
+            };
+            out.push((color, text.to_owned()));
+        }
+        if printscreen_advisory(hk) {
+            let text = if thai {
+                "หมายเหตุ: บน Windows 11 ปุ่ม PrintScreen อาจถูก Snipping Tool ดักจับไว้"
+            } else {
+                "If Windows opens its own tool instead, turn on the Print Screen switch."
+            };
+            out.push((tokens::WARN, text.to_owned()));
         }
     }
+    for issue in issues.iter().filter(|issue| concerns(issue, slot)) {
+        // Seen from the other side of a pair, the key it repeats is the first one's.
+        let seen = match issue.kind {
+            ShortcutIssueKind::Duplicate { .. } if issue.field != slot.field() => ShortcutIssue {
+                field: slot.field(),
+                kind: ShortcutIssueKind::Duplicate {
+                    other_field: issue.field,
+                },
+            },
+            _ => issue.clone(),
+        };
+        out.push((tokens::ERROR, issue_message(&seen, thai)));
+    }
+    out
 }

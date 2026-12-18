@@ -29,6 +29,8 @@ pub enum LibraryAction {
     NewCapture,
     NewRecord,
     OpenSettings,
+    /// Settings at Files, where auto-save is.
+    OpenFileSettings,
     OpenFolder,
     Refresh,
     EditImage(PathBuf),

@@ -1,52 +1,49 @@
-//! Settings card for how the capture Mode Bar looks and behaves (`[bar]`).
+//! Settings > Capture: how the capture bar looks and behaves (`[bar]`), beside a live picture
+//! of it.
 
 use snaprkaps_settings::{BarOptions, BAR_APP_CHOICES};
 
 use crate::fields;
-use crate::tokens;
+use crate::prefs_bridge::AppCandidate;
+use crate::prefs_ui::rows::{beside_picture, check, line, segmented, segmented_numbers};
 
-pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions, thai: bool) {
-    let t = |th: &'static str, en: &'static str| if thai { th } else { en };
-    tokens::card_frame().show(ui, |ui| {
-        ui.strong(t("แถบจับภาพ", "Capture bar"));
-        ui.add_space(4.0);
-        fields::drawn(ui, "bar.hint");
-        ui.checkbox(
-            &mut bar.hint,
-            t("แสดงคำแนะนำสั้น ๆ ใต้แถบ", "Show a short hint with the bar"),
-        );
-        fields::drawn(ui, "bar.dim_idle");
-        ui.checkbox(
-            &mut bar.dim_idle,
-            t("จางลงจนกว่าจะชี้", "Fade until the pointer is on it"),
-        );
-        fields::drawn(ui, "bar.merge_monitors");
-        ui.checkbox(
-            &mut bar.merge_monitors,
-            t("รวมปุ่มจอเป็นปุ่มเดียว", "One button for all screens"),
-        );
-        fields::drawn(ui, "bar.animation");
-        ui.checkbox(
-            &mut bar.animation,
-            t("ภาพเคลื่อนไหวเล็ก ๆ", "Small animations"),
-        );
-        ui.horizontal(|ui| {
-            ui.label(t("จำนวนแอปบนแถบ:", "Apps on the bar:"));
-            fields::drawn(ui, "bar.max_apps");
-            for n in BAR_APP_CHOICES {
-                let label = if n == 0 {
-                    t("ไม่แสดง", "None").to_string()
-                } else {
-                    n.to_string()
-                };
-                ui.radio_value(&mut bar.max_apps, n, label);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(t("ตำแหน่งแถบ:", "Bar position:"));
-            fields::drawn(ui, "bar.position");
-            ui.radio_value(&mut bar.bottom, false, t("บน", "Top"));
-            ui.radio_value(&mut bar.bottom, true, t("ล่าง", "Bottom"));
-        });
-    });
+#[path = "prefs_bar_preview.rs"]
+mod preview;
+
+/// `apps` are the ones the bar would show, in its order.
+pub fn bar_card(ui: &mut egui::Ui, bar: &mut BarOptions, apps: &[&AppCandidate]) {
+    let now = *bar;
+    beside_picture(
+        ui,
+        |ui| preview::show(ui, &now, apps),
+        |ui| {
+            line(ui, "Position", |ui| {
+                fields::drawn(ui, "bar.position");
+                segmented(ui, &mut bar.bottom, &[(false, "Top"), (true, "Bottom")]);
+            });
+            line(ui, "Apps", |ui| {
+                fields::drawn(ui, "bar.max_apps");
+                segmented_numbers(ui, &mut bar.max_apps, &BAR_APP_CHOICES, |n| match n {
+                    0 => "None".to_string(),
+                    n => n.to_string(),
+                });
+            });
+            line(ui, "Show", |ui| {
+                fields::drawn(ui, "bar.hint");
+                check(ui, &mut bar.hint, "Hints beside the bar");
+            });
+            line(ui, "", |ui| {
+                fields::drawn(ui, "bar.merge_monitors");
+                check(ui, &mut bar.merge_monitors, "One button for all screens");
+            });
+            line(ui, "", |ui| {
+                fields::drawn(ui, "bar.dim_idle");
+                check(ui, &mut bar.dim_idle, "Fade when not in use");
+            });
+            line(ui, "", |ui| {
+                fields::drawn(ui, "bar.animation");
+                check(ui, &mut bar.animation, "Small animations");
+            });
+        },
+    );
 }
