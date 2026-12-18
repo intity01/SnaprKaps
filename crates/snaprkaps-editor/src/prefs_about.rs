@@ -107,8 +107,8 @@ fn version_and_links_card(
             RichText::new(match (host.is_store, thai) {
                 (true, true) => "แพ็กเกจ: Microsoft Store",
                 (true, false) => "Distribution: Microsoft Store package",
-                (false, true) => "แพ็กเกจ: ตัวติดตั้งสำหรับเดสก์ท็อป",
-                (false, false) => "Distribution: Standalone desktop installer",
+                (false, true) => "แพ็กเกจ: แอปเดสก์ท็อป นอก Microsoft Store",
+                (false, false) => "Distribution: Desktop app, outside the Microsoft Store",
             })
             .color(tokens::TEXT_2),
         );

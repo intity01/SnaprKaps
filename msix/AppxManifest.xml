@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package. `python tools/package.py msix` fills in the {{...}} values:
+     the identity from Partner Center (SNAPRKAPS_STORE_NAME, SNAPRKAPS_STORE_PUBLISHER,
+     SNAPRKAPS_STORE_PUBLISHER_NAME) or local test values, and the version from Cargo.toml. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap11="http://schemas.microsoft.com/appx/manifest/uap/windows10/11"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap11 desktop rescap">
+
+  <Identity
+    Name="{{NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>SnaprKaps</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>A fast, offline screenshot and screen recording tool for Windows 11.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="th-TH" />
+  </Resources>
+
+  <Applications>
+    <Application Id="SnaprKaps" Executable="SnaprKaps.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="SnaprKaps"
+        Description="A fast, offline screenshot and screen recording tool for Windows 11."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- "Start with Windows", switched from Settings. The TaskId is STARTUP_TASK_ID in
+             crates/snaprkaps-settings/src/startup.rs. On by default like the installer's checkbox;
+             Windows runs it only after the first launch. -->
+        <desktop:Extension Category="windows.startupTask" Executable="SnaprKaps.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SnaprKapsStartup" Enabled="true" DisplayName="SnaprKaps" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <!-- The order is fixed by the schema: Capability elements first, DeviceCapability last. -->
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Lets Settings ask Windows to leave out the yellow border around what is captured. -->
+    <uap11:Capability Name="graphicsCaptureWithoutBorder" />
+    <!-- Recording with the microphone on, when the user picks it. -->
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>

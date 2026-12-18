@@ -1,0 +1,140 @@
+name: Release
+
+# Builds SnaprKaps for a pushed version tag and makes a DRAFT GitHub release of it.
+# Nothing is published: the owner reads the draft and presses Publish by hand.
+# What to do before and after the tag is in docs/RELEASING.md.
+#
+# The files are not signed (docs/RELEASING.md says how that will change). The Microsoft Store
+# package is a workflow artifact, not a release file: only the Store can sign it.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build and package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # A read-only token: build scripts of dependencies run here, so this job cannot write anything.
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The build number is the number of commits, so the whole history is needed.
+          fetch-depth: 0
+
+      - name: The tag is this version, and the changelog covers it
+        run: |
+          version=$(python tools/version.py show | cut -d' ' -f1)
+          echo "tag $GITHUB_REF_NAME, Cargo.toml $version"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+          python tools/version.py check
+          mkdir dist
+          python tools/version.py notes > dist/notes.md
+
+      # The version in rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      # No cache: a release is built from scratch, not from what other runs left behind.
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p snaprkaps-app
+
+      - name: Installer
+        run: python tools/package.py installer
+
+      - name: Microsoft Store package
+        env:
+          SNAPRKAPS_STORE_NAME: ${{ vars.SNAPRKAPS_STORE_NAME }}
+          SNAPRKAPS_STORE_PUBLISHER: ${{ vars.SNAPRKAPS_STORE_PUBLISHER }}
+          SNAPRKAPS_STORE_PUBLISHER_NAME: ${{ vars.SNAPRKAPS_STORE_PUBLISHER_NAME }}
+        run: |
+          if [ -z "$SNAPRKAPS_STORE_NAME" ]; then
+            echo "::notice::No Store identity in the repository variables yet: the package gets a test identity."
+          fi
+          python tools/package.py msix
+
+      - name: Check both packages
+        run: python tasks/check_package.py
+
+      - name: Release files and their SHA-256
+        run: |
+          cp target/package/SnaprKaps-Setup.exe target/release/SnaprKaps.exe dist/
+          cd dist
+          for file in SnaprKaps-Setup.exe SnaprKaps.exe; do
+            sha256sum --text "$file" | tee "$file.sha256"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ vars.SNAPRKAPS_STORE_NAME != '' }}
+        with:
+          name: SnaprKaps-msix
+          path: target/package/SnaprKaps.msix
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can write, and it runs no project code: no checkout, just gh.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+
+      - name: Write the release page
+        run: |
+          {
+            cat <<'TEXT'
+          **SnaprKaps-Setup.exe** installs SnaprKaps for your Windows account. It needs no administrator rights and can be removed in Windows Settings.
+          **SnaprKaps.exe** is the same program as a single file that runs without installing.
+
+          Windows 11, 64-bit. The files are not code-signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Compare the SHA-256 first if you want to be sure of the file.
+
+          TEXT
+            cat dist/notes.md
+            printf '\n### SHA-256\n\n```\n'
+            cat dist/*.sha256
+            printf '```\n'
+          } > page.md
+          cat page.md
+
+      # Fails if this tag already has a release, so running it again never overwrites one.
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "SnaprKaps ${GITHUB_REF_NAME#v}" \
+            --notes-file page.md \
+            dist/SnaprKaps-Setup.exe dist/SnaprKaps-Setup.exe.sha256 \
+            dist/SnaprKaps.exe dist/SnaprKaps.exe.sha256

@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Installer** (`SnaprKaps-Setup.exe`): installs for your Windows account without administrator
+  rights, in English or Thai, can start SnaprKaps with Windows, closes a running copy first, and is
+  removed in Windows Settings. Your settings stay.
+- **Microsoft Store package**, and a workflow that builds every release from its version tag.
+
+### Changed
+
+- **Settings → About** calls the version outside the Store a desktop app, and its links point to the
+  new project address.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

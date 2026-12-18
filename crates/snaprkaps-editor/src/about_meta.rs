@@ -5,10 +5,10 @@ pub const TEAM_NAME: &str = "sakudone.studio";
 pub const COPYRIGHT: &str = "© 2026 sakudone.studio";
 pub const LICENSE_SPDX: &str = "MIT OR Apache-2.0";
 
-pub const URL_GITHUB: &str = "https://github.com/intity01/snapr";
-pub const URL_ISSUES: &str = "https://github.com/intity01/snapr/issues";
+pub const URL_GITHUB: &str = "https://github.com/intity01/SnaprKaps";
+pub const URL_ISSUES: &str = "https://github.com/intity01/SnaprKaps/issues";
 // Swapped to the live site privacy page in Phase 4 when published.
-pub const URL_PRIVACY: &str = "https://github.com/intity01/snapr/blob/main/SECURITY.md";
+pub const URL_PRIVACY: &str = "https://github.com/intity01/SnaprKaps/blob/main/SECURITY.md";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Notice {
@@ -90,7 +90,7 @@ pub fn format_system_info(version: &str, build: &str, is_store: bool) -> String 
     let dist = if is_store {
         "Microsoft Store"
     } else {
-        "Standalone desktop installer"
+        "Desktop app, outside the Microsoft Store"
     };
     let arch = std::env::consts::ARCH;
     format!(
@@ -115,7 +115,7 @@ mod tests {
         assert!(store.contains("MIT OR Apache-2.0"));
 
         let standalone = format_system_info("0.1.0", "dev", false);
-        assert!(standalone.contains("Standalone desktop installer"));
+        assert!(standalone.contains("Desktop app, outside the Microsoft Store"));
     }
 
     #[test]
