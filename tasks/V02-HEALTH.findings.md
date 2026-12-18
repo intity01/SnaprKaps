@@ -105,3 +105,11 @@ stays in Recording with no result. The comment there trails off ("…wait:"). Bu
 error path can still call it (for example keep it in an `Arc<Mutex<Option<_>>>`), and add a test.
 
 **Fixed 2026-12-18** in `session_spawn.rs`; a test asks for a stack Windows refuses to give.
+
+## 12. "exit" never reached the log (found 2026-12-18, while testing the combined v0.2 build)
+
+`applog` writes on its own thread and the process ended without waiting for it, so the last lines
+("exit", or an error while closing) were lost. Seen twice in two normal closes.
+
+**Fixed 2026-12-18**: `main` calls `applog::flush()` after `host::run`; it waits at most 1 s. A test
+checks that every line sent before the flush is in the file, and the rebuilt app logged "exit".

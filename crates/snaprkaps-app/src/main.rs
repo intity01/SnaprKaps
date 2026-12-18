@@ -56,7 +56,9 @@ fn main() {
             std::process::exit(2);
         }
     };
-    if let Err(e) = host::run(opts) {
+    let ran = host::run(opts);
+    applog::flush();
+    if let Err(e) = ran {
         host::fatal(&format!("SnaprKaps could not start:\n{e}"));
         std::process::exit(1);
     }

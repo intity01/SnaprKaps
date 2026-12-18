@@ -8,11 +8,22 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use snaprkaps_settings::log_policy::{clean_line, file_names, needs_rotation};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
-static SINK: OnceLock<Sender<String>> = OnceLock::new();
+/// What the writer thread is asked to do.
+enum Job {
+    Line(String),
+    /// Answer once every line sent before this one is in the file.
+    Flush(Sender<()>),
+}
+
+/// Longest wait for the last lines when the app closes.
+const FLUSH_WAIT: Duration = Duration::from_secs(1);
+
+static SINK: OnceLock<Sender<Job>> = OnceLock::new();
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// Starts the writer thread and the panic hook. Safe to call once; later calls do nothing.
@@ -21,18 +32,43 @@ pub fn init(dir: Option<PathBuf>) {
     if DIR.set(dir.clone()).is_err() {
         return;
     }
-    let (tx, rx) = mpsc::channel::<String>();
-    let spawned = std::thread::Builder::new()
+    if let Some(tx) = spawn_writer(dir) {
+        let _ = SINK.set(tx);
+        install_panic_hook();
+    }
+}
+
+fn spawn_writer(dir: PathBuf) -> Option<Sender<Job>> {
+    let (tx, rx) = mpsc::channel::<Job>();
+    std::thread::Builder::new()
         .name("snaprkaps-log".into())
         .spawn(move || {
             let _ = fs::create_dir_all(&dir);
-            for line in rx {
-                append(&dir, &line);
+            for job in rx {
+                match job {
+                    Job::Line(line) => append(&dir, &line),
+                    Job::Flush(done) => {
+                        let _ = done.send(());
+                    }
+                }
             }
-        });
-    if spawned.is_ok() {
-        let _ = SINK.set(tx);
-        install_panic_hook();
+        })
+        .ok()
+        .map(|_| tx)
+}
+
+/// Waits until the lines sent so far are written. The process ends without waiting for the
+/// writer thread, so without this the last lines ("exit", a late error) are lost.
+pub fn flush() {
+    if let Some(tx) = SINK.get() {
+        flush_writer(tx);
+    }
+}
+
+fn flush_writer(tx: &Sender<Job>) {
+    let (done, written) = mpsc::channel();
+    if tx.send(Job::Flush(done)).is_ok() {
+        let _ = written.recv_timeout(FLUSH_WAIT);
     }
 }
 
@@ -50,7 +86,7 @@ pub fn error(text: &str) {
 
 fn send(level: &str, text: &str) {
     if let Some(tx) = SINK.get() {
-        let _ = tx.send(format_line(level, text));
+        let _ = tx.send(Job::Line(format_line(level, text)));
     }
 }
 
@@ -140,6 +176,21 @@ mod tests {
             fs::read_to_string(dir.join(&names[0])).expect("0"),
             "line\n"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn log_flush_waits_for_every_line_sent_before_it() {
+        let dir = std::env::temp_dir().join(format!("snaprkaps-log-flush-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let tx = spawn_writer(dir.clone()).expect("writer");
+        for i in 0..200 {
+            tx.send(Job::Line(format!("line {i}\n"))).expect("send");
+        }
+        flush_writer(&tx);
+        let text = fs::read_to_string(dir.join(&file_names()[0])).expect("log");
+        assert_eq!(text.lines().count(), 200);
+        assert!(text.ends_with("line 199\n"));
         let _ = fs::remove_dir_all(&dir);
     }
 
