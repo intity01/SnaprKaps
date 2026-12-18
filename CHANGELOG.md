@@ -24,6 +24,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- MP4 recording starts about 1.2 s sooner (about 0.4 s instead of 1.6 s on the test PC), so less
+  of the beginning is lost.
+- The recording bar's picks are also kept when SnaprKaps is closed while the bar is open.
+- If Windows cannot start the recording thread, the recording now ends with an error instead of
+  leaving the bar stuck.
 - At start, the old `snapr` start-with-Windows entry left from the rename is removed, and old
   settings are copied over when SnaprKaps has none yet. This stops the "settings were not used"
   box that appeared after every restart.

@@ -14,6 +14,7 @@ use crate::model::{next_output_path, RecordConfig, RecordFormat, RecordOutput, R
 use crate::mp4::Mp4Encoder;
 use crate::mp4_types::ComGuard;
 use crate::session_out::Output;
+use crate::session_spawn::spawn_or_report;
 use crate::source::{qpc_now_100ns, CaptureSource, PollStatus};
 
 /// How long after a slot starts the frame for it is picked: half a refresh on a 60 Hz screen, so
@@ -56,21 +57,11 @@ impl Recorder {
         });
         let c = Arc::clone(&ctrl);
         let board = Arc::clone(&ink);
-        let spawned = std::thread::Builder::new()
-            .name("snaprkaps-record".into())
-            .spawn(move || {
-                let res = run_worker(cfg, &c, &board, t0);
-                on_done(res);
-            });
-        let join = match spawned {
-            Ok(j) => Some(j),
-            Err(e) => {
-                // Only called if OS refuses to spawn a thread; notify caller asynchronously isn't
-                // possible here because `on_done` was moved into closure if Ok, wait:
-                let _ = e;
-                None
-            }
-        };
+        let join = spawn_or_report(
+            std::thread::Builder::new().name("snaprkaps-record".into()),
+            move || run_worker(cfg, &c, &board, t0),
+            on_done,
+        );
         Self { ctrl, ink, join }
     }
 

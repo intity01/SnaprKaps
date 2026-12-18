@@ -189,7 +189,7 @@ impl App {
     }
 
     /// Keep the bar's picks for the next recording (audio toggles only for this run of the app).
-    fn remember_bar_picks(&mut self, ctrl: &RecordController) {
+    pub(super) fn remember_bar_picks(&mut self, ctrl: &RecordController) {
         self.last_rec_audio = ctrl.current_audio();
         save_audio_devices(ctrl.current_audio_devices());
         let (mp4_fps, gif_fps) = ctrl.current_fps_pair();

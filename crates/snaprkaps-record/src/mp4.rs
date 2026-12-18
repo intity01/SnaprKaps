@@ -3,13 +3,16 @@
 use std::path::Path;
 
 use windows::Win32::Media::MediaFoundation::{
-    IMFAttributes, IMFByteStream, IMFSinkWriter, MFCreateAttributes, MFCreateMemoryBuffer,
-    MFCreateSample, MFCreateSinkWriterFromURL, MFShutdown, MFStartup,
+    IMFAttributes, IMFByteStream, IMFDXGIDeviceManager, IMFSinkWriter, MFCreateAttributes,
+    MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFShutdown, MFStartup,
     MFTranscodeContainerType_MPEG4, MFSTARTUP_NOSOCKET, MF_LOW_LATENCY,
-    MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
+    MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER,
+    MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
 };
 use windows_core::{HSTRING, PCWSTR};
 
+use crate::mp4_d3d::device_manager;
+use crate::mp4_hw::writer_uses_hardware;
 use crate::mp4_types::{audio_in_type, audio_out_type, video_in_type, video_out_type, ComGuard};
 use crate::nv12::bgra_to_nv12;
 
@@ -65,10 +68,19 @@ impl Mp4Encoder {
         com: Option<ComGuard>,
     ) -> Result<Self, String> {
         let mf = MfGuard::startup()?;
-        let (writer, video_stream, audio_stream) =
-            open_writer(path, width, height, fps, with_audio, true)
-                .or_else(|_| open_writer(path, width, height, fps, with_audio, false))?;
-        let hardware = crate::mp4_hw::writer_uses_hardware(&writer, video_stream);
+        let open = |hw, gpu: Option<IMFDXGIDeviceManager>| {
+            open_writer(path, width, height, fps, with_audio, hw, gpu.as_ref())
+        };
+        // With our own graphics device first (opens fast), kept only if that really gives a
+        // hardware encoder; else Windows looks for one by itself.
+        let fast = device_manager()
+            .and_then(|m| open(true, Some(m)).ok())
+            .filter(|(w, stream, _)| writer_uses_hardware(w, *stream));
+        let (writer, video_stream, audio_stream) = match fast {
+            Some(opened) => opened,
+            None => open(true, None).or_else(|_| open(false, None))?,
+        };
+        let hardware = writer_uses_hardware(&writer, video_stream);
         Ok(Self {
             writer,
             video_stream,
@@ -171,12 +183,13 @@ fn open_writer(
     fps: u32,
     with_audio: bool,
     hw: bool,
+    gpu: Option<&IMFDXGIDeviceManager>,
 ) -> Result<(IMFSinkWriter, u32, Option<u32>), String> {
     let url = HSTRING::from(path.as_os_str());
     let mut attrs: Option<IMFAttributes> = None;
     // SAFETY: MF calls on live local COM/MF session.
     unsafe {
-        MFCreateAttributes(&mut attrs, 3).map_err(|e| format!("MFCreateAttributes: {e}"))?;
+        MFCreateAttributes(&mut attrs, 4).map_err(|e| format!("MFCreateAttributes: {e}"))?;
         let attrs = attrs.ok_or_else(|| "MFCreateAttributes returned null".to_string())?;
         attrs
             .SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)
@@ -187,6 +200,11 @@ fn open_writer(
         attrs
             .SetUINT32(&MF_LOW_LATENCY, 1)
             .map_err(|e| format!("MF latency attr: {e}"))?;
+        if let Some(gpu) = gpu {
+            attrs
+                .SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, gpu)
+                .map_err(|e| format!("MF device attr: {e}"))?;
+        }
 
         let writer =
             MFCreateSinkWriterFromURL(PCWSTR(url.as_ptr()), None::<&IMFByteStream>, &attrs)

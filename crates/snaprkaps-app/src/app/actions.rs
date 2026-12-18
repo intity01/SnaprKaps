@@ -262,4 +262,12 @@ impl App {
             }
         }
     }
+
+    /// The app is closing: a recording bar still open keeps its picks for the next start.
+    pub fn on_quit(&mut self) {
+        if let Some(ctrl) = self.record.take() {
+            self.remember_bar_picks(&ctrl);
+            self.record = Some(ctrl);
+        }
+    }
 }

@@ -15,6 +15,7 @@ mod gif_scale;
 pub mod ink;
 pub mod model;
 pub mod mp4;
+mod mp4_d3d;
 mod mp4_hw;
 mod mp4_types;
 pub mod nv12;
@@ -22,6 +23,7 @@ mod record_size;
 pub mod scale;
 pub mod session;
 mod session_out;
+mod session_spawn;
 mod source;
 
 pub use audio_devices::{list_audio_devices, next_device_id, short_device_name, AudioDevice};

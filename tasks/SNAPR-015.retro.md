@@ -23,10 +23,10 @@
   hotkey-cancel picks). Gauges: source stall, pause length. Owner: none new; finding 10 from the owner's files.
 
 ## Left open
-- Finding 9: recording starts ~1.6 s late.
+- Finding 9: recording starts ~1.6 s late. Fixed 2026-12-18 (now ~0.4 s).
 - Finding 10: MP4 60 at 720p drops ~2% of slots early on.
-- Finding 11: thread-spawn failure leaves the bar stuck (pre-existing).
-- Picks are not saved when the app quits with the bar open.
+- Finding 11: thread-spawn failure leaves the bar stuck (pre-existing). Fixed 2026-12-18.
+- Picks are not saved when the app quits with the bar open. Fixed 2026-12-18, not hand-tested.
 - Up to one 21 ms audio chunk before each pause can be dropped (bounded).
 
 ## Template

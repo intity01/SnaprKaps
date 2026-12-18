@@ -77,6 +77,14 @@ An 8 s bench run gives a 6.4 s file, both at baseline and after SNAPR-015. The t
 Media Foundation writer. Whatever the user does in that window is lost. Measure where it goes, and
 either open things sooner or show "starting…" on the bar until the first frame.
 
+**Fixed 2026-12-18.** About 1.4 s of it was Media Foundation opening the hardware encoder without a
+graphics device. `mp4_d3d.rs` now hands it one; the old way stays as the fallback. First frame after
+402-433 ms (4 runs) instead of 1564-1665 ms. The device must be on the first card that has an
+encoder, not the first encoder Windows lists: on this PC that list starts with AMD, whose file was
+7 times larger than NVIDIA's for the same frames. With the right card the decoded frames are
+identical to the old path (90 synthetic frames, PSNR inf). Only this PC was tested. About 0.4 s
+remains: capture, first frame, and the encoder.
+
 ## 10. MP4 60 at 720p skips a few frames early on (found 2026-12-15, SNAPR-015 owner test)
 
 The owner's 8.2 s MP4 at 1052x720 60 fps logged 10 dropped slots of 491 (2%). ffprobe shows ten
@@ -84,9 +92,15 @@ single 33 ms gaps, seven of them in the first 2.4 s. The same session's 25 s MP4
 and the DoD MP4 60 bench (no downscale) passed. Suspects: hardware encoder warm-up or the scale to
 720p. Measure with the stutter bench at 720p 60 fps before changing anything.
 
+**Not reproduced 2026-12-18, still open.** 1576x1078 to 1052x720 at 60 fps dropped 0 slots in every
+bench run, with the old encoder opening and with the new one. The screen was mostly still and the PC
+idle, unlike the owner's recording, so this does not show that the drops are gone.
+
 ## 11. Recorder thread spawn failure leaves the bar stuck (found 2026-12-15, pre-existing)
 
 `crates/snaprkaps-record/src/session.rs` (`Recorder::start`): if the OS refuses to start the
 recording thread, `on_done` is dropped inside the failed closure and never called, so the controller
 stays in Recording with no result. The comment there trails off ("…wait:"). Build `on_done` so the
 error path can still call it (for example keep it in an `Arc<Mutex<Option<_>>>`), and add a test.
+
+**Fixed 2026-12-18** in `session_spawn.rs`; a test asks for a stack Windows refuses to give.
