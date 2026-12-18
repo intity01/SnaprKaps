@@ -97,6 +97,13 @@ and the DoD MP4 60 bench (no downscale) passed. Suspects: hardware encoder warm-
 bench run, with the old encoder opening and with the new one. The screen was mostly still and the PC
 idle, unlike the owner's recording, so this does not show that the drops are gone.
 
+**Found and fixed 2026-12-18.** It needs a busy processor. 1576x1078 to 1052x720 at 60 fps, 6 s, a
+moving page, 12 cores: 0 dropped when idle, 0-1 with six cores busy, 51-57 of about 361 with all
+twelve busy; without the shrink 1. Shrinking on the recording thread leaves too little time when that
+thread waits for a processor. The thread now joins Windows' "Capture" multimedia class (MP4 only):
+0 dropped in 2 runs of 6 s and 6 of 1 s under the same load, against 55-57 and 0-5 for the old build.
+Not shown: that the owner's ten drops had this cause.
+
 ## 11. Recorder thread spawn failure leaves the bar stuck (found 2026-12-15, pre-existing)
 
 `crates/snaprkaps-record/src/session.rs` (`Recorder::start`): if the OS refuses to start the
@@ -113,3 +120,12 @@ error path can still call it (for example keep it in an `Arc<Mutex<Option<_>>>`)
 
 **Fixed 2026-12-18**: `main` calls `applog::flush()` after `host::run`; it waits at most 1 s. A test
 checks that every line sent before the flush is in the file, and the rebuilt app logged "exit".
+
+## 13. Copy text could crash the app at the second press (found 2026-12-18, pre-existing)
+
+`recognize_bgra` closed the Windows runtime after each read. When the read ended before a picture was
+recognised (picture over the size limit, or no OCR language, where the languages are listed), Windows
+unloaded the OCR library while the `windows` crate kept a pointer into it, and the next read died with
+0xC0000005. Found because `ocr_reads_small_text_and_list_numbers` crashed 6 of 6 times when run alone.
+Fixed: the runtime stays loaded until the app ends. `tests/ocr_again.rs` crashes on the old code and
+passes on the new. The path without an OCR language was not run on such a PC.

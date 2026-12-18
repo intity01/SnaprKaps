@@ -5,14 +5,14 @@ use snaprkaps_annotate::shape::Pt;
 use snaprkaps_annotate::{export, Doc, Fonts, Image, Rgba, Shape};
 
 fn has_any_ocr_language() -> bool {
-    let _winrt = WinRtGuard::init();
+    let _ = keep_winrt();
     OcrEngine::AvailableRecognizerLanguages()
         .and_then(|l| l.Size())
         .is_ok_and(|n| n > 0)
 }
 
 fn has_latin_ocr_language() -> bool {
-    let _winrt = WinRtGuard::init();
+    let _ = keep_winrt();
     let Ok(langs) = OcrEngine::AvailableRecognizerLanguages() else {
         return false;
     };
@@ -144,4 +144,37 @@ fn ocr_real_image_paragraphs_and_columns() {
     assert!(parts[0].contains("picture and the app") && parts[0].contains("paragraph"));
     assert!(parts[1].contains("second paragraph") && parts[1].contains("empty line"));
     assert!(parts[2].contains("right column") && parts[2].contains("whole left"));
+}
+
+/// Read at its own size, Windows gets most of this 12 px text wrong.
+#[test]
+fn ocr_reads_small_text_and_list_numbers() {
+    let Some(fonts) = Fonts::system() else {
+        eprintln!("skipped: no system font");
+        return;
+    };
+    let (w, h) = (420, 90);
+    let mut doc = Doc::new(w, h);
+    for (i, line) in ["1. Meet at the pier at six.", "2. Bring 14 spare cables."]
+        .iter()
+        .enumerate()
+    {
+        doc.shapes.push(Shape::Text {
+            at: Pt::new(12.0, 14.0 + i as f32 * 22.0),
+            text: (*line).to_string(),
+            size: 12.0,
+            color: Rgba(0, 0, 0, 255),
+        });
+    }
+    let white = Image::filled(w, h, [255, 255, 255, 255]);
+    let img = export::export(&white, &doc, Some(&fonts));
+    if !has_latin_ocr_language() {
+        eprintln!("skipped: no Latin OCR language");
+        return;
+    }
+    let text = recognize_bgra(w, h, &img.data).expect("OCR");
+    assert_eq!(
+        text,
+        "1. Meet at the pier at six.\n2. Bring 14 spare cables."
+    );
 }

@@ -111,3 +111,11 @@ numbered list; editor OCR button on build 69c3d2c).
   a little larger than the failing one, so the dropped "1" likely depends on text size; one data
   point, the 2x upscale question stays with the owner. Files: the session's
   `scratchpad\manual\ocr-clipboard-3.txt` and `36-notepad-fixed.png`.
+
+## 2026-12-18: small pictures are read at twice their size
+
+The open decision is taken (owner: "fix all identified issues"). Pictures of at most 1920x1200 pixels
+whose doubled sides fit Windows' limit are doubled before the read. In 27 measured cases (3 colour
+pairs, 9 text sizes) doubling always gave fewer wrong characters, for example 130 to 28 at 12 px black
+on white. Cost: about 30 ms for a small picture, 123 to 573 ms for a full 1080p one (debug build).
+`ocr_reads_small_text_and_list_numbers` fails without the doubling ("piet", "six,").

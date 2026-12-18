@@ -5,33 +5,25 @@
 //! calling from the editor's STA UI thread (or any test thread) never hits cross-thread STA wait
 //! restrictions.
 
+use std::sync::OnceLock;
+
+use crate::ocr_scale::{double, wants_double};
 use snaprkaps_core::{is_spaceless_language, layout_ocr, OcrWord};
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::{OcrEngine, OcrResult};
 use windows::Storage::Streams::DataWriter;
-use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 
-struct WinRtGuard(bool);
-
-impl WinRtGuard {
-    fn init() -> Result<Self, String> {
-        // SAFETY: initializing WinRT MTA for this dedicated worker thread.
-        match unsafe { RoInitialize(RO_INIT_MULTITHREADED) } {
-            Ok(()) => Ok(Self(true)),
-            Err(e) if e.code() == RPC_E_CHANGED_MODE => Ok(Self(false)),
-            Err(e) => Err(format!("WinRT init failed: {}", e.message())),
-        }
-    }
-}
-
-impl Drop for WinRtGuard {
-    fn drop(&mut self) {
-        if self.0 {
-            // SAFETY: balances `RoInitialize` on this same thread.
-            unsafe { RoUninitialize() };
-        }
-    }
+/// Keeps the Windows runtime loaded from the first use until the program ends; threads without an
+/// apartment of their own then run in it. Closing it after each read unloaded the OCR library
+/// while the `windows` crate still held pointers into it, so a later read could crash: always
+/// after listing the languages, as happens on a PC without any OCR language.
+fn keep_winrt() -> Result<(), String> {
+    static KEPT: OnceLock<windows::core::Result<()>> = OnceLock::new();
+    // SAFETY: no arguments; the returned cookie is dropped on purpose, so the count never falls.
+    let kept = KEPT.get_or_init(|| unsafe { CoIncrementMTAUsage() }.map(drop));
+    kept.clone()
+        .map_err(|e| format!("WinRT init failed: {}", e.message()))
 }
 
 /// Recognizes text in a top-down 32-bit BGRA image buffer using Windows offline OCR.
@@ -49,14 +41,12 @@ pub fn recognize_bgra(width: u32, height: u32, bgra: &[u8]) -> Result<String, St
             bgra.len()
         ));
     }
-    let width_i32 = i32::try_from(width).map_err(|_| "Image width exceeds i32".to_string())?;
-    let height_i32 = i32::try_from(height).map_err(|_| "Image height exceeds i32".to_string())?;
     let src = &bgra[..expected];
     let premul = to_premultiplied(src);
     let pixels = premul.as_deref().unwrap_or(src);
 
     std::thread::scope(|s| {
-        s.spawn(|| recognize_mta(width, height, width_i32, height_i32, pixels))
+        s.spawn(|| recognize_mta(width, height, pixels))
             .join()
             .map_err(|_| "OCR worker thread failed".to_string())?
     })
@@ -81,14 +71,8 @@ fn to_premultiplied(bgra: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn recognize_mta(
-    width: u32,
-    height: u32,
-    width_i32: i32,
-    height_i32: i32,
-    pixels: &[u8],
-) -> Result<String, String> {
-    let _winrt = WinRtGuard::init()?;
+fn recognize_mta(width: u32, height: u32, pixels: &[u8]) -> Result<String, String> {
+    keep_winrt()?;
     let max_dim = OcrEngine::MaxImageDimension()
         .map_err(|e| format!("OCR dimension query failed: {}", e.message()))?;
     if width > max_dim || height > max_dim {
@@ -96,6 +80,14 @@ fn recognize_mta(
             "Image too large for OCR ({width}x{height}, max {max_dim}px)"
         ));
     }
+
+    let doubled = wants_double(width, height, max_dim).then(|| double(pixels, width, height));
+    let (width, height, pixels) = match &doubled {
+        Some(big) => (width * 2, height * 2, big.as_slice()),
+        None => (width, height, pixels),
+    };
+    let side = |n: u32| i32::try_from(n).map_err(|_| "Image size exceeds i32".to_string());
+    let (width_i32, height_i32) = (side(width)?, side(height)?);
 
     let engine = create_engine()?;
     let writer =

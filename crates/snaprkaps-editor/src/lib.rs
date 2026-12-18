@@ -24,6 +24,7 @@ mod library_ui;
 mod library_win;
 mod nav;
 mod ocr;
+mod ocr_scale;
 mod output;
 mod output_preview;
 mod paint;
