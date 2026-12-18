@@ -77,7 +77,7 @@ pub fn build_host(
         fingerprint,
         startup_state: startup_win::read_startup_state(),
         version: env!("CARGO_PKG_VERSION"),
-        git_hash: option_env!("SNAPRKAPS_GIT_HASH").unwrap_or("dev"),
+        build: env!("SNAPRKAPS_BUILD"),
         is_store: startup_win::has_package_identity(),
         updater_present: startup_win::updater_exe().is_some(),
         open_apps: Arc::new(open_app_choices),

@@ -46,6 +46,11 @@ cargo run --release -p snaprkaps-bench -- --runs 20 --scenario all
 Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `perf:`,
 `refactor:`, `docs:`, `test:`, `chore:`) and keep each commit focused on one change.
 
+The type decides the next version: `feat:` raises the minor number, `fix:` and `perf:` the patch
+number. Describe what users notice under `[Unreleased]` in `CHANGELOG.md`, in the same commit.
+Before a merge into `main` or a build for someone else, run `python tools/version.py check`.
+See [docs/VERSIONING.md](docs/VERSIONING.md).
+
 ## License
 
 By contributing you agree that your work is dual-licensed under MIT or Apache-2.0, as described

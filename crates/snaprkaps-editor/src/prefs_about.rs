@@ -86,7 +86,7 @@ fn version_and_links_card(
     card(ui, |ui| {
         ui.horizontal(|ui| {
             let arch = std::env::consts::ARCH;
-            let version = format!("v{} ({}) · Windows {arch}", host.version, host.git_hash);
+            let version = format!("v{} ({}) · Windows {arch}", host.version, host.build);
             ui.label(semibold(ui, version, 14.0).color(tokens::TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let copy_lbl = match (st.about.copied_info, thai) {
@@ -96,7 +96,7 @@ fn version_and_links_card(
                     (false, false) => "Copy version info",
                 };
                 if ui.button(copy_lbl).clicked() {
-                    let info = format_system_info(host.version, host.git_hash, host.is_store);
+                    let info = format_system_info(host.version, host.build, host.is_store);
                     if snaprkaps_clipboard::copy_text(hwnd, &info).is_ok() {
                         st.about.copied_info = true;
                     }

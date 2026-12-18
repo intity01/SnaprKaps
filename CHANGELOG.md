@@ -11,11 +11,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Settings → Record**: size and frame rate, a clips folder of its own (default
   `Videos\SnaprKaps`), which sound is on at the start, the countdown (off, 3 or 5 seconds) and
   what a click on the "saved" notice opens.
-- **Library Hub**: an offline window, opened from the tray, for browsing captures saved in your
-  capture folder. Open, copy, or reveal a file, and move it to the Recycle Bin in two steps
-  (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
-- Clickable full-resolution **Output Preview** in the Frame Studio panel.
-- Quick **OCR** button on the capture bar.
 - **Local log** at `%LOCALAPPDATA%\SnaprKaps\logs\snaprkaps.log` (three files of at most 1 MB):
   start, exit, warnings, errors and crashes. Event text only; it never leaves the PC.
 - **Size button** on the recording bar: Auto, 1080p, 720p or Full. Auto records MP4 at up to 1080p
@@ -24,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   encoder used for each recording.
 - `tools/install-local.ps1` installs a release build to `%LOCALAPPDATA%\Programs\SnaprKaps` as the
   everyday copy.
+- **Version number** that moves: every release gets its own, and every build shows its build number
+  and commit in Settings → About, in the log and in the exe's Properties → Details.
 
 ### Changed
 
@@ -75,18 +72,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   judder. Sound stays in step through pauses.
 - **Better GIFs**: they play at the right speed (15 fps was about 10% fast), shrink by averaging
   instead of skipping pixels so text stays readable, and keep exact colours in flat areas.
-
-- **Icon-first UI** across the editor, Frame Studio panel, and recording bar, following the A2
-  direction (`#18181B` ground, `#FFC93C` accent).
-- The frame panel now defaults to a **desktop wallpaper** frame, with a quieter viewfinder and subtle
-  motion.
-- Overlay open and close **fade** is longer, and the capture bar now fades out when you cancel.
+- **Copy text** reads small pictures at twice their size, which gets small text and list numbers
+  right far more often.
+- The pictures in Settings → Capture and Settings → Record show the bars as they look now.
 
 ### Fixed
 
 - The Settings, Library and image editor windows could stay white and keep one processor core busy
   on a slow build.
 - The Library's button for turning auto-save on names the tab it opens: General.
+- **Recordings on a busy PC** no longer skip frames: at 720p and 60 fps with every processor core
+  busy, about 55 of 360 frames were lost; now none.
+- **GIFs** keep a still picture for its real time instead of cutting it to 5 seconds.
+- **Copy text** could close the app when pressed again after a picture too large to read, or on a
+  PC without a Windows OCR language (Thai has none).
+- The log's last lines, "exit" among them, are written before the app closes.
+
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- **Library Hub**: an offline window, opened from the tray, for browsing captures saved in your
+  capture folder. Open, copy, or reveal a file, and move it to the Recycle Bin in two steps
+  (nothing outside the capture folder can be deleted). Thumbnails load off the UI thread.
+- Clickable full-resolution **Output Preview** in the Frame Studio panel.
+- Quick **OCR** button on the capture bar.
+
+### Changed
+
+- **Icon-first UI** across the editor, Frame Studio panel, and recording bar, following the A2
+  direction (`#18181B` ground, `#FFC93C` accent).
+- The frame panel now defaults to a **desktop wallpaper** frame, with a quieter viewfinder and subtle
+  motion.
+- Overlay open and close **fade** is longer, and the capture bar now fades out when you cancel.
 
 ### Removed
 

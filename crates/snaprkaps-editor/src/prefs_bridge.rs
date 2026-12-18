@@ -54,7 +54,7 @@ pub struct PrefsHost {
     pub fingerprint: Option<FileFingerprint>,
     pub startup_state: StartupState,
     pub version: &'static str,
-    pub git_hash: &'static str,
+    pub build: &'static str,
     pub is_store: bool,
     pub updater_present: bool,
     pub open_apps: Arc<dyn Fn() -> Vec<AppCandidate> + Send + Sync>,

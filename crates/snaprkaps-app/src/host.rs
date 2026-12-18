@@ -64,8 +64,9 @@ pub fn run(opts: Options) -> windows_core::Result<()> {
     }
     applog::init(config::log_dir());
     applog::info(&format!(
-        "start {} {:?}",
+        "start {} ({}) {:?}",
         env!("CARGO_PKG_VERSION"),
+        env!("SNAPRKAPS_BUILD"),
         channel
     ));
     let hwnd = create_main_window()?;

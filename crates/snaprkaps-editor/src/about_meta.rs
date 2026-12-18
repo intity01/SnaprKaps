@@ -86,7 +86,7 @@ pub const THIRD_PARTY_NOTICES: &[Notice] = &[
     },
 ];
 
-pub fn format_system_info(version: &str, git_hash: &str, is_store: bool) -> String {
+pub fn format_system_info(version: &str, build: &str, is_store: bool) -> String {
     let dist = if is_store {
         "Microsoft Store"
     } else {
@@ -94,7 +94,7 @@ pub fn format_system_info(version: &str, git_hash: &str, is_store: bool) -> Stri
     };
     let arch = std::env::consts::ARCH;
     format!(
-        "{APP_NAME} v{version} ({git_hash})\n\
+        "{APP_NAME} v{version} ({build})\n\
          Team: {TEAM_NAME}\n\
          Distribution: {dist}\n\
          Architecture: Windows {arch}\n\

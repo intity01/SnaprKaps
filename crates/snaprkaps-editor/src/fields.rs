@@ -38,7 +38,7 @@ pub mod tests {
             fingerprint: None,
             startup_state: StartupState::Disabled,
             version: "test",
-            git_hash: "test",
+            build: "test",
             is_store: false,
             updater_present: false,
             open_apps: Arc::new(Vec::new),
