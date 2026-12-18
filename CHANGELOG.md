@@ -30,7 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Copy text / OCR** keeps the layout of the picture (SNAPR-019): lines of one paragraph are joined,
   paragraphs are separated by a blank line, a page in columns is read column by column (left first),
   and each bullet or numbered item is on its own line with its wrapped lines joined. Japanese (and
-  other languages written without spaces) get no spaces added. Still plain text on the clipboard.
+  other languages written without spaces) get no spaces added. A page that mixes full-width paragraphs, columns and lists keeps each
+  paragraph and list whole. Still plain text on the clipboard.
 - **Settings** has six tabs along the top (Capture, Record, Files, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
   Reset all shortcuts can be undone until you set another shortcut or close the window.

@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod image;
 pub mod monitor;
 mod ocr_blocks;
+mod ocr_columns;
 pub mod ocr_layout;
 mod ocr_text;
 pub mod selection;

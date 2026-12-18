@@ -84,3 +84,24 @@
 - New tests: `ocr_screen_*` in `crates/snaprkaps-core/src/ocr_layout_screen_tests.rs`.
 - Known limit kept: a two-line form ("Name: Johnathan Smith" / "Age: 30") where the first line is
   the widest still reads as prose and joins.
+
+## 2026-12-18 Manual run on a real page: two bugs, one engine loss
+Reported by the testing session (Edge page: heading, full-width paragraph, two columns, bullet list,
+numbered list; editor OCR button on build 69c3d2c).
+1. The full-width paragraph's second line, and every list item, came out as its own paragraph.
+   Cause (confirmed with the real word boxes, `ocr_page_paragraph_columns_and_lists_in_one_picture`
+   failing, `tasks/SNAPR-019.evidence/red-mixed-page.txt`): when a gutter ran through some rows only,
+   `split_blocks` cut the page at every change between rows that cross the gutter and rows that do
+   not. A short line ("by lunch with half a catch.", "Paint the office door.") does not reach the
+   gutter, so every long line was cut away from its neighbours. Fix (new `ocr_columns.rs`): the page
+   is cut only around each stretch of columns, from its first to its last row with text on both
+   sides of the gutter, plus one-sided rows next to it that are nearer (top to top) to it than to the
+   row outside. Everything above and below stays one block, so the paragraph and the lists are laid
+   out by `layout_block` as before. Guard test: `ocr_page_longer_left_column_keeps_its_last_line`.
+2. "1." came out as ". Meet at the pier at six.". Not our code: Windows OCR (en-US) on the same
+   picture returns the line as `.`(91,371,3x2) `Meet` ... - the "1" is dropped by the engine. On the
+   same crop scaled 2x the engine returns `1.` correctly. Left as is; scaling small captures up before
+   OCR is a possible follow-up (memory and time cost, owner's call).
+3. Blank lines between list items came from bug 1; with it fixed, items of one list are separated by
+   one line break and the bullet list and the numbered list by a blank line (they are separate lists
+   with a larger gap between them).
