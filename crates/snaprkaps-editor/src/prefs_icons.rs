@@ -6,7 +6,6 @@ use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
 
 #[derive(Clone, Copy)]
 pub enum Icon {
-    Region,
     Speaker,
     Mic,
     Folder,
@@ -41,12 +40,6 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, crossed: bool, c: Color32) {
         ));
     };
     match icon {
-        Icon::Region => {
-            line(&[(3.0, 7.0), (3.0, 3.0), (7.0, 3.0)]);
-            line(&[(13.0, 3.0), (17.0, 3.0), (17.0, 7.0)]);
-            line(&[(17.0, 13.0), (17.0, 17.0), (13.0, 17.0)]);
-            line(&[(7.0, 17.0), (3.0, 17.0), (3.0, 13.0)]);
-        }
         Icon::Speaker => {
             let cone = [
                 (3.0, 7.5),

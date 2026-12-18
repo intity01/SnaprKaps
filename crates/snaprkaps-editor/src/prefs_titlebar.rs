@@ -201,7 +201,8 @@ pub fn draw(ui: &egui::Ui, r: Rect, title: &str) {
     ui.painter().galley(at.min, text, tokens::TEXT);
 }
 
-fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
+/// The bear, as sharp as the screen allows at the title's size.
+pub fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
     let wanted = (16.0 * ctx.pixels_per_point()).round() as usize;
     let &(side, svg) = LOGOS
         .iter()

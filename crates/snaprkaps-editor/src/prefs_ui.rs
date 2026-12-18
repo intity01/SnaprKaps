@@ -21,6 +21,8 @@ use crate::tokens;
 
 #[path = "prefs_fonts.rs"]
 pub mod fonts;
+#[path = "prefs_glass.rs"]
+pub mod glass;
 #[path = "prefs_record.rs"]
 pub mod record;
 #[path = "prefs_rows.rs"]
