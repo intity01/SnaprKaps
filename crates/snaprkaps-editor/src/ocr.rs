@@ -1,10 +1,13 @@
 //! Offline text recognition using Windows 11 WinRT OCR (`Windows.Media.Ocr`).
 //!
-//! Runs WinRT calls on a dedicated MTA worker thread so calling from the editor's STA UI
-//! thread (or any test thread) never hits cross-thread STA wait restrictions.
+//! Reads every word with its box and hands them to `snaprkaps_core::layout_ocr`, which rebuilds
+//! paragraphs, columns and list items. Runs WinRT calls on a dedicated MTA worker thread so
+//! calling from the editor's STA UI thread (or any test thread) never hits cross-thread STA wait
+//! restrictions.
 
+use snaprkaps_core::{is_spaceless_language, layout_ocr, OcrWord};
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
-use windows::Media::Ocr::OcrEngine;
+use windows::Media::Ocr::{OcrEngine, OcrResult};
 use windows::Storage::Streams::DataWriter;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
@@ -119,24 +122,42 @@ fn recognize_mta(
     let result = op
         .join()
         .map_err(|e| format!("OCR execution failed: {}", e.message()))?;
-    let lines = result
-        .Lines()
-        .map_err(|e| format!("OCR lines failed: {}", e.message()))?;
-    let count = lines
-        .Size()
-        .map_err(|e| format!("OCR line count failed: {}", e.message()))?;
+    // The language decides whether joined lines get a space (Japanese and Thai do not).
+    let language = engine
+        .RecognizerLanguage()
+        .and_then(|l| l.LanguageTag())
+        .map(|t| t.to_string_lossy())
+        .unwrap_or_default();
+    let lines = read_words(&result)?;
+    Ok(layout_ocr(&lines, is_spaceless_language(&language)))
+}
 
+/// Every recognised line as its words with their boxes, in the engine's order.
+fn read_words(result: &OcrResult) -> Result<Vec<Vec<OcrWord>>, String> {
+    let err = |what: &str, e: windows::core::Error| format!("OCR {what} failed: {}", e.message());
+    let lines = result.Lines().map_err(|e| err("lines", e))?;
+    let count = lines.Size().map_err(|e| err("line count", e))?;
     let mut out = Vec::with_capacity(count as usize);
     for i in 0..count {
-        let line = lines
-            .GetAt(i)
-            .map_err(|e| format!("OCR line read failed: {}", e.message()))?;
-        let text = line
-            .Text()
-            .map_err(|e| format!("OCR text read failed: {}", e.message()))?;
-        out.push(text.to_string_lossy());
+        let line = lines.GetAt(i).map_err(|e| err("line read", e))?;
+        let words = line.Words().map_err(|e| err("words", e))?;
+        let n = words.Size().map_err(|e| err("word count", e))?;
+        let mut row = Vec::with_capacity(n as usize);
+        for j in 0..n {
+            let word = words.GetAt(j).map_err(|e| err("word read", e))?;
+            let text = word.Text().map_err(|e| err("word text", e))?;
+            let rect = word.BoundingRect().map_err(|e| err("word box", e))?;
+            row.push(OcrWord {
+                text: text.to_string_lossy(),
+                left: rect.X,
+                top: rect.Y,
+                width: rect.Width,
+                height: rect.Height,
+            });
+        }
+        out.push(row);
     }
-    Ok(out.join("\n").trim().to_string())
+    Ok(out)
 }
 
 fn create_engine() -> Result<OcrEngine, String> {
@@ -159,110 +180,5 @@ fn create_engine() -> Result<OcrEngine, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use snaprkaps_annotate::shape::Pt;
-    use snaprkaps_annotate::{export, Doc, Fonts, Image, Rgba, Shape};
-
-    fn has_any_ocr_language() -> bool {
-        let _winrt = WinRtGuard::init();
-        OcrEngine::AvailableRecognizerLanguages()
-            .and_then(|l| l.Size())
-            .is_ok_and(|n| n > 0)
-    }
-
-    fn has_latin_ocr_language() -> bool {
-        let _winrt = WinRtGuard::init();
-        let Ok(langs) = OcrEngine::AvailableRecognizerLanguages() else {
-            return false;
-        };
-        let Ok(n) = langs.Size() else {
-            return false;
-        };
-        for i in 0..n {
-            if let Ok(lang) = langs.GetAt(i) {
-                if let Ok(tag) = lang.LanguageTag() {
-                    let s = tag.to_string_lossy().to_ascii_lowercase();
-                    if s.starts_with("en") || s.starts_with("fr") || s.starts_with("de") {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
-    }
-
-    #[test]
-    fn invalid_inputs_return_clear_errors() {
-        assert!(recognize_bgra(0, 64, &[]).is_err());
-        assert!(recognize_bgra(64, 0, &[]).is_err());
-        assert!(recognize_bgra(4, 4, &[0u8; 63]).is_err());
-    }
-
-    #[test]
-    fn blank_buffer_returns_empty_or_no_pack_error() {
-        let blank = vec![255u8; 64 * 64 * 4];
-        let res = recognize_bgra(64, 64, &blank);
-        if has_any_ocr_language() {
-            assert_eq!(res, Ok(String::new()));
-        } else {
-            assert!(res.is_err());
-        }
-    }
-
-    #[test]
-    fn recognizes_rendered_hello_2026() {
-        let Some(fonts) = Fonts::system() else {
-            return;
-        };
-        let base = Image::filled(320, 80, [255, 255, 255, 255]);
-        let mut doc = Doc::new(320, 80);
-        doc.shapes.push(Shape::Text {
-            at: Pt::new(20.0, 16.0),
-            text: "HELLO 2026".to_string(),
-            size: 40.0,
-            color: Rgba(0, 0, 0, 255),
-        });
-        let img = export::export(&base, &doc, Some(&fonts));
-        let res = recognize_bgra(img.width, img.height, &img.data);
-        if !has_any_ocr_language() {
-            assert!(res.is_err());
-            return;
-        }
-        let text = res.expect("OCR should succeed when a recognizer language is installed");
-        if has_latin_ocr_language() {
-            let upper = text.to_ascii_uppercase();
-            assert!(
-                upper.contains("HELLO") && upper.contains("2026"),
-                "unexpected OCR text: {text:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn premultiplies_straight_alpha_only_when_needed() {
-        assert!(to_premultiplied(&[10, 20, 30, 255, 0, 0, 0, 0]).is_none());
-        let premul = to_premultiplied(&[200, 100, 50, 128]).expect("non-opaque alpha converts");
-        assert_eq!(premul, vec![100, 50, 25, 128]);
-    }
-
-    #[test]
-    fn works_when_called_from_sta_thread() {
-        use windows::Win32::System::Com::{
-            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
-        };
-        // SAFETY: testing STA caller thread compatibility with scoped MTA worker.
-        let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-        let blank = vec![255u8; 64 * 64 * 4];
-        let res = recognize_bgra(64, 64, &blank);
-        if init {
-            // SAFETY: balances CoInitializeEx on this thread.
-            unsafe { CoUninitialize() };
-        }
-        if has_any_ocr_language() {
-            assert_eq!(res, Ok(String::new()));
-        } else {
-            assert!(res.is_err());
-        }
-    }
-}
+#[path = "ocr_tests.rs"]
+mod tests;

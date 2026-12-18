@@ -27,3 +27,5 @@ One fact per file. Check that the claims still hold: `tc.py memory-check tasks/l
 | 2026-12-17 | [Direct2D MIN blend with a transparent brush changes nothing; cut a hole with COPY blend](2026-12-17-direct2d-min-blend-with-a-transparent-brush-chan.md) | SNAPR-018A | direct2d, shadow |
 | 2026-12-17 | [A Direct3D device of its own costs a window about 18 MB of private memory; share the app's](2026-12-17-a-direct3d-device-of-its-own-costs-a-window-abou.md) | SNAPR-018A | memory, direct3d |
 | 2026-12-17 | [Only a screen capture with WDA_NONE shows window order and shadows of a layered live window; offl...](2026-12-17-only-a-screen-capture-with-wda-none-shows-window.md) | SNAPR-018A | testing, win32 |
+| 2026-12-18 | [check_docs.py fails in a fresh git worktree: the benchmark evidence JSON it compares (tasks/SNAPR...](2026-12-18-check-docs-py-fails-in-a-fresh-git-worktree-the.md) | SNAPR-019 | worktree, dod, evidence |
+| 2026-12-18 | [OCR layout rules tuned on prose break on screenshots of code, label lists, settings pages and cha...](2026-12-18-ocr-layout-rules-tuned-on-prose-break-on-screens.md) | SNAPR-019 | ocr, testing, heuristics |

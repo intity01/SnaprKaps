@@ -41,6 +41,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   with the number in the middle of the area, and a sound meter runs while recording.
 - **After a recording** the bar itself says "Clip saved", with the first frame, Open folder and
   Open, and goes away after 8 seconds. When saving fails it says what to do and stays until closed.
+- **Copy text / OCR** keeps the layout of the picture (SNAPR-019): lines of one paragraph are joined,
+  paragraphs are separated by a blank line, a page in columns is read column by column (left first),
+  and each bullet or numbered item is on its own line with its wrapped lines joined. Japanese (and
+  other languages written without spaces) get no spaces added. A page that mixes full-width
+  paragraphs, columns and lists keeps each paragraph and list whole. Still plain text on the
+  clipboard.
 - **Settings** has six tabs along the top (Capture, Record, Editor, Shortcuts, General, About), each
   setting in one place, and no Save button: a change applies at once. Old settings files still read.
   Reset all shortcuts can be undone until you set another shortcut or close the window.
