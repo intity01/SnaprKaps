@@ -37,7 +37,11 @@ fn apps() -> Vec<AppGroup> {
         .collect()
 }
 
-fn layout(dpi: u32, menu: bool) -> BarLayout {
+pub(crate) fn layout(dpi: u32, menu: bool) -> BarLayout {
+    layout_with(dpi, menu, &[])
+}
+
+pub(crate) fn layout_with(dpi: u32, menu: bool, extra: &[bar::BarItem]) -> BarLayout {
     let keys = BarKeyText {
         region: "1".into(),
         window: "2".into(),
@@ -64,7 +68,7 @@ fn layout(dpi: u32, menu: bool) -> BarLayout {
             ..Default::default()
         },
         keys: &keys,
-        extra_items: &[],
+        extra_items: extra,
     };
     let built = bar::build_bar(&input, None);
     if !menu {
@@ -90,7 +94,12 @@ fn view(layout: &BarLayout, hover: Option<Point>) -> BarView<'_> {
 }
 
 /// The overlay's picture: `behind` under the veil, with the bar at rest on it.
-fn drawn(behind: &[u8], layout: &BarLayout, hover: Option<Point>, solid: bool) -> Vec<u8> {
+pub(crate) fn drawn(
+    behind: &[u8],
+    layout: &BarLayout,
+    hover: Option<Point>,
+    solid: bool,
+) -> Vec<u8> {
     let b = Bench::new(W as u32, H as u32);
     let mut look = BarLook::new(&b.dc).expect("look");
     let picture = b.picture(behind);
@@ -114,7 +123,7 @@ fn drawn(behind: &[u8], layout: &BarLayout, hover: Option<Point>, solid: bool) -
 }
 
 /// White, dark code lines and a busy photo-like picture.
-fn backdrops() -> [(&'static str, Vec<u8>); 3] {
+pub(crate) fn backdrops() -> [(&'static str, Vec<u8>); 3] {
     let make = |f: &dyn Fn(i32, i32) -> [u8; 3]| -> Vec<u8> {
         (0..H)
             .flat_map(|y| (0..W).map(move |x| (x, y)))
@@ -148,7 +157,7 @@ fn backdrops() -> [(&'static str, Vec<u8>); 3] {
     ]
 }
 
-fn at(px: &[u8], x: i32, y: i32) -> [f32; 3] {
+pub(crate) fn at(px: &[u8], x: i32, y: i32) -> [f32; 3] {
     let i = ((y * W + x) * 4) as usize;
     [px[i + 2], px[i + 1], px[i]].map(|v| f32::from(v) / 255.0)
 }
@@ -167,13 +176,29 @@ fn worst(px: &[u8], ink: Rect, ground: Rect) -> f32 {
     contrast(light(ink, None), light(ground, Some(ink)))
 }
 
+/// Record or Copy text, on or off.
+pub(crate) fn toggle(icon: bar::BarIcon, active: bool) -> bar::BarItem {
+    bar::BarItem {
+        id: 800,
+        icon,
+        active,
+        separator_before: true,
+        action: bar::BarAction::Custom(800),
+        ..layout(96, false).items[0].0.clone()
+    }
+}
+
 fn inset(r: Rect, x: i32, y: i32) -> Rect {
     Rect::new(r.left + x, r.top + y, r.right - x, r.bottom - y)
 }
 
 #[test]
 fn glass_contrast_icons_and_words_read_over_every_backdrop() {
-    let l = layout(96, true);
+    let on = [
+        toggle(bar::BarIcon::Record, true),
+        toggle(bar::BarIcon::Ocr, false),
+    ];
+    let l = layout_with(96, true, &on);
     for (name, behind) in backdrops() {
         for solid in [false, true] {
             let px = drawn(&behind, &l, None, solid);

@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **New look for the capture bar and the recording bar**: one clear piece of glass with line icons,
   a light key on the chosen mode, and names with their shortcut. Solid when Windows transparency
   effects are off; no movement when Windows animations are off.
+- On the capture bar, **Record** and **Copy text** stay lit after a press, and the hint says
+  what to do next, for example "Drag over the area to record".
 - **Recording bar**: size and frame rate share one list, the countdown has "Cancel" and "Start now"
   with the number in the middle of the area, and a sound meter runs while recording.
 - **After a recording** the bar itself says "Clip saved", with the first frame, Open folder and

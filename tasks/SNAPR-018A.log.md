@@ -56,3 +56,7 @@ Verdict "accept", nothing to fix. One of its remarks was taken up all the same: 
 ## The capture check that failed now and then (2026-12-17)
 
 `bar_not_captured_` failed in one full run and in 11 of 25 repeats, also before any bar was open. The saved pictures showed the taskbar's own window previews over the lower edge of the test picture, not the bar. The test now compares where the app's windows stand, and a part the previews do not reach. With the protection switched off on purpose both tests fail (141,926 and 1,064,000 pixels); with it on, 12 of 12 repeats pass. No code of the app changed.
+
+## Owner's hand test, 2026-12-18: Record and Copy text did nothing
+
+The owner pressed Record and Copy text on the capture bar and saw nothing happen, so no clip was recorded and the saved bar never showed. Cause: the press works, it turns the next drag into a recording or a text copy, but the new look drew those two buttons the same on and off (the old bar drew them lit), and the hint did not change. Fixed: they use the "on" look of the recording bar (yellow, on a light plate), and the hint names the next step. Tests `glass_record_and_copy_text_show_when_they_are_on` (0 pixels differed with the old drawing) and `hint_says_what_comes_next_once_record_or_copy_text_is_on`; the contrast test now includes Record turned on.

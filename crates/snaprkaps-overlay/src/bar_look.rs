@@ -207,12 +207,16 @@ impl BarLook {
 
     fn button(&self, p: &Painter<'_>, item: &BarItem, cell: Area, hovered: bool) {
         let choice = matches!(item.action, BarAction::SetMode(_));
-        let tone = if choice && !item.active && !hovered {
+        // Record and Copy text stay lit while the next drag records or reads text.
+        let on = item.active && !choice;
+        let tone = if on {
+            Tone::On
+        } else if choice && !item.active && !hovered {
             Tone::Other
         } else {
             Tone::Plain
         };
-        p.button_plate(cell, tone, hovered && !choice);
+        p.button_plate(cell, tone, (hovered && !choice) || on);
         self.picture(
             p,
             item.icon,

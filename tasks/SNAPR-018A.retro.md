@@ -12,6 +12,7 @@
 | A failed save vanished when the capture hotkey was pressed | "Close the old bar" was written with the saved state in mind only | The independent review | A failed save stays until it is closed |
 | A bar pushed in by a screen edge never went back to its centre | A fix for the first review wrote the limited place over the wanted one | The second review, as a side remark | Two separate values, with a test |
 | The capture check failed now and then | It compared the whole test picture, and the taskbar put its previews over the edge | The full check run, then 25 repeats with the pictures kept | Compare only where the app's windows stand |
+| Record and Copy text showed nothing when pressed; the owner found it by hand | The mock-up shows the bar at rest only, and no test pressed them | The owner's hand test | An "on" look and a hint, with tests that draw both states |
 
 ## For next time
 
@@ -19,6 +20,7 @@
 - Measure cost with the same objects the app uses, in round one. The spike was right about the method and silent about the device.
 - A test that counts drawings must know where the mouse is. `measured` in `rec/live_tests.rs` repeats a run that the pointer disturbed.
 - The contrast test took the best pixel of a whole part, so a weak second line could hide behind a strong first one. Measure each line alone.
+- Compare every state a button has in the old code, not only the states the mock-up shows.
 
 ## Suggested for the contract template
 
