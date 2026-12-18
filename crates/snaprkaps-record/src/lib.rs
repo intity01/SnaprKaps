@@ -19,6 +19,7 @@ mod mp4_d3d;
 mod mp4_hw;
 mod mp4_types;
 pub mod nv12;
+mod priority;
 mod record_size;
 pub mod scale;
 pub mod session;

@@ -13,6 +13,7 @@ use crate::ink::InkBoard;
 use crate::model::{next_output_path, RecordConfig, RecordFormat, RecordOutput, RecordStats};
 use crate::mp4::Mp4Encoder;
 use crate::mp4_types::ComGuard;
+use crate::priority::CapturePriority;
 use crate::session_out::Output;
 use crate::session_spawn::spawn_or_report;
 use crate::source::{qpc_now_100ns, CaptureSource, PollStatus};
@@ -122,6 +123,8 @@ fn run_worker(
     std::fs::create_dir_all(&cfg.output_dir)
         .map_err(|e| format!("Cannot create recordings folder: {e}"))?;
     let path = next_output_path(&cfg.output_dir, cfg.format);
+    // GIF work is heavy enough to slow the PC when put first, and has time to spare.
+    let _priority = (cfg.format == RecordFormat::Mp4).then(CapturePriority::enter);
     let mut source = CaptureSource::open(cfg.target)?;
     let (w, h) = (source.width, source.height);
     let fps = cfg.fps.max(1);
