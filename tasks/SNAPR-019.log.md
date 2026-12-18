@@ -1,0 +1,69 @@
+# SNAPR-019 decision log
+
+## 2026-12-18 Base branch
+- This worktree started at `main` (d37baf0), which has no OCR code. The OCR code lives on the
+  SNAPR-016..018 line. The branch was moved (before any commit) to `b68a518`, the common base of
+  `claude/wonderful-jemison-b950ba` (018A) and `claude/upbeat-northcutt-d3298f` (018B). The OCR
+  files are identical on both, so this work merges into either. Only `crates/snaprkaps-core/src/lib.rs`
+  (two added lines on 018A) and `CHANGELOG.md` may need a trivial merge.
+
+## 2026-12-18 Owner answers (from the starting session and the contract question)
+- Paragraphs are joined and separated by one blank line (`\n\n`).
+- Several columns: the left column to the end, then the right.
+- Each list item on its own line (`\n`), a wrapped item joined back into one line.
+- A word broken with a hyphen at a line end keeps the hyphen and gets no space (`infor-mation`),
+  so real compounds (`self-aware`) stay right.
+
+## 2026-12-18 Where the code lives
+- WinRT reading stays in `crates/snaprkaps-editor/src/ocr.rs` (`read_words`, language tag from
+  `OcrEngine.RecognizerLanguage().LanguageTag()`). The layout is pure, in `snaprkaps-core`
+  (`ocr_layout.rs` columns, `ocr_blocks.rs` paragraphs and items, `ocr_text.rs` script and marker
+  rules), so tests run on made-up word boxes. No new dependency or windows feature.
+- Word text is rebuilt from `Words()` rather than `OcrLine.Text()`, so Japanese lines (which the
+  engine reports with a space between characters) lose those spaces too.
+
+## 2026-12-18 Thresholds (h = line height: the lower median of line box heights)
+- Cut an OCR line into pieces at a word gap > 1.2 h (that line's own height). Word gaps are about
+  0.3-0.6 h even in justified text; a column gutter is usually 1.5-2 em.
+- Column gutter: an empty vertical band >= 1.2 h through all pieces, with at least two lines on each
+  side whose median width is >= 4 h. The width rule keeps a table or a form of short cells from being
+  read column by column. When a band runs through only some rows (a title over two columns), rows
+  that cross it and rows that do not are split into separate blocks, top to bottom, needing at least
+  two rows that share the gap.
+- Pieces whose boxes overlap by half the smaller height are one row, read left to right.
+- New paragraph when the top-to-top pitch exceeds the usual pitch + 0.5 h. The usual pitch is the
+  lower quartile of the block's pitches (paragraph gaps are the minority), capped at 1.7 h so a block
+  of one-line paragraphs still breaks. Known cost: double-spaced text may break at every line.
+- Indent change: the left edge moves by > 0.8 h. Moving left after an indented first line is a
+  first-line indent and stays in the paragraph.
+- Size change (heading): characters >= 1.3x wider (width per narrow character; CJK counts 2,
+  combining marks 0) AND box >= 1.2x taller than the neighbouring line. Box height alone would flag a
+  line with no ascenders ("on a menu."); width alone would flag a line of narrow letters. Needs >= 4
+  characters on both lines.
+- Short line: it stops > 35% of the column width (and > 2 h) before the column's right edge, and the
+  line ends a sentence (`. ! ? : 。！？`) or the next line starts with a capital or digit. Ragged-right
+  text often stops one long word short; 35% keeps those lines joined.
+- List items: first word is a bullet (• · - * ▪ ◦ ● ■ – ‣ ○ ・ ►), a glued bullet (`•Item`), or
+  `1.` `1)` `(1)` `a.` `a)` `A)` `ก.` (numbers up to 3 digits; an upper-case letter only with `)`,
+  so initials like `J. Smith` are not items). A wrapped line joins the item when its left edge sits
+  between the marker and the item text (+0.8 h); later lines must line up with the first wrapped one.
+- Spaceless languages: decided from the engine's language tag (ja, zh, yue, th, lo, km, my, bo); in
+  those, no space is put where either side is a CJK/kana/Thai/Lao/Khmer/Burmese/Tibetan character,
+  so `Windows 11の画面` keeps its Latin space.
+
+## 2026-12-18 Red run
+- Tests written first against a stub that did the old join; 12 of 16 failed
+  (`tasks/SNAPR-019.red.txt`). The four that passed are one line, empty, the marker rules, and an
+  older bar test whose name also starts with `ocr_`; none of them depends on the layout.
+
+## 2026-12-18 Real picture
+- `ocr_real_image_paragraphs_and_columns` draws two paragraphs in a left column and one in a right
+  column with the system font and runs Windows OCR (en-US here). Output read back: three paragraphs,
+  left column first (the engine dropped one full stop, which the test does not check).
+
+## 2026-12-18 DoD run
+- All command checks pass except two that do not depend on this change: `check_not_running.py`
+  (the owner's own SnaprKaps is running; it was not touched, and the release build here uses this
+  worktree's own target folder) and `check_docs.py`, which failed only because the git-ignored
+  benchmark evidence files were absent in a fresh worktree. After copying those three files from the
+  main checkout it passes (`tasks/SNAPR-019.evidence/check_docs-rerun.txt`).

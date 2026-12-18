@@ -14,9 +14,14 @@ pub mod dib;
 pub mod geometry;
 pub mod image;
 pub mod monitor;
+mod ocr_blocks;
+pub mod ocr_layout;
+mod ocr_text;
 pub mod selection;
 pub mod window_filter;
 
 pub use geometry::{Point, Rect};
 pub use monitor::{Desktop, Monitor};
+pub use ocr_layout::{layout_ocr, OcrWord};
+pub use ocr_text::is_spaceless_language;
 pub use selection::{CaptureMode, PickKind, Selection, SelectionEvent, SelectionOutcome};

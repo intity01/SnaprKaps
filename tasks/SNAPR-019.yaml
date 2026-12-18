@@ -1,0 +1,208 @@
+# Task contract SNAPR-019 (task-contract v1.0). Paths are from the repo root.
+
+contract_version: "1.0"
+
+spec:
+  constitution: "tasks/CONSTITUTION.md"
+
+task:
+  id: "SNAPR-019"
+  title: "OCR text keeps paragraphs, columns and list items"
+  owner: "owner (sakudone.studio)"
+  assignee: "claude-code"
+  created: "2026-12-18"
+  deadline: "none"
+  task_type: "feature"
+
+objective:
+  user_outcome: 'When the owner copies text from a picture (capture bar "Copy text" or the editor''s OCR button) and pastes it into Word, wrapped lines come back as one paragraph, paragraphs are separated by one blank line, a two-column page reads the left column to the end before the right, and each bullet or numbered item is on its own line with its wrapped lines joined.'
+  why_now: "Owner picked step 1 of the OCR layout plan on 2026-12-18 (step 2, Word export, later)."
+  non_goals:
+    - "Word / .docx / RTF / HTML export, pictures, tables, bold, font sizes (step 2)"
+    - "Changing the clipboard format: it stays plain text (CF_UNICODETEXT)"
+    - "Right-to-left column order, vertical Japanese text, OCR language install"
+    - "Any change to the settings window (crates/snaprkaps-editor/src/prefs_*.rs)"
+
+scope:
+  allowed_paths:
+    - "crates/snaprkaps-core/src/lib.rs"
+    - "crates/snaprkaps-core/src/ocr_*.rs"
+    - "crates/snaprkaps-editor/src/ocr.rs"
+    - "crates/snaprkaps-editor/src/ocr_*.rs"
+    - "crates/snaprkaps-editor/src/lib.rs"
+    - "CHANGELOG.md"
+    - "tasks/SNAPR-019*"
+  forbidden_paths:
+    - "crates/snaprkaps-editor/src/prefs_*.rs"
+    - "crates/snaprkaps-settings/**"
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "**/Cargo.toml"
+    - "**/.env*"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+
+requirements:
+  - id: R1
+    text: 'ocr.rs reads every OcrLine''s Words() with BoundingRect and the recognizer language tag and hands them to a pure layout function in snaprkaps-core (no WinRT types, forbid(unsafe_code)). Both callers (capture bar Copy text, editor OCR) get the new text through recognize_bgra.'
+  - id: R2
+    text: 'Paragraphs: lines of one paragraph are joined with a space; a new paragraph (separated by "\n\n") starts at a larger vertical gap, a clear indent change, a clear text-height change, or after a line that ends well short of the column''s right edge followed by a new start. Thresholds are relative to line height and explained in tasks/SNAPR-019.log.md.'
+  - id: R3
+    text: 'Columns: a clear vertical gutter across the lines splits them into columns; output is the left column top to bottom, then the next. A single column behaves as before apart from joining.'
+  - id: R4
+    text: 'Lists: a line starting with a bullet (• · - * ▪) or a number/letter marker (1. 1) a. ก.) starts its own item on its own line ("\n" between items); wrapped lines join that item.'
+  - id: R5
+    text: 'For languages written without spaces (ja, zh, th and similar, decided from the recognizer language tag plus the script of the characters at the join), no space is inserted when lines or words are joined.'
+  - id: R6
+    text: 'Unit tests on made-up word boxes cover: wrapped paragraph, two paragraphs, two columns, bullet list with a wrapped item, numbered list, one-line input, empty input, Japanese sample. At least one of them is shown failing against the old one-line-per-line join (saved log).'
+  - id: R7
+    text: 'A test renders real text into an image, runs Windows OCR (en-US on this machine) and checks the paragraph and column result.'
+  - id: R8
+    text: "Constitution rules hold: no unwrap/panic outside tests, 300-line limit, SAFETY comments, no network, CHANGELOG updated."
+
+constraints:
+  - "No unwrap()/panic!() outside tests"
+  - "Every .rs file at most 300 lines"
+  - "snaprkaps-core keeps #![forbid(unsafe_code)] and no OS dependency"
+  - "No new dependency and no new windows crate feature"
+  - "App UI English only; messages to the owner in Thai"
+  - "Build with CARGO_BUILD_JOBS=2 (1 for release)"
+  - "Never launch SnaprKaps.exe from an agent shell; never kill the owner's programs"
+  - "Commit locally only; no push"
+
+assumptions:
+  - "Windows OCR OcrWord.BoundingRect is in image pixels, top-left origin"
+  - "The installed OCR languages here are en-US and ja (no Thai)"
+  - "The engine language comes from OcrEngine.RecognizerLanguage().LanguageTag()"
+
+definition_of_done:
+  - check: "No SnaprKaps process running before tests"
+    command: "python tasks/check_not_running.py"
+  - check: "Format passes"
+    command: "cargo fmt --all -- --check"
+    proves: [R8]
+  - check: "Clippy has no warnings"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R8]
+  - check: "Workspace tests pass (includes line_limit 300 and the real-image OCR test)"
+    command: "cargo test --workspace"
+    proves: [R1, R2, R3, R4, R5, R6, R7, R8]
+  - check: "The named tests of this task exist"
+    command: "python tasks/check_tests_exist.py ocr_layout_wrapped_paragraph ocr_layout_two_paragraphs ocr_layout_two_columns ocr_layout_bullet_list_wrapped ocr_layout_numbered_list ocr_layout_one_line ocr_layout_empty ocr_layout_japanese ocr_real_image_paragraphs_and_columns"
+    proves: [R6, R7]
+    negative_control:
+      command: "python tasks/check_tests_exist.py ocr_layout_no_such_test_zz"
+      reason: "missing"
+  - check: "Release build succeeds"
+    command: "cargo build --workspace --release"
+    proves: [R8]
+  - check: "Offline guarantee"
+    command: "python tasks/check_offline.py"
+    proves: [R8]
+  - check: "Repo checks"
+    command: "python tasks/check_repo.py"
+    proves: [R8]
+  - check: "Phantom check"
+    command: "python tasks/check_phantom.py"
+    proves: [R8]
+  - check: "Docs check"
+    command: "python tasks/check_docs.py"
+    proves: [R8]
+  - check: "Old one-line-per-line join fails the new tests (red run saved as tasks/SNAPR-019.red.txt)"
+    manual: true
+    proves: [R6]
+  - check: "Owner copies text from a two-column page and a bulleted list, pastes into Word, and it reads right"
+    manual: true
+    proves: [R2, R3, R4]
+
+size_limits:
+  - path: "crates/snaprkaps-editor/src/ocr.rs"
+    max_lines: 300
+
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+  requirement_traceability: true
+
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - integration_tests
+    - manual_review
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/CONSTITUTION.md"
+  packet_forbid:
+    - '"user_email"\s*:\s*"'
+  packet_secret_files: []
+  packet_exclude:
+    - "tasks/SNAPR-019.log.md"
+  max_fix_iterations: 3
+
+risk:
+  level: "low"
+  reasons:
+    - "Changes only the text OCR puts on the clipboard; no settings, files or registry"
+    - "Layout heuristics can misread unusual pages (owner hand test covers the common cases)"
+  autonomy: "human_review"
+  rollback_plan: "Revert the SNAPR-019 commits on claude/ocr-paragraphs-44ed5a"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "none"
+  network_allowlist: []
+  production_access: false
+  sandbox: true
+
+requires_human_approval:
+  - schema_or_migration_change
+  - deleting_data
+  - merge_to_main
+  - "push, install, registry change"
+  - "a design choice not covered by the owner's three answers"
+  - "adding a dependency or a windows crate feature"
+
+budget:
+  max_tokens: 600000
+  max_cost_usd: 20
+  max_wall_time: "4h"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Budget exceeded"
+    - "A new dependency or windows crate feature is needed"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+communication:
+  decision_log: "tasks/SNAPR-019.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - test
+    - ci_gate
+  rule_over_prose: true
+
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - retrospective_written
