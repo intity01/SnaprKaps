@@ -9,6 +9,8 @@ use crate::gif_quant::{compute_patch, GifPatch, QuantScratch, TRANSPARENT_INDEX}
 use crate::gif_scale::{gif_delay_cs, AreaScaler};
 
 const MAX_GIF_WIDTH: u32 = 1280;
+/// The longest delay one GIF frame can hold: 655.35 s.
+const MAX_DELAY_CS: u64 = u16::MAX as u64;
 
 pub struct GifEncoder {
     out: BufWriter<File>,
@@ -99,16 +101,6 @@ impl GifEncoder {
             prev.copy_from_slice(curr);
             self.pending_patch = Some(patch);
             self.pending_start = slot;
-        } else if gif_delay_cs(self.pending_start, slot + 1, self.fps) >= 500 {
-            // Long still stretch: show it for 5 s and cut the rest (unchanged behaviour).
-            let end = slot + 1;
-            flush(
-                &mut self.out,
-                &mut self.pending_patch,
-                self.pending_start,
-                end,
-                self.fps,
-            )?;
         }
         self.next_slot = slot + 1;
         Ok(())
@@ -136,7 +128,8 @@ impl GifEncoder {
     }
 }
 
-/// Write the pending frame, shown from slot `start` until slot `end`.
+/// Write the pending frame, shown from slot `start` until slot `end`. A still picture keeps its
+/// real time: past the longest delay one frame can hold, empty frames carry the rest.
 fn flush(
     out: &mut BufWriter<File>,
     pending: &mut Option<GifPatch>,
@@ -147,8 +140,22 @@ fn flush(
     let Some(patch) = pending.take() else {
         return Ok(());
     };
-    let delay_cs = gif_delay_cs(start, end, fps).max(2);
-    write_frame(out, &patch, delay_cs).map_err(|e| format!("write gif frame: {e}"))
+    let mut left = gif_delay_cs(start, end, fps).max(2);
+    let mut frame = patch;
+    loop {
+        // Never leave a rest under 2 cs: players slow such frames down.
+        let now = if left > MAX_DELAY_CS {
+            MAX_DELAY_CS - 2
+        } else {
+            left
+        };
+        write_frame(out, &frame, now as u16).map_err(|e| format!("write gif frame: {e}"))?;
+        left -= now;
+        if left == 0 {
+            return Ok(());
+        }
+        frame = GifPatch::unchanged();
+    }
 }
 
 pub fn scaled_gif_dims(w: u32, h: u32) -> (u32, u32) {
@@ -226,5 +233,38 @@ mod tests {
         assert_eq!(bytes.last().copied(), Some(0x3B));
         assert!(bytes.len() > 200);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Delays (cs) in a GIF of one picture, still for `still` slots, then one changed picture.
+    fn delays_after_still(name: &str, still: u64, fps: u32) -> Vec<u64> {
+        let file = format!("snaprkaps-still-{name}-{}.gif", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let mut enc = GifEncoder::create(&path, 8, 8, fps).expect("create");
+        let mut frame = vec![255u8; 8 * 8 * 4];
+        enc.write_bgra_at(&frame, 8, 8, 0).expect("first");
+        // The recorder keeps sending the same picture while nothing moves.
+        for slot in (1..still).step_by(7) {
+            enc.write_bgra_at(&frame, 8, 8, slot).expect("still");
+        }
+        frame[..4].copy_from_slice(&[0, 0, 0, 255]);
+        enc.write_bgra_at(&frame, 8, 8, still).expect("changed");
+        enc.finish_at(still + u64::from(fps)).expect("finish");
+        let bytes = std::fs::read(&path).expect("read");
+        let _ = std::fs::remove_file(&path);
+        let control = |w: &&[u8]| w[..4] == [0x21, 0xF9, 0x04, 0x05];
+        let delay = |w: &[u8]| u64::from(u16::from_le_bytes([w[4], w[5]]));
+        bytes.windows(6).filter(control).map(delay).collect()
+    }
+
+    #[test]
+    fn gif_still_picture_keeps_its_real_time() {
+        assert_eq!(delays_after_still("8s", 8 * 15, 15), [800, 100]);
+    }
+
+    #[test]
+    fn gif_still_picture_past_the_longest_delay_is_carried_on() {
+        let delays = delays_after_still("11min", 660 * 15, 15);
+        assert_eq!(delays.iter().sum::<u64>(), 66_000 + 100);
+        assert_eq!(delays.len(), 3);
     }
 }

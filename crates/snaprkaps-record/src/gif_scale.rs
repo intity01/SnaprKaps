@@ -9,9 +9,8 @@ fn slot_cs(slot: u64, fps: u32) -> u64 {
 /// Delay (centiseconds) of a GIF frame shown from slot `start` until slot `end`. Rounding is done
 /// on the running total, so the remainder carries to the next frame instead of being lost:
 /// 15 fps gives 7, 6, 7, 7, 6, ... and stays in step with real time.
-pub fn gif_delay_cs(start: u64, end: u64, fps: u32) -> u16 {
-    let cs = slot_cs(end, fps).saturating_sub(slot_cs(start, fps));
-    cs.min(u64::from(u16::MAX)) as u16
+pub fn gif_delay_cs(start: u64, end: u64, fps: u32) -> u64 {
+    slot_cs(end, fps).saturating_sub(slot_cs(start, fps))
 }
 
 /// One output pixel's share of the source pixels on one axis, in 1/65536 units: source pixels
@@ -132,10 +131,10 @@ mod tests {
 
     #[test]
     fn gif_delay_keeps_real_time_at_15_fps() {
-        let delays: Vec<u16> = (0..15).map(|n| gif_delay_cs(n, n + 1, 15)).collect();
+        let delays: Vec<u64> = (0..15).map(|n| gif_delay_cs(n, n + 1, 15)).collect();
         assert!(delays.iter().all(|&d| d == 6 || d == 7), "{delays:?}");
         // 15 frames last exactly one second.
-        assert_eq!(delays.iter().map(|&d| u32::from(d)).sum::<u32>(), 100);
+        assert_eq!(delays.iter().sum::<u64>(), 100);
         assert_eq!(gif_delay_cs(0, 150, 15), 1000);
     }
 

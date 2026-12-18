@@ -12,6 +12,20 @@ pub struct GifPatch {
     pub indices: Vec<u8>,
 }
 
+impl GifPatch {
+    /// One see-through pixel: shows the picture before it a little longer.
+    pub fn unchanged() -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            w: 1,
+            h: 1,
+            palette: [[0; 3]; 256],
+            indices: vec![TRANSPARENT_INDEX],
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Entry {
     idx: u16,
