@@ -104,7 +104,7 @@ pub fn show(
                 }
             }
             1 => step_apps(ui, hwnd, settings, st, host, thai),
-            2 => frame_card(ui, None, &mut settings.frame, thai),
+            2 => frame_card(ui, &mut settings.frame, thai),
             _ => step_autosave(ui, hwnd, settings, st, host, thai),
         });
 

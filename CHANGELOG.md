@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The editor has the glass look: its tools, colours, zoom, Save and Copy sit on floating bars over the picture, the Frame options are a floating panel, and the window has its own title band.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

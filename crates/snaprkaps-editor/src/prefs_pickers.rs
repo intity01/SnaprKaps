@@ -15,6 +15,15 @@ const EDGE: Color32 = Color32::from_rgb(0x6E, 0x6C, 0x74);
 const SWATCH_EDGE: Color32 = Color32::from_rgb(0x45, 0x45, 0x4C);
 const RADIUS: f32 = 7.0;
 
+/// Adds a control that works but is not drawn; the caller paints it at the response's place.
+pub fn unseen(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> Response) -> Response {
+    ui.scope(|ui| {
+        ui.set_opacity(0.0);
+        add(ui)
+    })
+    .inner
+}
+
 /// A yellow slider with its number after it, which can also be typed or dragged.
 pub fn level<T: Numeric>(
     ui: &mut egui::Ui,
@@ -32,10 +41,8 @@ pub fn level<T: Numeric>(
             .show_value(false)
             .clamping(egui::SliderClamping::Edits)
             .max_decimals(*decimals.end());
-        let resp = ui.add(slider);
+        let resp = unseen(ui, |ui| ui.add(slider));
         let r = resp.rect;
-        ui.painter()
-            .rect_filled(r.expand(1.0), CornerRadius::ZERO, tokens::RAISED);
         // egui keeps the knob this far from the ends.
         let ends = r.x_range().shrink(r.height() / 2.5);
         let part = ((value.to_f64() - low) / (high - low)).clamp(0.0, 1.0) as f32;
@@ -56,8 +63,19 @@ pub fn level<T: Numeric>(
             focus_ring(ui, knob, 10);
         }
     });
+    number(ui, value, range, decimals, unit);
+}
+
+/// A number that can be typed or dragged: plain text until the pointer is on it.
+pub fn number<T: Numeric>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    range: RangeInclusive<T>,
+    decimals: RangeInclusive<usize>,
+    unit: &str,
+) {
+    let (low, high) = (range.start().to_f64(), range.end().to_f64());
     ui.scope(|ui| {
-        // Plain text until the pointer is on it.
         let plain = &mut ui.visuals_mut().widgets.inactive;
         plain.weak_bg_fill = Color32::TRANSPARENT;
         plain.bg_stroke = Stroke::NONE;
@@ -90,18 +108,14 @@ fn decimal_text(v: f64, decimals: &RangeInclusive<usize>) -> String {
 pub fn color(ui: &mut egui::Ui, rgba: &mut [u8; 4], size: Vec2) -> Response {
     let [r, g, b, a] = *rgba;
     let mut now = Color32::from_rgba_unmultiplied(r, g, b, a);
-    let resp = ui
-        .scope(|ui| {
-            ui.spacing_mut().interact_size = size;
-            ui.color_edit_button_srgba(&mut now)
-        })
-        .inner;
+    let resp = unseen(ui, |ui| {
+        ui.spacing_mut().interact_size = size;
+        ui.color_edit_button_srgba(&mut now)
+    });
     if resp.changed() {
         *rgba = now.to_srgba_unmultiplied();
     }
     let r = Rect::from_center_size(resp.rect.center(), size);
-    ui.painter()
-        .rect_filled(r.expand(1.0), CornerRadius::ZERO, tokens::RAISED);
     fill(ui, r, [now; 2], None);
     edge(ui, r, &resp, false);
     resp

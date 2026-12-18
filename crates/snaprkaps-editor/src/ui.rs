@@ -1,4 +1,4 @@
-//! The editor's egui frame: toolbar, canvas with pointer handling, the text box, shortcuts.
+//! The editor's egui frame: title band, canvas, the glass bars over it, and the shortcuts.
 
 use std::time::{Duration, Instant};
 
@@ -8,11 +8,12 @@ use snaprkaps_annotate::Rgba;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
+use crate::deck_bars;
 use crate::frame_panel;
 use crate::output;
 use crate::output_preview;
+use crate::prefs_ui::titlebar;
 use crate::shortcuts::{self, Command};
-use crate::toolbar;
 use crate::view::View;
 
 use crate::canvas::canvas;
@@ -30,33 +31,38 @@ pub const PALETTE: [Rgba; 8] = [
 ];
 pub const WIDTHS: [f32; 3] = [2.0, 4.0, 8.0];
 
-pub fn install_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    if let Ok(thai) = std::fs::read(r"C:\Windows\Fonts\LeelawUI.ttf") {
-        fonts
-            .font_data
-            .insert("thai".into(), egui::FontData::from_owned(thai).into());
-        for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts.families.entry(fam).or_default().push("thai".into());
-        }
-    }
-    ctx.set_fonts(fonts);
-}
+/// Around the picture.
+pub const DESK: Color32 = Color32::from_rgb(0x15, 0x15, 0x18);
 
 pub fn frame(v: &mut View, ctx: &egui::Context) {
     shortcuts(v, ctx);
-    toolbar::show(v, ctx);
-    frame_panel::show(v, ctx);
+    let mut plan = None;
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(Color32::from_rgb(18, 18, 21)))
+        .frame(egui::Frame::NONE)
         .show(ctx, |ui| {
-            if v.framing.is_inspecting() {
-                output_preview::show(v, ui);
-            } else {
-                canvas(v, ui);
-                frame_panel::open_button(v, ui);
+            let mut area = ui.max_rect();
+            if v.banded {
+                let band = area.with_max_y(area.top() + titlebar::HEIGHT);
+                ui.painter().rect_filled(band, 0.0, titlebar::veil());
+                titlebar::draw(ui, band, "SnaprKaps");
+                area.min.y = band.bottom();
             }
+            ui.painter().rect_filled(area, 0.0, DESK);
+            let bars = deck_bars::plan(v, area);
+            let place = egui::UiBuilder::new().max_rect(area);
+            ui.allocate_new_ui(place, |ui| {
+                if v.framing.is_inspecting() {
+                    output_preview::show(v, ui, bars.picture);
+                } else {
+                    canvas(v, ui, bars.picture);
+                }
+            });
+            plan = Some(bars);
         });
+    if let Some(plan) = plan {
+        frame_panel::show(v, ctx, &plan);
+        deck_bars::show(v, ctx, &plan);
+    }
 }
 
 fn shortcuts(v: &mut View, ctx: &egui::Context) {
@@ -125,13 +131,10 @@ pub fn copy(v: &mut View) {
 pub fn ocr(v: &mut View) {
     crate::canvas::commit_text(v);
     let img = snaprkaps_annotate::export::export(&v.base, &v.ed.doc, v.fonts.as_deref());
-    let n = toolbar::names();
     let (msg, ms) = match output::ocr(v.hwnd, &img) {
-        Ok(output::OcrOutcome::Copied) => {
-            (n.pick("Copied text", "คัดลอกข้อความแล้ว").to_string(), 1500)
-        }
-        Ok(output::OcrOutcome::Empty) => (n.pick("No text found", "ไม่พบข้อความ").to_string(), 2000),
-        Err(e) => (format!("{}: {e}", n.pick("OCR failed", "OCR ล้มเหลว")), 4000),
+        Ok(output::OcrOutcome::Copied) => ("Copied text".to_string(), 1500),
+        Ok(output::OcrOutcome::Empty) => ("No text found".to_string(), 2000),
+        Err(e) => (format!("OCR failed: {e}"), 4000),
     };
     v.note = Some((msg, Instant::now() + Duration::from_millis(ms)));
 }

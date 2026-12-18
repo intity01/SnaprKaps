@@ -21,7 +21,7 @@ use crate::library_ui::{self, LibraryAction, LibraryUiState};
 use crate::prefs_bridge::saves;
 use crate::prefs_win::destroy_on_err;
 use crate::view::Status;
-use crate::{cursor, output, place, prefs_tabs, prefs_ui, tokens, ui, win};
+use crate::{cursor, output, place, prefs_tabs, prefs_ui, tokens, win};
 
 pub struct LibraryView {
     pub hwnd: HWND,
@@ -55,7 +55,7 @@ impl LibraryView {
         let ctx = egui::Context::default();
         tokens::apply_a2(&ctx);
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        ui::install_fonts(&ctx);
+        install_fonts(&ctx);
 
         // SAFETY: reading the editor thread id on the editor thread so background decodes wake us.
         let tid = unsafe { GetCurrentThreadId() };
@@ -274,4 +274,17 @@ impl LibraryView {
             Err(e) => self.ui.status = Some((e, true, Instant::now())),
         }
     }
+}
+
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    if let Ok(thai) = std::fs::read(r"C:\Windows\Fonts\LeelawUI.ttf") {
+        fonts
+            .font_data
+            .insert("thai".into(), egui::FontData::from_owned(thai).into());
+        for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(fam).or_default().push("thai".into());
+        }
+    }
+    ctx.set_fonts(fonts);
 }

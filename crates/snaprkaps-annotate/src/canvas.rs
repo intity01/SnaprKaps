@@ -135,6 +135,13 @@ impl Canvas {
         }
     }
 
+    /// Red, green and blue of one pixel inside the canvas.
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
+        let i = (y as usize * self.pm.width() as usize + x as usize) * 4;
+        let data = self.pm.data();
+        [data[i], data[i + 1], data[i + 2]]
+    }
+
     /// RGBA bytes (alpha 255) of the given area; the whole canvas for [`Dirty::All`].
     pub fn rgba(&self, x: u32, y: u32, w: u32, h: u32) -> Vec<u8> {
         let stride = self.pm.width() as usize * 4;

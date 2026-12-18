@@ -2,86 +2,32 @@
 //! card. Settings draws its own in `prefs_frame.rs` and `prefs_tabs.rs`.
 
 use egui::RichText;
-use snaprkaps_settings::{
-    FrameAspect, FrameBg, FrameSettings, CORNER_RANGE, PADDING_RANGE, SHADOW_RANGE,
-    WALLPAPER_BLUR_RANGE,
-};
-use windows::Win32::Foundation::HWND;
+use snaprkaps_settings::{FrameAspect, FrameSettings};
 
 use crate::fields;
 use crate::frame_preview::draw_frame_preview;
-use crate::prefs_ui::rows::{card, check, heading, segmented, slide};
+use crate::prefs_ui::rows::{card, check, heading, segmented};
 use crate::{frame_swatches, tokens};
 
-pub fn frame_card(ui: &mut egui::Ui, hwnd: Option<HWND>, style: &mut FrameSettings, thai: bool) {
+pub fn frame_card(ui: &mut egui::Ui, style: &mut FrameSettings, thai: bool) {
+    let say = |th: &'static str, en: &'static str| if thai { th } else { en };
     card(ui, |ui| {
-        frame_controls(ui, hwnd, style, false, false, thai);
+        fields::drawn(ui, "frame.enabled");
+        let label = say("ใส่กรอบอัตโนมัติ", "Frame every capture");
+        check(ui, &mut style.enabled, label);
+        fields::drawn(ui, "frame.aspect");
+        let choices = [
+            (FrameAspect::Auto, say("อัตโนมัติ", "Auto")),
+            (FrameAspect::Ratio16x9, "16:9"),
+            (FrameAspect::Ratio4x3, "4:3"),
+            (FrameAspect::Ratio1x1, "1:1"),
+        ];
+        segmented(ui, &mut style.aspect, &choices);
+        fields::drawn(ui, "frame.background");
+        ui.vertical(|ui| frame_swatches::show(ui, &mut style.background, thai));
         ui.add_space(6.0);
         draw_frame_preview(ui, style);
     });
-}
-
-/// The frame's options, shared by Setup and the editor's Frame panel.
-pub fn frame_controls(
-    ui: &mut egui::Ui,
-    hwnd: Option<HWND>,
-    style: &mut FrameSettings,
-    full_controls: bool,
-    compact: bool,
-    thai: bool,
-) {
-    fields::drawn(ui, "frame.enabled");
-    let enabled_lbl = match (compact, thai) {
-        (true, true) => "เปิดกรอบ",
-        (true, false) => "Enable",
-        (false, true) => "ใส่กรอบอัตโนมัติ",
-        (false, false) => "Frame every capture",
-    };
-    let cb = check(ui, &mut style.enabled, enabled_lbl);
-    if compact {
-        cb.on_hover_text(if thai {
-            "มีผลกับภาพนี้เท่านั้น ใส่กรอบตอนคัดลอกหรือบันทึก"
-        } else {
-            "For this picture only; applied at Copy and Save"
-        });
-    }
-    fields::drawn(ui, "frame.aspect");
-    let say = |th: &'static str, en: &'static str| if thai { th } else { en };
-    let choices = [
-        (FrameAspect::Auto, say("อัตโนมัติ", "Auto")),
-        (FrameAspect::Ratio16x9, "16:9"),
-        (FrameAspect::Ratio4x3, "4:3"),
-        (FrameAspect::Ratio1x1, "1:1"),
-    ];
-    segmented(ui, &mut style.aspect, &choices);
-    fields::drawn(ui, "frame.background");
-    ui.vertical(|ui| {
-        frame_swatches::show(ui, hwnd, &mut style.background, full_controls, thai);
-    });
-    if !full_controls {
-        return;
-    }
-    fields::drawn(ui, "frame.wallpaper_blur");
-    if matches!(style.background, FrameBg::Wallpaper | FrameBg::Image(_)) {
-        let blur = egui::Slider::new(&mut style.wallpaper_blur, WALLPAPER_BLUR_RANGE);
-        slider(ui, say("เบลอพื้นหลัง", "Blur"), blur.suffix(" px"));
-    }
-    fields::drawn(ui, "frame.corner_radius");
-    let corners = egui::Slider::new(&mut style.corner_radius, CORNER_RANGE);
-    slider(ui, say("มุมโค้ง", "Corners"), corners);
-    fields::drawn(ui, "frame.padding");
-    let padding = egui::Slider::new(&mut style.padding, PADDING_RANGE);
-    slider(ui, say("ขอบ", "Padding"), padding);
-    fields::drawn(ui, "frame.shadow");
-    let shadow = egui::Slider::new(&mut style.shadow, SHADOW_RANGE).fixed_decimals(2);
-    slider(ui, say("เงา", "Shadow"), shadow);
-    fields::drawn(ui, "frame.window_bar");
-    let label = say("แถบหัวหน้าต่าง", "Window bar");
-    check(ui, &mut style.window_bar, label);
-}
-
-fn slider(ui: &mut egui::Ui, label: &str, slider: egui::Slider<'_>) {
-    ui.scope(|ui| slide(ui, slider.text(label)));
 }
 
 pub fn borderless_card(

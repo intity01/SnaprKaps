@@ -1,15 +1,21 @@
 //! One editor window's frame: the Frame panel with its live preview, and framing the picture
 //! at Copy and Save. Shapes are always drawn on the capture, never on the frame.
 
-use egui::{RichText, TextureHandle, TextureOptions};
+use egui::UiBuilder;
+use egui::{pos2, vec2, Align2, Id, Margin, Order, Rect, Sense, TextureHandle, TextureOptions};
 use snaprkaps_annotate::frame::{FrameSettings, Framer};
 use snaprkaps_annotate::{export, Image};
+use snaprkaps_core::glass::{self, MENU_RADIUS};
+use snaprkaps_core::glass_icon::Icon;
 
+use crate::deck::Plan;
+use crate::deck_plate::Wanted;
 use crate::output_preview::{self, OutputPreview};
+use crate::prefs_ui::fonts::semibold_font;
+use crate::prefs_ui::glass::{self as pieces, solid};
 use crate::view::View;
-use crate::{frame_preview, icons, prefs_widgets, tokens, toolbar};
+use crate::{frame_options, frame_preview};
 
-pub const WIDTH: f32 = 300.0;
 /// The preview is rendered from the full picture, then shrunk to about this many pixels.
 const PREVIEW_PIXELS: u32 = 560;
 
@@ -64,103 +70,96 @@ impl Framing {
     }
 }
 
-/// The side panel, when it is open.
-pub fn show(v: &mut View, ctx: &egui::Context) {
+/// From the panel's edge to its content.
+const PAD: Margin = Margin {
+    left: 16,
+    right: 16,
+    top: 14,
+    bottom: 16,
+};
+
+/// The floating glass panel at the right, when it is open.
+pub fn show(v: &mut View, ctx: &egui::Context, plan: &Plan) {
     if !v.framing.open {
         return;
     }
-    let thai = toolbar::names().thai;
-    egui::SidePanel::right("frame")
-        .exact_width(WIDTH)
-        .resizable(false)
+    let room = plan.panel;
+    let high = match v.deck.panel_height {
+        0.0 => room.height(),
+        measured => measured.min(room.height()),
+    };
+    let top = (plan.canvas.center().y - high / 2.0).min(room.bottom() - high);
+    let top = top.max(room.top()).round();
+    let r = Rect::from_min_size(pos2(room.left(), top), vec2(room.width(), high));
+    egui::Area::new(Id::new("frame-panel"))
+        .order(Order::Middle)
+        .fixed_pos(r.min)
         .show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong(if thai { "กรอบ" } else { "Frame" });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let tip = if thai { "ปิด" } else { "Close" };
-                        if icons::icon_button(ui, egui::vec2(24.0, 24.0), false, icons::close)
-                            .on_hover_text(tip)
-                            .clicked()
-                        {
-                            v.framing.open = false;
-                        }
-                    });
+            // Presses and the wheel stay on the panel.
+            ui.allocate_rect(r, Sense::click_and_drag());
+            let want = Wanted {
+                name: "frame-panel",
+                rect: r,
+                radius: MENU_RADIUS,
+                marks: &[],
+            };
+            v.plate(ui.painter(), &want);
+            let inner = UiBuilder::new().max_rect(r - PAD);
+            let content = ui.allocate_new_ui(inner, |ui| {
+                let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                let content = scroll.show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(8.0, 9.0);
+                    content(v, ui, r);
                 });
-                prefs_widgets::frame_controls(
-                    ui,
-                    Some(v.hwnd),
-                    &mut v.framing.style,
-                    true,
-                    true,
-                    thai,
-                );
-                ui.add_space(8.0);
-                preview(v, ui, thai);
+                content.content_size.y
             });
+            let wanted = content.inner.ceil() + PAD.sum().y;
+            if (wanted - v.deck.panel_height).abs() > 0.5 {
+                v.deck.panel_height = wanted;
+                ctx.request_discard("the Frame panel's new height");
+                ctx.request_repaint();
+            }
         });
 }
 
-fn preview(v: &mut View, ui: &mut egui::Ui, thai: bool) {
-    let (out_w, out_h) = output_preview::output_dimensions(&v.ed.doc, &v.framing.style);
+fn content(v: &mut View, ui: &mut egui::Ui, panel: Rect) {
+    let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    let color = solid(glass::TEXT);
+    let font = semibold_font(ui, 15.0);
+    let at = head.left_center();
+    ui.painter()
+        .text(at, Align2::LEFT_CENTER, "Frame", font, color);
+    let close = Rect::from_center_size(head.right_center() - vec2(8.0, 0.0), vec2(28.0, 28.0));
+    let resp = ui.interact(close, Id::new("frame-close"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close"));
+    if resp.hovered() || resp.has_focus() {
+        let light = egui::Color32::from_rgb(0x43, 0x42, 0x49);
+        ui.painter().circle_filled(close.center(), 14.0, light);
+    }
+    pieces::icon(ui.painter(), close.center(), 16.0, Icon::Close, color);
+    if resp.clicked() {
+        v.framing.open = false;
+    }
+    frame_options::show(ui, v.hwnd, &mut v.framing.style);
+    ui.add_space(2.0);
+    small_result(v, ui, panel);
+}
+
+fn small_result(v: &mut View, ui: &mut egui::Ui, panel: Rect) {
     let active = v.framing.is_inspecting();
-    let tip = if active {
-        if thai {
-            "กลับไปแก้ไข (Esc)"
-        } else {
-            "Back to edit (Esc)"
-        }
-    } else if thai {
-        "ดูภาพผลลัพธ์ขนาดเต็ม"
-    } else {
-        "Inspect full-size output"
-    };
-    ui.horizontal(|ui| {
-        let (icon_r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-        icons::eye(
-            ui.painter(),
-            icon_r,
-            if active {
-                tokens::ACCENT
-            } else {
-                tokens::MUTED
-            },
-        );
-        ui.label(
-            RichText::new(format!("{out_w} × {out_h} px"))
-                .monospace()
-                .color(tokens::TEXT_2),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let clicked = if active {
-                icons::icon_button(ui, egui::vec2(24.0, 24.0), true, icons::back)
-            } else {
-                icons::icon_button(ui, egui::vec2(24.0, 24.0), false, icons::expand)
-            }
-            .on_hover_text(tip)
-            .clicked();
-            if clicked {
-                if active {
-                    v.framing.exit_preview();
-                } else {
-                    output_preview::enter(v);
-                }
-                ui.ctx().request_repaint();
-            }
-        });
-    });
     let drawing = ui.input(|i| {
-        i.pointer.any_down()
-            && i.pointer
-                .press_origin()
-                .is_some_and(|p| !ui.clip_rect().contains(p))
+        let from = i.pointer.press_origin();
+        i.pointer.any_down() && from.is_some_and(|p| !panel.contains(p))
     });
     ensure_rendered(v, ui.ctx(), drawing, true, active);
     if let Some((_, _, texture)) = &v.framing.shown {
-        if frame_preview::show_fitted_clickable(ui, texture, active)
-            .on_hover_text(tip)
-            .clicked()
-        {
+        let tip = if active {
+            "Back to edit (Esc)"
+        } else {
+            "Preview the result"
+        };
+        let resp = frame_options::small_result(ui, texture, active).on_hover_text(tip);
+        if resp.clicked() {
             if active {
                 v.framing.exit_preview();
             } else {
@@ -169,6 +168,9 @@ fn preview(v: &mut View, ui: &mut egui::Ui, thai: bool) {
             ui.ctx().request_repaint();
         }
     }
+    let (w, h) = output_preview::output_dimensions(&v.ed.doc, &v.framing.style);
+    let size = egui::RichText::new(format!("{w} × {h} px"));
+    ui.vertical_centered(|ui| ui.label(size.size(13.0).color(solid(glass::TEXT_2))));
 }
 
 /// Renders the current document + frame once and refreshes thumbnail and/or full-res output cache.
@@ -199,43 +201,6 @@ pub fn ensure_rendered(
         v.framing
             .preview
             .update(ctx, revision, &v.framing.style, &framed);
-    }
-}
-
-/// Compact icon buttons in the canvas's top-right corner to inspect Output or open the Frame panel.
-pub fn open_button(v: &mut View, ui: &mut egui::Ui) {
-    if v.framing.open || v.framing.is_inspecting() {
-        return;
-    }
-    let thai = toolbar::names().thai;
-    let btn_sz = egui::vec2(32.0, 32.0);
-    let frame_corner = ui.max_rect().right_top() + egui::vec2(-btn_sz.x - 10.0, 10.0);
-    let out_corner = frame_corner + egui::vec2(-btn_sz.x - 6.0, 0.0);
-    let out_tip = if thai {
-        "ดูภาพผลลัพธ์ขนาดเต็ม"
-    } else {
-        "Output preview"
-    };
-    let out_resp = ui
-        .allocate_new_ui(
-            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(out_corner, btn_sz)),
-            |ui| icons::icon_button(ui, btn_sz, false, icons::eye),
-        )
-        .inner;
-    if out_resp.on_hover_text(out_tip).clicked() {
-        output_preview::enter(v);
-        ui.ctx().request_repaint();
-    }
-    let frame_tip = if thai { "กรอบ" } else { "Frame" };
-    let frame_resp = ui
-        .allocate_new_ui(
-            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(frame_corner, btn_sz)),
-            |ui| icons::icon_button(ui, btn_sz, v.framing.style.enabled, icons::frame),
-        )
-        .inner;
-    if frame_resp.on_hover_text(frame_tip).clicked() {
-        v.framing.open = true;
-        ui.ctx().request_repaint();
     }
 }
 

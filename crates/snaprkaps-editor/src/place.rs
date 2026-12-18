@@ -17,7 +17,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW};
 
-use crate::{frame_panel, toolbar};
+use crate::deck;
+use crate::prefs_ui::titlebar;
 
 /// Client height in points that shows the panel's options and its preview.
 const PANEL_HEIGHT: f32 = 660.0;
@@ -72,7 +73,7 @@ pub fn centered(w_pt: f32, h_pt: f32) -> RECT {
 }
 
 /// The window's outer rectangle on the monitor under the cursor, centred in its work area:
-/// the image at one image pixel per screen pixel plus the toolbar when that fits, otherwise
+/// the image at one image pixel per screen pixel between the bars when that fits, otherwise
 /// as large as the work area (the canvas then opens fitted). With the Frame panel open, the
 /// window also makes room for it.
 pub fn placement(img: &Image, colors: usize, panel: bool) -> RECT {
@@ -88,18 +89,21 @@ pub fn placement(img: &Image, colors: usize, panel: bool) -> RECT {
 
 /// Client size in pixels for `img` at `ppp` pixels per point, at most `max`.
 pub fn client_size(img: &Image, ppp: f32, max: (i32, i32), colors: usize) -> (i32, i32) {
-    let min_w = ((toolbar::MIN_WIDTH * ppp).ceil() as i32).min(max.0);
-    let w = (img.width as i32).clamp(min_w, max.0.max(min_w));
-    let bar = (toolbar::height(w as f32 / ppp, colors) * ppp).ceil() as i32;
+    let pixels = |points: f32| (points * ppp).ceil() as i32;
+    let min_w = pixels(deck::MIN_SIZE.x).min(max.0);
+    let w = img.width as i32 + pixels(2.0 * deck::SIDE);
+    let w = w.clamp(min_w, max.0.max(min_w));
+    let (top, bottom) = deck::room(w as f32 / ppp, colors);
     let max_h = max.1.max(1);
-    let min_h = ((240.0 * ppp).ceil() as i32).min(max_h);
-    let h = (img.height as i32 + bar).clamp(min_h, max_h);
+    let min_h = pixels(deck::MIN_SIZE.y).min(max_h);
+    let h = img.height as i32 + pixels(titlebar::HEIGHT + top + bottom);
+    let h = h.clamp(min_h, max_h);
     (w, h)
 }
 
 /// Room beside the picture for the Frame panel, and tall enough to see its preview.
 fn with_panel((w, h): (i32, i32), ppp: f32, max: (i32, i32)) -> (i32, i32) {
-    let wider = w + (frame_panel::WIDTH * ppp).ceil() as i32;
+    let wider = w + (deck::PANEL_ROOM * ppp).ceil() as i32;
     let tall = h.max((PANEL_HEIGHT * ppp).ceil() as i32);
     (wider.min(max.0.max(1)), tall.min(max.1.max(1)))
 }
@@ -138,7 +142,7 @@ pub fn glass(hwnd: HWND) -> bool {
     }
 }
 
-/// A dark title bar in the toolbar's colour (Windows 11; older builds ignore the colours).
+/// A dark title bar in the window's colour (Windows 11; older builds ignore the colours).
 pub fn dark_title(hwnd: HWND, caption: egui::Color32, text: egui::Color32) {
     let on: i32 = 1;
     let caption = colorref(caption);
@@ -191,20 +195,20 @@ mod tests {
     #[test]
     fn english_ui_is_used_on_every_windows_language() {
         assert!(!thai_ui());
-        assert!(!toolbar::names().thai);
     }
 
     #[test]
     fn a_small_image_gets_a_window_that_fits_it() {
         let (w, h) = client_size(&img(800, 500), 1.0, (1900, 1000), 8);
-        assert_eq!(w, 800);
-        assert_eq!(h, 500 + toolbar::height(800.0, 8).ceil() as i32);
+        assert_eq!(w, 848);
+        let (top, bottom) = deck::room(848.0, 8);
+        assert_eq!(h, 534 + (top + bottom) as i32);
     }
 
     #[test]
-    fn a_tiny_image_still_gets_room_for_the_toolbar() {
+    fn a_tiny_image_still_gets_room_for_the_bars() {
         let (w, _) = client_size(&img(50, 50), 1.5, (1900, 1000), 8);
-        assert_eq!(w, (toolbar::MIN_WIDTH * 1.5).ceil() as i32);
+        assert_eq!(w, (deck::MIN_SIZE.x * 1.5).ceil() as i32);
     }
 
     #[test]
@@ -217,7 +221,7 @@ mod tests {
 
     #[test]
     fn the_frame_panel_gets_its_own_room_within_the_work_area() {
-        assert_eq!(with_panel((640, 440), 1.0, (1900, 1000)), (940, 660));
+        assert_eq!(with_panel((640, 440), 1.0, (1900, 1000)), (932, 660));
         assert_eq!(with_panel((1800, 900), 1.0, (1900, 1000)), (1900, 900));
         assert_eq!(with_panel((640, 440), 1.5, (800, 600)), (800, 600));
     }
