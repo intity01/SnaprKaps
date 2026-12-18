@@ -60,3 +60,7 @@ Verdict "accept", nothing to fix. One of its remarks was taken up all the same: 
 ## Owner's hand test, 2026-12-18: Record and Copy text did nothing
 
 The owner pressed Record and Copy text on the capture bar and saw nothing happen, so no clip was recorded and the saved bar never showed. Cause: the press works, it turns the next drag into a recording or a text copy, but the new look drew those two buttons the same on and off (the old bar drew them lit), and the hint did not change. Fixed: they use the "on" look of the recording bar (yellow, on a light plate), and the hint names the next step. Tests `glass_record_and_copy_text_show_when_they_are_on` (0 pixels differed with the old drawing) and `hint_says_what_comes_next_once_record_or_copy_text_is_on`; the contrast test now includes Record turned on.
+
+## Owner, 2026-12-18 (in this session)
+
+The comparison pictures pass (relayed earlier by SNAPR-016). After the fix to Record and Copy text, the owner approved the other parts "for now" and asked how OCR should handle layout and pictures, and what a Word document would look like. OCR is unchanged by this task: it copies plain text, one line per recognised line. Layout and Word export would be a new task.
