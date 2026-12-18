@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The **Undo and Redo** buttons in the editor showed each other's arrow.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

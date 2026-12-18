@@ -199,24 +199,26 @@ pub fn tool_icon(p: &Painter, r: Rect, tool: Tool, c: Color32) {
     }
 }
 
-/// Undo (a curved arrow turning left) or redo (turning right), centred in `r`.
+/// Undo (a curved arrow that points left) or redo (right), centred in `r`.
 pub fn history_icon(p: &Painter, r: Rect, redo: bool, c: Color32) {
     let k = r.width().min(r.height()) * 0.3;
-    let o = r.center() + egui::vec2(0.0, k * 0.2);
-    let dir = if redo { 1.0 } else { -1.0 };
-    let at = |a: f32| o + egui::vec2(-dir * a.cos(), -a.sin()) * k;
-    let pts: Vec<Pos2> = (0..=10).map(|i| at(i as f32 / 10.0 * 3.4)).collect();
+    let (pts, side) = history_arc(r.center() + egui::vec2(0.0, k * 0.2), k, redo);
+    let (tip, h) = (pts[0], k * 0.55);
     p.add(egui::Shape::line(pts, Stroke::new(1.6_f32, c)));
-    let tip = at(0.0);
-    let h = k * 0.55;
-    p.line_segment(
-        [tip, tip + egui::vec2(dir * h, -h * 0.2)],
-        Stroke::new(1.6_f32, c),
-    );
-    p.line_segment(
-        [tip, tip + egui::vec2(dir * h * 0.3, -h)],
-        Stroke::new(1.6_f32, c),
-    );
+    for end in [
+        egui::vec2(-side * h, -h * 0.2),
+        egui::vec2(-side * h * 0.3, -h),
+    ] {
+        p.line_segment([tip, tip + end], Stroke::new(1.6_f32, c));
+    }
+}
+
+/// The arc from the arrow's tip to its tail, and the side the tip is on (-1 = left).
+fn history_arc(o: Pos2, k: f32, redo: bool) -> (Vec<Pos2>, f32) {
+    let side = if redo { 1.0 } else { -1.0 };
+    let at = |a: f32| o + egui::vec2(side * a.cos(), -a.sin()) * k;
+    let pts = (0..=10).map(|i| at(i as f32 / 10.0 * 3.4)).collect();
+    (pts, side)
 }
 
 /// Small squares on the handles of the selection or the crop.
@@ -260,4 +262,16 @@ pub fn note(p: &Painter, area: Rect, msg: &str) {
         Color32::from_rgba_unmultiplied(24, 24, 27, 235),
     );
     p.galley(r.min + egui::vec2(12.0, 6.0), g, crate::tokens::TEXT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::history_arc;
+
+    #[test]
+    fn undo_points_left_and_redo_points_right() {
+        let o = egui::pos2(50.0, 50.0);
+        assert!(history_arc(o, 10.0, false).0[0].x < o.x);
+        assert!(history_arc(o, 10.0, true).0[0].x > o.x);
+    }
 }
