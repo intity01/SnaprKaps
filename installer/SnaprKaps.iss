@@ -17,6 +17,7 @@
   #define MainClass "SnaprKaps.main"
   #define WindowClass "snaprkaps-editor"
   #define RecordClass "SnaprKaps.rec.bar"
+  #define AppLock "Local\SnaprKaps.single-instance"
 #endif
 
 [Setup]
@@ -48,10 +49,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 11
 MinVersion=10.0.22000
-#ifndef SelfTest
-; [Code] asks the running copy to quit first. If it is still running, Setup says so.
-AppMutex=Local\SnaprKaps.single-instance
-#endif
+; No AppMutex: Setup would check it before its first page. [Code] closes a running copy later, once the
+; person has chosen Install or confirmed the removal, so that cancelling leaves it running.
 CloseApplications=no
 OutputDir={#OutputDir}
 OutputBaseFilename=SnaprKaps-Setup
@@ -68,11 +67,13 @@ en.DesktopIcon=Put a shortcut on the desktop
 en.Launch=Start SnaprKaps now
 en.Comment=Capture, mark up and record the screen
 en.WindowOpen=SnaprKaps still has a window open or is recording.%n%nSave your work and close it, then choose Retry.
+en.StillRunning=SnaprKaps is still running. Close it from its icon next to the clock, then try again.
 th.StartWithWindows=เปิด SnaprKaps เมื่อเข้าสู่ระบบ Windows
 th.DesktopIcon=สร้างทางลัดบนเดสก์ท็อป
 th.Launch=เปิด SnaprKaps เลย
 th.Comment=จับภาพ เขียนบนภาพ และอัดหน้าจอ
 th.WindowOpen=SnaprKaps ยังมีหน้าต่างเปิดอยู่ หรือกำลังอัดหน้าจอ%n%nบันทึกงานและปิดหน้าต่างก่อน แล้วกดลองอีกครั้ง
+th.StillRunning=SnaprKaps ยังทำงานอยู่ ปิดจากไอคอนข้างนาฬิกาก่อน แล้วลองอีกครั้ง
 
 [Tasks]
 ; Only for a first install: later the switch in Settings is the person's choice, and stays.
@@ -92,6 +93,8 @@ Name: "{userdesktop}\SnaprKaps"; Filename: "{app}\SnaprKaps.exe"; Comment: "{cm:
 [Registry]
 ; The same value the app's own "Start with Windows" switch writes.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SnaprKaps"; ValueData: """{app}\SnaprKaps.exe"""; Tasks: startup
+; Unticked: no copy starts by itself, also not an older one that was started that way.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "SnaprKaps"; Flags: deletevalue; Check: IsFirstInstall; Tasks: not startup
 
 [Run]
 Filename: "{app}\SnaprKaps.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
@@ -121,30 +124,42 @@ end;
 
 function InitializeSetup: Boolean;
 begin
-#ifdef SelfTest
-  // Closes the test windows, writes down what it found and stops before installing anything.
-  Result := CloseRunningCopies(ClosedACopy);
-  SaveStringToFile(ExpandConstant('{param:ResultFile}'),
-    Format('go on=%d closed=%d', [Ord(Result), Ord(ClosedACopy)]), False);
-  Result := False;
-#else
   FirstInstall := not RegKeyExists(HKCU, UninstallKey) and
     not FileExists(ExpandConstant('{localappdata}\Programs\SnaprKaps\SnaprKaps.exe'));
-  Result := CloseRunningCopies(ClosedACopy);
+  Result := True;
+end;
+
+// Runs after the person chose Install, before any file is touched. A text stops the installation.
+// Every copy is closed, not only the one in this folder: the app allows one at a time.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+#ifdef SelfTest
+var
+  GoOn: Boolean;
+#endif
+begin
+  Result := '';
+#ifdef SelfTest
+  // Closes the test windows, writes down what it found and stops before installing anything.
+  GoOn := CloseRunningCopies(ExpandConstant('{param:OnlyIn}'), ClosedACopy);
+  SaveStringToFile(ExpandConstant('{param:ResultFile}'),
+    Format('go on=%d closed=%d', [Ord(GoOn), Ord(ClosedACopy)]), False);
+  Result := 'Self test';
+#else
+  if not CloseRunningCopies('', ClosedACopy) or CheckForMutexes('{#AppLock}') then
+    Result := CustomMessage('StillRunning');
 #endif
 end;
 
-function InitializeUninstall: Boolean;
-begin
-  Result := CloseRunningCopies(ClosedACopy);
-end;
-
-// Removes "start with Windows" if it starts this copy, whether Setup or the app's own switch wrote
-// it. Settings in %APPDATA%\SnaprKaps and saved pictures stay.
+// Closes this copy once the person has confirmed, then removes "start with Windows" if it starts this
+// copy, whether Setup or the app's own switch wrote it. Settings in %APPDATA%\SnaprKaps and saved
+// pictures stay.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Data: String;
 begin
+  if CurUninstallStep = usAppMutexCheck then
+    if not CloseRunningCopies(ExpandConstant('{app}\'), ClosedACopy) then
+      Abort;
   if CurUninstallStep <> usUninstall then
     Exit;
   if RegQueryStringValue(HKCU, RunKey, 'SnaprKaps', Data) and

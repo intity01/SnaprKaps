@@ -125,7 +125,18 @@ jobs:
           } > page.md
           cat page.md
 
-      # Fails if this tag already has a release, so running it again never overwrites one.
+      # gh makes a second draft for the same tag without a word, so look first: after a failed upload
+      # there would be a half-filled draft next to the good one.
+      - name: The tag has no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
+            echo "::error::$GITHUB_REF_NAME already has a release or a draft. Delete the draft, then run this job again."
+            exit 1
+          fi
+
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}

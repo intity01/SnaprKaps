@@ -53,11 +53,20 @@ begin
      (ExtractFileName(RemoveBackslashUnlessRoot(ExtractFilePath(Dir))) = 'target'));
 end;
 
-// The next top-level window of this class that belongs to a copy people use, or 0.
+var
+  // Only the copy in this folder counts; '' for every copy.
+  OnlyIn: String;
+
+function Counts(Exe: String): Boolean;
+begin
+  Result := not IsDevExe(Exe) and ((OnlyIn = '') or (Pos(Lowercase(OnlyIn), Lowercase(Exe)) = 1));
+end;
+
+// The next top-level window of this class that belongs to a copy that counts, or 0.
 function NextWindow(After: HWND; ClassName: String): HWND;
 begin
   Result := FindWindowEx(0, After, ClassName, 0);
-  while (Result <> 0) and IsDevExe(ExeOfWindow(Result)) do
+  while (Result <> 0) and not Counts(ExeOfWindow(Result)) do
     Result := FindWindowEx(0, Result, ClassName, 0);
 end;
 
@@ -72,11 +81,12 @@ begin
 end;
 
 // False when the person (or a silent run) does not close an open editor, settings or recording.
-function CloseRunningCopies(var Closed: Boolean): Boolean;
+function CloseRunningCopies(Folder: String; var Closed: Boolean): Boolean;
 var
   Wnd: HWND;
   Tries: Integer;
 begin
+  OnlyIn := Folder;
   Closed := False;
   Result := True;
   while HasVisibleWindow('{#WindowClass}') or HasVisibleWindow('{#RecordClass}') do

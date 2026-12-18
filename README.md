@@ -213,8 +213,8 @@ and adds the frame on Copy and Save.
 
 Each capture opens in its own window; several can be open at once. An image that fits the work
 area opens at 100% (one image pixel = one screen pixel) with the window fitted to it; a larger
-image opens fitted to the window. The toolbar shows icons with short labels (English or Thai
-matching your Windows language) in separated groups, with prominent **Copy** and **Save** buttons
+image opens fitted to the window. The toolbar shows icons with short labels
+in separated groups, with prominent **Copy** and **Save** buttons
 at the top right.
 
 | Key | Tool |

@@ -22,7 +22,7 @@
 ### Submission options → runFullTrust
 
 ```
-SnaprKaps is a Win32 desktop app written in Rust (open source, MIT OR Apache-2.0: https://github.com/intity01/SnaprKaps). It needs full trust because it registers global shortcuts, draws a selection overlay across all monitors, captures windows with Windows.Graphics.Capture, and puts images and files on the clipboard as a normal desktop program. It does not ask for administrator rights and has no networking code.
+SnaprKaps is a Win32 desktop app written in Rust (open source, MIT OR Apache-2.0: https://github.com/intity01/SnaprKaps). It needs full trust because it registers global shortcuts, draws a selection overlay across all monitors, captures windows with Windows.Graphics.Capture, and puts images and files on the clipboard as a normal desktop program. It reads the keyboard with a low-level hook in two cases only: while a shortcut box in Settings waits for a key, and, if the user turns it on (it is off by default), to let Print Screen and Win+Shift+S open SnaprKaps. Other keys are passed on and never stored. It does not ask for administrator rights and has no networking code.
 ```
 
 ### Notes for certification
@@ -52,6 +52,9 @@ The app has no account, no ads, no purchases and no network access.
 ---
 
 ## ไทย (th-TH)
+
+แพ็กเกจประกาศแค่ภาษาอังกฤษ เพราะเมนูในแอปเป็นอังกฤษล้วน หน้า Store ภาษาไทยจึงต้องเพิ่มเองที่
+Store listings → Manage languages
 
 ### Product name
 
@@ -89,7 +92,7 @@ SnaprKaps
 SnaprKaps ไม่มีโค้ดที่ใช้เครือข่าย ไม่มีบัญชี ไม่มีโฆษณา และไม่เก็บสถิติการใช้งาน
 
 ฟรีและเปิดซอร์ส (MIT หรือ Apache-2.0): github.com/intity01/SnaprKaps
-ต้องใช้ Windows 11 แบบ 64 บิต
+ต้องใช้ Windows 11 แบบ 64 บิต เมนูในแอปเป็นภาษาอังกฤษ
 ```
 
 ### What's new in this version
@@ -111,7 +114,7 @@ SnaprKaps ไม่มีโค้ดที่ใช้เครือข่า�
 บันทึกเป็น PNG, JPG, PDF หรือ WebP
 ใส่กรอบและพื้นหลังให้ภาพ
 ตั้งปุ่มลัดเองได้ทุกปุ่ม
-ใช้ภาษาไทยหรืออังกฤษ
+พิมพ์ข้อความไทยบนภาพได้ถูกตำแหน่ง
 ฟรีและเปิดซอร์ส
 ```
 
@@ -183,7 +186,7 @@ Copy text from an image without the internet
 Save as PNG, JPG, PDF or WebP
 Frames and backgrounds for your images
 Change every shortcut
-In English or Thai
+Thai text on images, with every mark in its place
 Free and open source
 ```
 

@@ -103,7 +103,7 @@ def stand_in(python, env, *classes):
 
 
 def check_running_copy(tmp):
-    """Runs a test build of Setup that stops in InitializeSetup, before anything is installed."""
+    """Runs a test build of Setup that stops in PrepareToInstall, before anything is installed."""
     main, window = f"SnaprKapsTest.main{os.getpid()}", f"SnaprKapsTest.window{os.getpid()}"
     package.OUT = tmp
     setup = package.installer(EXE, NUMBER, "/DSelfTest", f"/DMainClass={main}", f"/DWindowClass={window}",
@@ -116,6 +116,8 @@ def check_running_copy(tmp):
         shutil.copy2(f, dev)
     here = str(home / "python.exe")
     cases = (
+        ("removing leaves a copy in another folder alone", here, (main, window), "go on=1 closed=0", False),
+        ("removing closes the copy in its own folder", here, (main,), "go on=1 closed=1", True),
         ("nothing running", None, (), "go on=1 closed=0", None),
         ("a running copy is closed", here, (main,), "go on=1 closed=1", True),
         ("an open editor stops Setup", here, (main, window), "go on=0 closed=0", False),
@@ -127,7 +129,9 @@ def check_running_copy(tmp):
         result.unlink(missing_ok=True)
         process = python and stand_in(python, {**os.environ, "PYTHONHOME": str(home)}, *classes)
         try:
-            subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", f"/ResultFile={result}"], timeout=60)
+            only = {"another": tmp, "its": home}.get(what.split(" in ")[-1].split()[0])
+            subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", f"/ResultFile={result}",
+                            f"/OnlyIn={only or ''}"], timeout=60)
             said = result.read_text("utf-8-sig") if result.is_file() else "nothing"
             gone = process and process.poll() is not None
             expect(said == wanted and (process is None or gone == closes), f"{what}: {said}")
