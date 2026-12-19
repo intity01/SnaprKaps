@@ -1,20 +1,24 @@
 //! Full-resolution Output Preview inside the editor so users can inspect the exact final
 //! exported picture (annotations, crop, frame, and dimensions) before Copy or Save.
 
-use egui::{CursorIcon, Margin, PointerButton, RichText, Sense, Stroke};
-use snaprkaps_annotate::frame::{self, FrameAspect, FrameSettings};
+use egui::{ColorImage, CursorIcon, PointerButton, Sense};
+use snaprkaps_annotate::frame::{self, FrameSettings};
 use snaprkaps_annotate::shape::Pt;
 use snaprkaps_annotate::{Doc, Image, Zoom};
 
 use crate::tiles::Tiles;
 use crate::view::View;
-use crate::{frame_panel, icons, nav, paint, tokens, toolbar};
+use crate::{frame_panel, frame_preview, nav};
+
+/// The glass sees the result shrunk to about this width.
+const SMALL: u32 = 1024;
 
 struct FullCache {
     revision: u64,
     style: FrameSettings,
     size: (u32, u32),
     tiles: Tiles,
+    small: ColorImage,
 }
 
 /// Full-resolution preview state owned by [`crate::frame_panel::Framing`].
@@ -23,6 +27,8 @@ pub struct OutputPreview {
     pub zoom: Zoom,
     pub pan: Option<PointerButton>,
     full: Option<FullCache>,
+    /// How many results were rendered.
+    made: u64,
 }
 
 impl OutputPreview {
@@ -32,6 +38,7 @@ impl OutputPreview {
             zoom: Zoom::new((1, 1)),
             pan: None,
             full: None,
+            made: 0,
         }
     }
 
@@ -62,11 +69,13 @@ impl OutputPreview {
         let new_size = (img.width, img.height);
         self.sync_zoom_for_size(new_size);
         let tiles = Tiles::from_image(ctx, img);
+        self.made += 1;
         self.full = Some(FullCache {
             revision,
             style: style.clone(),
             size: new_size,
             tiles,
+            small: frame_preview::shrunk(img, SMALL),
         });
     }
 
@@ -79,6 +88,11 @@ impl OutputPreview {
 
     pub fn tiles(&self) -> Option<(&Tiles, (u32, u32))> {
         self.full.as_ref().map(|c| (&c.tiles, c.size))
+    }
+
+    /// The result as the glass sees it: which one it is, small, and its real size.
+    pub fn small(&self) -> Option<(u64, &ColorImage, (u32, u32))> {
+        self.full.as_ref().map(|c| (self.made, &c.small, c.size))
     }
 }
 
@@ -113,104 +127,12 @@ pub fn enter(v: &mut View) {
     v.framing.preview.enter();
 }
 
-pub fn show(v: &mut View, ui: &mut egui::Ui) {
+/// Shows the result on the whole canvas; `room` is the part no bar covers.
+pub fn show(v: &mut View, ui: &mut egui::Ui, room: egui::Rect) {
     frame_panel::ensure_rendered(v, ui.ctx(), false, false, true);
-    let thai = toolbar::names().thai;
-    let out_size = output_dimensions(&v.ed.doc, &v.framing.style);
-    let base_size = (v.base.width, v.base.height);
-
-    egui::Frame::new()
-        .fill(tokens::RAISED)
-        .stroke(Stroke::new(1.0_f32, tokens::LINE))
-        .inner_margin(Margin::symmetric(12, 6))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let (icon_r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-                icons::eye(ui.painter(), icon_r, tokens::ACCENT);
-                if out_size != base_size {
-                    ui.label(
-                        RichText::new(format!("{}×{} →", base_size.0, base_size.1))
-                            .monospace()
-                            .color(tokens::MUTED),
-                    );
-                }
-                ui.label(
-                    RichText::new(format!("{} × {} px", out_size.0, out_size.1))
-                        .monospace()
-                        .color(tokens::TEXT),
-                );
-                if v.framing.style.enabled && v.framing.style.aspect != FrameAspect::Auto {
-                    ui.label(
-                        RichText::new(format!("· {}", v.framing.style.aspect.as_str()))
-                            .monospace()
-                            .color(tokens::TEXT_2),
-                    );
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let back_tip = if thai {
-                        "กลับไปแก้ไข (Esc)"
-                    } else {
-                        "Back to edit (Esc)"
-                    };
-                    if icons::icon_button(ui, egui::vec2(32.0, 28.0), true, icons::back)
-                        .on_hover_text(back_tip)
-                        .clicked()
-                    {
-                        v.framing.exit_preview();
-                        ui.ctx().request_repaint();
-                    }
-                    let zoom = &mut v.framing.preview.zoom;
-                    let can_100 = zoom.fit && zoom.scale < 0.999;
-                    let zoom_tip = if can_100 {
-                        if thai {
-                            "ขนาดจริง 100% (Ctrl+1)"
-                        } else {
-                            "Actual size 100% (Ctrl+1)"
-                        }
-                    } else if thai {
-                        "พอดีหน้าต่าง (Ctrl+0)"
-                    } else {
-                        "Fit window (Ctrl+0)"
-                    };
-                    let clicked = if can_100 {
-                        ui.add_sized([36.0, 28.0], egui::Button::new("1:1"))
-                            .on_hover_text(zoom_tip)
-                            .clicked()
-                    } else {
-                        icons::icon_button(ui, egui::vec2(32.0, 28.0), false, icons::fit)
-                            .on_hover_text(zoom_tip)
-                            .clicked()
-                    };
-                    if clicked {
-                        if can_100 {
-                            zoom.actual(v.viewport);
-                        } else {
-                            zoom.fit(v.viewport);
-                        }
-                    }
-                    if !v.framing.open {
-                        let frame_tip = if thai { "กรอบ" } else { "Frame" };
-                        if icons::icon_button(
-                            ui,
-                            egui::vec2(32.0, 28.0),
-                            v.framing.style.enabled,
-                            icons::frame,
-                        )
-                        .on_hover_text(frame_tip)
-                        .clicked()
-                        {
-                            v.framing.open = true;
-                            ui.ctx().request_repaint();
-                        }
-                    }
-                });
-            });
-        });
-
     let avail = ui.available_rect_before_wrap();
     let ppp = ui.ctx().pixels_per_point();
-    v.viewport = nav::viewport(avail, ppp);
+    v.viewport = nav::viewport(room, ppp);
     let resp = ui.allocate_rect(avail, Sense::click_and_drag());
     let panning = nav::navigate_view(
         &mut v.framing.preview.zoom,
@@ -243,9 +165,6 @@ pub fn show(v: &mut View, ui: &mut egui::Ui) {
         if resp.hovered() && !panning && overflows {
             ui.ctx().set_cursor_icon(CursorIcon::Grab);
         }
-    }
-    if let Some((msg, _)) = &v.note {
-        paint::note(&painter, avail, msg);
     }
 }
 

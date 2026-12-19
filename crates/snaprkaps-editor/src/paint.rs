@@ -1,9 +1,9 @@
 //! Drawing on top of the canvas with egui: the shape being dragged (before it is rendered
-//! into the canvas), the selection outline, the crop, and the tool icons.
+//! into the canvas), the selection outline and the crop.
 
 use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind};
 use snaprkaps_annotate::shape::{Pt, RectF};
-use snaprkaps_annotate::{Rgba, Shape, Tool};
+use snaprkaps_annotate::{Rgba, Shape};
 
 /// Image pixels → screen points for a canvas drawn in `rect`.
 #[derive(Clone, Copy)]
@@ -119,108 +119,6 @@ pub fn crop(p: &Painter, m: Map, crop: RectF) {
     dashed_rect(p, c, Color32::WHITE);
 }
 
-/// A small monoline icon for a tool, centred in `r`.
-pub fn tool_icon(p: &Painter, r: Rect, tool: Tool, c: Color32) {
-    let s = Stroke::new(1.6_f32, c);
-    let k = r.width().min(r.height()) * 0.32;
-    let o = r.center();
-    let at = |x: f32, y: f32| o + egui::vec2(x, y) * k;
-    match tool {
-        Tool::Select => {
-            let pts = vec![
-                at(-0.6, -1.0),
-                at(0.7, 0.2),
-                at(0.0, 0.3),
-                at(0.4, 1.0),
-                at(-0.6, -1.0),
-            ];
-            p.add(egui::Shape::line(pts, s));
-        }
-        Tool::Arrow => {
-            p.line_segment([at(-0.9, 0.9), at(0.9, -0.9)], s);
-            p.line_segment([at(0.9, -0.9), at(0.1, -0.9)], s);
-            p.line_segment([at(0.9, -0.9), at(0.9, -0.1)], s);
-        }
-        Tool::Rect => {
-            let r = Rect::from_two_pos(at(-1.0, -0.7), at(1.0, 0.7));
-            p.rect_stroke(r, 1.0, s, StrokeKind::Middle);
-        }
-        Tool::Pen => {
-            let pts = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    at(-1.0 + 2.0 * t, (t * 6.3).sin() * 0.5)
-                })
-                .collect();
-            p.add(egui::Shape::line(pts, s));
-        }
-        Tool::Highlight => {
-            let band = Rect::from_two_pos(at(-1.0, -0.35), at(1.0, 0.35));
-            p.rect_filled(band, 2.0, c.gamma_multiply(0.45));
-        }
-        Tool::Text => {
-            p.line_segment([at(-0.8, -0.9), at(0.8, -0.9)], s);
-            p.line_segment([at(0.0, -0.9), at(0.0, 0.9)], s);
-        }
-        Tool::Step => {
-            p.circle_stroke(o, k, s);
-            p.line_segment([at(-0.15, -0.45), at(0.1, -0.6)], s);
-            p.line_segment([at(0.1, -0.6), at(0.1, 0.55)], s);
-        }
-        Tool::Blur => {
-            for (x, y, a) in [
-                (-0.6, -0.6, 0.9),
-                (0.6, -0.6, 0.5),
-                (-0.6, 0.6, 0.5),
-                (0.6, 0.6, 0.25),
-            ] {
-                p.circle_filled(at(x, y), k * 0.42, c.gamma_multiply(a));
-            }
-        }
-        Tool::Pixelate => {
-            for (i, (x, y)) in [(-1.0, -1.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 0.0)]
-                .iter()
-                .enumerate()
-            {
-                let cell = Rect::from_min_size(at(*x, *y), egui::vec2(k, k));
-                p.rect_filled(
-                    cell.shrink(0.5),
-                    0.0,
-                    c.gamma_multiply(if i % 3 == 0 { 0.9 } else { 0.4 }),
-                );
-            }
-        }
-        Tool::Crop => {
-            p.line_segment([at(-0.6, -1.0), at(-0.6, 0.6)], s);
-            p.line_segment([at(-0.6, 0.6), at(1.0, 0.6)], s);
-            p.line_segment([at(-1.0, -0.6), at(0.6, -0.6)], s);
-            p.line_segment([at(0.6, -0.6), at(0.6, 1.0)], s);
-        }
-    }
-}
-
-/// Undo (a curved arrow that points left) or redo (right), centred in `r`.
-pub fn history_icon(p: &Painter, r: Rect, redo: bool, c: Color32) {
-    let k = r.width().min(r.height()) * 0.3;
-    let (pts, side) = history_arc(r.center() + egui::vec2(0.0, k * 0.2), k, redo);
-    let (tip, h) = (pts[0], k * 0.55);
-    p.add(egui::Shape::line(pts, Stroke::new(1.6_f32, c)));
-    for end in [
-        egui::vec2(-side * h, -h * 0.2),
-        egui::vec2(-side * h * 0.3, -h),
-    ] {
-        p.line_segment([tip, tip + end], Stroke::new(1.6_f32, c));
-    }
-}
-
-/// The arc from the arrow's tip to its tail, and the side the tip is on (-1 = left).
-fn history_arc(o: Pos2, k: f32, redo: bool) -> (Vec<Pos2>, f32) {
-    let side = if redo { 1.0 } else { -1.0 };
-    let at = |a: f32| o + egui::vec2(side * a.cos(), -a.sin()) * k;
-    let pts = (0..=10).map(|i| at(i as f32 / 10.0 * 3.4)).collect();
-    (pts, side)
-}
-
 /// Small squares on the handles of the selection or the crop.
 pub fn handles(
     p: &Painter,
@@ -239,39 +137,5 @@ pub fn handles(
             Stroke::new(1.0_f32, crate::tokens::ACCENT),
             StrokeKind::Inside,
         );
-    }
-}
-
-/// A short status message ("Copied", "Save failed: …") in a pill at the bottom of the canvas.
-pub fn note(p: &Painter, area: Rect, msg: &str) {
-    let font = egui::FontId::proportional(13.0);
-    let g = p.layout(
-        msg.to_string(),
-        font,
-        crate::tokens::TEXT,
-        (area.width() - 48.0).max(80.0),
-    );
-    let size = g.size() + egui::vec2(24.0, 12.0);
-    let r = Rect::from_center_size(
-        egui::pos2(area.center().x, area.bottom() - 16.0 - size.y / 2.0),
-        size,
-    );
-    p.rect_filled(
-        r,
-        size.y.min(24.0) / 2.0,
-        Color32::from_rgba_unmultiplied(24, 24, 27, 235),
-    );
-    p.galley(r.min + egui::vec2(12.0, 6.0), g, crate::tokens::TEXT);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::history_arc;
-
-    #[test]
-    fn undo_points_left_and_redo_points_right() {
-        let o = egui::pos2(50.0, 50.0);
-        assert!(history_arc(o, 10.0, false).0[0].x < o.x);
-        assert!(history_arc(o, 10.0, true).0[0].x > o.x);
     }
 }

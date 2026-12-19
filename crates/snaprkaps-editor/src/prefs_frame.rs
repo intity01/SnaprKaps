@@ -142,7 +142,7 @@ fn swatch(ui: &mut egui::Ui, count: usize) -> egui::Vec2 {
 }
 
 /// The backgrounds of the chosen kind.
-fn backgrounds(ui: &mut egui::Ui, hwnd: HWND, bg: &mut FrameBg) {
+pub fn backgrounds(ui: &mut egui::Ui, hwnd: HWND, bg: &mut FrameBg) {
     match BgTab::from_bg(bg) {
         BgTab::Image => {
             let size = swatch(ui, 2);

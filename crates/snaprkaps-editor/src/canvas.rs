@@ -20,10 +20,11 @@ pub struct TextBox {
     pub focus: bool,
 }
 
-pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
+/// The picture on the whole canvas; `room` is the part no bar covers.
+pub fn canvas(v: &mut View, ui: &mut egui::Ui, room: egui::Rect) {
     let avail = ui.available_rect_before_wrap();
     let ppp = ui.ctx().pixels_per_point();
-    v.viewport = nav::viewport(avail, ppp);
+    v.viewport = nav::viewport(room, ppp);
     let resp = ui.allocate_rect(avail, Sense::click_and_drag());
     let panning = nav::navigate(v, ui, &resp, ppp);
     v.zoom.layout(v.viewport);
@@ -43,9 +44,6 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui) {
         paint::selection(&painter, m, s);
     }
     paint::handles(&painter, m, &v.ed.handles());
-    if let Some((msg, _)) = &v.note {
-        paint::note(&painter, avail, msg);
-    }
     text_box(v, ui, m);
     if resp.hovered() && !panning && !ui.input(|i| i.key_down(Key::Space)) {
         let hover = ui.input(|i| i.pointer.hover_pos());

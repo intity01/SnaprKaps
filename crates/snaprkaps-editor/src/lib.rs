@@ -5,11 +5,17 @@
 //! the capture thread never waits for the editor and egui costs nothing until it is used.
 
 mod about_meta;
-mod bar;
 mod canvas;
 mod cursor;
+mod deck;
+mod deck_bake;
+mod deck_bar;
+mod deck_bars;
+mod deck_plate;
+mod deck_strip;
 mod dialogs;
 mod fields;
+mod frame_options;
 mod frame_panel;
 mod frame_preview;
 mod frame_swatches;
@@ -57,8 +63,6 @@ mod show_tests;
 mod stroke;
 mod tiles;
 mod tokens;
-mod toolbar;
-mod toolbar_action;
 mod ui;
 mod view;
 mod wallpaper;
@@ -80,6 +84,7 @@ pub use library_bridge::LibraryHost;
 pub use ocr::recognize_bgra;
 pub use output::default_name;
 pub use prefs_bridge::{AppCandidate, AppPicture, PrefsHost, PrefsPage, SaveOutcome};
+pub use prefs_motion::system_transparency;
 pub use wallpaper::desktop_wallpaper_path;
 
 pub(crate) const WM_OPEN: u32 = WM_APP + 1;

@@ -10,8 +10,11 @@ use snaprkaps_settings::Saver;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
 
+use crate::deck_bars::Deck;
 use crate::frame_panel::Framing;
 use crate::gfx::{Gpu, Surface};
+use crate::prefs_motion::system_transparency;
+use crate::prefs_ui::{clear_color, fonts, titlebar};
 use crate::stroke::{primary, Stroke};
 use crate::tiles::Tiles;
 use crate::ui::{self, TextBox};
@@ -32,6 +35,9 @@ pub struct View {
     pub palette: Vec<Rgba>,
     pub keys: snaprkaps_settings::EditorShortcuts,
     pub framing: Framing,
+    pub deck: Deck,
+    /// The window draws its own title band, on Windows' glass.
+    pub banded: bool,
     pub saver: Option<Saver>,
     pub saved: Option<crate::SavedHook>,
     problem: Option<crate::ProblemHook>,
@@ -75,6 +81,7 @@ impl View {
     ) -> windows::core::Result<Self> {
         let hwnd = win::create("SnaprKaps", outer)?;
         place::dark_title(hwnd, crate::tokens::GROUND, crate::tokens::TEXT);
+        let banded = place::glass(hwnd) && titlebar::take_over(hwnd);
         let surface = match Surface::new(gpu, hwnd, win::client_size(hwnd)) {
             Ok(s) => s,
             Err(e) => {
@@ -101,7 +108,7 @@ impl View {
         crate::tokens::apply_a2(&ctx);
         // Ctrl+0, Ctrl+plus and Ctrl+minus zoom the canvas, not egui's interface.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        ui::install_fonts(&ctx);
+        fonts::apply(&ctx);
         let mut ed = Editor::new(base.width, base.height);
         if let Some(c) = config.palette.first() {
             ed.color = *c;
@@ -118,6 +125,8 @@ impl View {
             palette: config.palette.clone(),
             keys: config.keys.clone(),
             framing: Framing::new(&config.frame),
+            deck: Deck::new(!system_transparency()),
+            banded,
             saver: config.saver.clone(),
             saved: config.saved.clone(),
             problem: config.problem.clone(),
@@ -182,6 +191,9 @@ impl View {
         if let Some(size) = ib.resized {
             let _ = self.surface.resize(size);
         }
+        if ib.focused == Some(true) {
+            self.deck.solid = !system_transparency();
+        }
         let ppp = win::dpi(self.hwnd) as f32 / 96.0;
         let (w, h) = self.surface.size;
         let mut raw = egui::RawInput {
@@ -244,7 +256,7 @@ impl View {
             // SAFETY: clearing a live render target on the device's immediate context.
             unsafe {
                 gpu.context
-                    .ClearRenderTargetView(&rtv, &[0.094, 0.094, 0.106, 1.0])
+                    .ClearRenderTargetView(&rtv, &clear_color(self.banded))
             };
             let _ = self
                 .renderer
@@ -281,18 +293,5 @@ impl View {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_editor_window_with_news_is_due_when_the_loop_looks() {
-        let gpu = Gpu::new().expect("a Direct3D device");
-        let (base, config) = (Image::filled(8, 8, [0; 4]), Config::default());
-        let (outer, opened) = (place::centered(400.0, 300.0), (Instant::now(), false));
-        let view = View::open(&gpu, base, None, &config, outer, opened).expect("window");
-        win::with_inbox(view.hwnd, |ib| ib.dirty = true);
-        let now = Instant::now(); // the loop notes the time first and asks after
-        std::thread::sleep(Duration::from_millis(2));
-        assert!(view.next_paint().is_some_and(|due| due <= now));
-    }
-}
+#[path = "view_tests.rs"]
+mod tests;

@@ -4,13 +4,10 @@
 use egui::epaint::Mesh;
 use egui::{Color32, CornerRadius, CursorIcon, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use snaprkaps_annotate::frame::{FrameBg, DEFAULT_GRADIENT, GRADIENT_PRESETS};
-use windows::Win32::Foundation::HWND;
 
-use crate::{dialogs, icons, tokens, wallpaper};
+use crate::{icons, tokens, wallpaper};
 
 const COMPACT_SWATCH: Vec2 = Vec2::new(24.0, 24.0);
-const TAB_CARD: Vec2 = Vec2::new(48.0, 32.0);
-const GRAD_CARD: Vec2 = Vec2::new(32.0, 24.0);
 
 pub const STUDIO_SOLIDS: [[u8; 4]; 8] = [
     [0x18, 0x18, 0x1B, 0xFF],
@@ -167,38 +164,8 @@ fn gradient_swatches(ui: &mut Ui, size: Vec2, bg: &mut FrameBg, thai: bool) {
     }
 }
 
-pub fn show(ui: &mut Ui, hwnd: Option<HWND>, bg: &mut FrameBg, full_controls: bool, thai: bool) {
-    if !full_controls {
-        show_compact(ui, bg, thai);
-        return;
-    }
-    let active_tab = BgTab::from_bg(bg);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-        for tab in [BgTab::Image, BgTab::Gradient, BgTab::Color, BgTab::Blur] {
-            let selected = active_tab == tab;
-            if ui.selectable_label(selected, tab.label(thai)).clicked() && !selected {
-                *bg = tab.first();
-            }
-        }
-    });
-    ui.add_space(6.0);
-    match BgTab::from_bg(bg) {
-        BgTab::Image => show_image_tab(ui, hwnd, bg, thai),
-        BgTab::Gradient => show_gradient_row(ui, bg, GRAD_CARD, thai),
-        BgTab::Color => show_color_tab(ui, bg),
-        BgTab::Blur => {
-            let msg = if thai {
-                "เบลอภาพที่จับเป็นพื้นหลังแบบนุ่มนวลอัตโนมัติ"
-            } else {
-                "Softly blurs the captured image behind the card"
-            };
-            ui.label(egui::RichText::new(msg).color(tokens::TEXT_2));
-        }
-    }
-}
-
-fn show_compact(ui: &mut Ui, bg: &mut FrameBg, thai: bool) {
+/// Setup's one row of backgrounds.
+pub fn show(ui: &mut Ui, bg: &mut FrameBg, thai: bool) {
     let thumb = wallpaper::wallpaper_thumbnail(ui.ctx());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
@@ -217,65 +184,6 @@ fn show_compact(ui: &mut Ui, bg: &mut FrameBg, thai: bool) {
             .clicked()
         {
             *bg = FrameBg::Blur;
-        }
-    });
-}
-
-fn show_image_tab(ui: &mut Ui, hwnd: Option<HWND>, bg: &mut FrameBg, thai: bool) {
-    let thumb = wallpaper::wallpaper_thumbnail(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
-        wallpaper_swatch(ui, TAB_CARD, thumb.as_ref(), bg, thai);
-        if let Some(owner) = hwnd {
-            let (inner, img_resp) = swatch_slot(ui, TAB_CARD, matches!(bg, FrameBg::Image(_)));
-            ui.painter()
-                .rect_filled(inner, CornerRadius::same(2), tokens::RAISED);
-            icons::image(ui.painter(), inner, tokens::TEXT);
-            let tip = match bg {
-                FrameBg::Image(p) => p
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| p.display().to_string()),
-                _ if thai => "เลือกภาพพื้นหลังเอง...".into(),
-                _ => "Choose image...".into(),
-            };
-            if img_resp.on_hover_text(tip).clicked() {
-                let title = if thai {
-                    "เลือกภาพพื้นหลัง"
-                } else {
-                    "Choose a background image"
-                };
-                if let Some(p) = dialogs::pick_image(owner, title) {
-                    *bg = FrameBg::Image(p);
-                }
-            }
-        }
-    });
-}
-
-fn show_gradient_row(ui: &mut Ui, bg: &mut FrameBg, size: Vec2, thai: bool) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-        gradient_swatches(ui, size, bg, thai);
-    });
-}
-
-fn show_color_tab(ui: &mut Ui, bg: &mut FrameBg) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-        for rgba in STUDIO_SOLIDS {
-            let (inner, resp) = swatch_slot(ui, COMPACT_SWATCH, *bg == FrameBg::Solid(rgba));
-            let col = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
-            ui.painter().rect_filled(inner, CornerRadius::same(2), col);
-            if resp.clicked() {
-                *bg = FrameBg::Solid(rgba);
-            }
-        }
-        if let FrameBg::Solid(ref mut rgba) = bg {
-            let mut c = Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
-            if ui.color_edit_button_srgba(&mut c).changed() {
-                *rgba = [c.r(), c.g(), c.b(), c.a()];
-            }
         }
     });
 }

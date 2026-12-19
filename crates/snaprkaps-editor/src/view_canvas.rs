@@ -1,10 +1,14 @@
-//! Keeping the window's canvas pixels and GPU tiles in step with the document.
+//! Keeping the window's canvas pixels and GPU tiles in step with the document, and showing the
+//! glass bars what is behind them.
 
 use snaprkaps_annotate::canvas::{Canvas, Dirty};
 use snaprkaps_annotate::Shape;
 
 use super::View;
+use crate::deck_plate::{Scene, Wanted};
+use crate::nav;
 use crate::tiles::Tiles;
+use crate::ui::DESK;
 
 impl View {
     /// Draws the canvas into `rect` at `scale`, rendering it again first if the document
@@ -37,6 +41,64 @@ impl View {
         }
         if let Some(t) = &self.canvas {
             t.paint(painter, rect, scale);
+        }
+    }
+
+    /// Draws a glass plate over the canvas.
+    pub fn plate(&mut self, p: &egui::Painter, want: &Wanted<'_>) {
+        let mut plates = std::mem::take(&mut self.deck.plates);
+        let scene = (!self.deck.solid).then(|| self.scene(p.ctx().pixels_per_point()));
+        plates.draw(p, want, scene, &|x, y| {
+            scene.map_or([0.0; 3], |s| self.behind(&s, x, y))
+        });
+        self.deck.plates = plates;
+    }
+
+    fn scene(&self, ppp: f32) -> Scene {
+        if let Some((made, _, size)) = self.framing.preview.small() {
+            let map = nav::map_zoom(&self.framing.preview.zoom, self.viewport, size, ppp);
+            return Scene {
+                version: (made, None),
+                preview: true,
+                picture: map.rect * ppp,
+                crop: None,
+            };
+        }
+        let map = nav::map(self, ppp);
+        let crop = self.ed.crop_preview().or(self.ed.doc.crop);
+        Scene {
+            version: self.rendered.unwrap_or_default(),
+            preview: false,
+            picture: map.rect * ppp,
+            crop: crop.map(|c| map.rect(c) * ppp),
+        }
+    }
+
+    /// The colour the canvas shows at a screen pixel.
+    fn behind(&self, scene: &Scene, x: f32, y: f32) -> [f32; 3] {
+        let at = egui::pos2(x, y);
+        let part = |c: [u8; 3]| c.map(|v| f32::from(v) / 255.0);
+        let desk = part([DESK.r(), DESK.g(), DESK.b()]);
+        if !scene.picture.contains(at) {
+            return desk;
+        }
+        let along = (at - scene.picture.min) / scene.picture.size();
+        let cell = |t: f32, n: usize| ((t * n as f32) as usize).min(n.saturating_sub(1));
+        if scene.preview {
+            let Some((_, small, _)) = self.framing.preview.small() else {
+                return desk;
+            };
+            let [w, h] = small.size;
+            let c = small[(cell(along.x, w), cell(along.y, h))];
+            return part([c.r(), c.g(), c.b()]);
+        }
+        let Some(cpu) = &self.cpu else { return desk };
+        let (w, h) = (cpu.width() as usize, cpu.height() as usize);
+        let c = part(cpu.pixel(cell(along.x, w) as u32, cell(along.y, h) as u32));
+        // Outside the crop the picture is dimmed.
+        match scene.crop {
+            Some(crop) if !crop.contains(at) => c.map(|v| v * 0.66),
+            _ => c,
         }
     }
 }

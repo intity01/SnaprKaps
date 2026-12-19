@@ -12,7 +12,7 @@ use crate::{dialogs, tokens};
 #[path = "prefs_controls.rs"]
 pub mod controls;
 use controls::icons::{self, Icon};
-pub use controls::{check, icon_only, pop_up, segmented, segmented_numbers, slide, switch};
+pub use controls::{check, icon_only, pop_up, segmented, segmented_numbers, switch};
 
 /// Width of the label column on Record, where the live picture stands beside it.
 pub const LABEL_W_WIDE: f32 = 414.0;

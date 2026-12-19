@@ -1,5 +1,5 @@
 //! The icon family of the bars: 20 x 20 grid, 1.5 px stroke, square ends and corners.
-//! Paths are the mock-up's (`docs/design/snapr-018/parts.js`), read by a small SVG path reader.
+//! Paths are the mock-ups' (`docs/design/snapr-018` and `snapr-020`, `parts.js`), read by a small SVG path reader.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Icon {
@@ -28,10 +28,24 @@ pub enum Icon {
     Rect,
     Laser,
     Undo,
+    Select,
+    Marker,
+    Text,
+    Step,
+    Blur,
+    Mosaic,
+    Crop,
+    Redo,
+    Eye,
+    Frame,
+    Save,
+    Copy,
+    Minus,
+    Plus,
 }
 
 impl Icon {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 39] = [
         Self::Region,
         Self::Window,
         Self::FullScreen,
@@ -57,6 +71,20 @@ impl Icon {
         Self::Rect,
         Self::Laser,
         Self::Undo,
+        Self::Select,
+        Self::Marker,
+        Self::Text,
+        Self::Step,
+        Self::Blur,
+        Self::Mosaic,
+        Self::Crop,
+        Self::Redo,
+        Self::Eye,
+        Self::Frame,
+        Self::Save,
+        Self::Copy,
+        Self::Minus,
+        Self::Plus,
     ];
 
     fn path(self) -> &'static str {
@@ -86,6 +114,20 @@ impl Icon {
             Self::Rect => "M3.5 5h13v10h-13z",
             Self::Laser => "M10 7.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM10 2v3M10 15v3M2 10h3M15 10h3",
             Self::Undo => "M7 4L3.5 7.5L7 11M3.5 7.5h8.5a4.25 4.25 0 0 1 0 8.5h-5",
+            Self::Select => "M5 2.5L15.5 11.5H10L5 16.5z",
+            Self::Marker => "M6.5 10.5L13 4l3 3-6.5 6.5h-3zM3 17h14",
+            Self::Text => "M4 6.5V4h12v2.5M10 4v12M7.5 16h5",
+            Self::Step => "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM8 8l2.25-1.75V14",
+            Self::Blur => "M10 2.5L5.5 9a5.5 5.5 0 1 0 9 0z",
+            Self::Mosaic => "M3 3h14v14H3zM7.67 3v14M12.33 3v14M3 7.67h14M3 12.33h14",
+            Self::Crop => "M6 2v12h12M2 6h12v12",
+            Self::Redo => "M13 4L16.5 7.5L13 11M16.5 7.5H8a4.25 4.25 0 0 0 0 8.5h5",
+            Self::Eye => "M2 10L5.5 6.5a6.4 6.4 0 0 1 9 0L18 10L14.5 13.5a6.4 6.4 0 0 1-9 0zM10 7.8a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 0 0 0-4.4z",
+            Self::Frame => "M2.5 3.5h15v13h-15zM6 7h8v6H6z",
+            Self::Save => "M3.5 3.5H14l2.5 2.5v10.5h-13zM7 3.5v4h5.5v-4M6.5 16.5v-5h7v5",
+            Self::Copy => "M7 7h9.5v9.5H7zM13 4V3.5H3.5V13H4",
+            Self::Minus => "M5 10h10",
+            Self::Plus => "M5 10h10M10 5v10",
         }
     }
 

@@ -11,7 +11,8 @@ use crate::view::View;
 /// Points scrolled per wheel notch.
 const NOTCH_PT: f32 = 60.0;
 
-/// The canvas viewport in screen pixels.
+/// The part of the canvas that no bar covers, in screen pixels. The picture is fitted into it,
+/// and every part of a larger one can be moved there.
 pub fn viewport(r: Rect, ppp: f32) -> RectF {
     RectF {
         min: Pt::new(r.min.x * ppp, r.min.y * ppp),

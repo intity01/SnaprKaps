@@ -1,4 +1,5 @@
 use super::*;
+use snaprkaps_annotate::frame::FrameAspect;
 use snaprkaps_annotate::shape::RectF;
 
 #[test]

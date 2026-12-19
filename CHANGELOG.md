@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The editor has the glass look: its tools, colours, zoom, Save and Copy sit on floating bars over
+  the picture, the Frame options are a floating panel, and the window has its own title band.
 - **Settings → About** calls the version outside the Store a desktop app, and its links point to the
   new project address.
 

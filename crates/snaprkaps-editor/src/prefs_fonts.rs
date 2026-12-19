@@ -59,8 +59,8 @@ pub fn apply(ctx: &egui::Context) {
     });
 }
 
-/// Semibold text; plain where the family was never installed (the tests' bare contexts).
-pub fn semibold(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
+/// Semibold; plain where the family was never installed (the tests' bare contexts).
+pub fn semibold_font(ui: &egui::Ui, size: f32) -> FontId {
     let family = FontFamily::Name(SEMIBOLD.into());
     let known = ui.fonts(|f| f.families().contains(&family));
     let family = if known {
@@ -68,5 +68,9 @@ pub fn semibold(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
     } else {
         FontFamily::Proportional
     };
-    RichText::new(text).size(size).family(family)
+    FontId::new(size, family)
+}
+
+pub fn semibold(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).font(semibold_font(ui, size))
 }

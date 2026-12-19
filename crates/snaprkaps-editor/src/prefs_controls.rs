@@ -111,14 +111,6 @@ pub fn icon_only(ui: &mut egui::Ui, icon: Icon, name: &str, enabled: bool) -> Re
     resp.on_hover_text(name)
 }
 
-/// A slider with a small handle and room to aim.
-pub fn slide(ui: &mut egui::Ui, slider: egui::Slider<'_>) {
-    ui.spacing_mut().interact_size.y = 20.0;
-    ui.spacing_mut().button_padding.y = 0.0;
-    ui.spacing_mut().slider_width = 160.0;
-    ui.add(slider);
-}
-
 /// Sets `value` to one of a few choices drawn as one segmented control.
 pub fn segmented<T: PartialEq + Clone>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) {
     let well = egui::Frame::new()
