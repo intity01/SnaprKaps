@@ -10,6 +10,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - The editor has the glass look: its tools, colours, zoom, Save and Copy sit on floating bars over the picture, the Frame options are a floating panel, and the window has its own title band.
 
+### Fixed
+
+- Text placed on a picture is as large and as wide as it was while typing; its letters used to shrink inside their spacing.
+- With **Select**, the colour and width buttons show those of the chosen shape.
+- The picture in the editor has no pale line along its right and bottom edges.
+- The editor window keeps a smallest size at which every button can be reached.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

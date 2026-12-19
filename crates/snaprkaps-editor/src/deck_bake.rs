@@ -94,20 +94,26 @@ impl Blurred {
         }
     }
 
-    /// The colour at `x`, `y` points from the plate's corner.
-    fn at(&self, x: f32, y: f32) -> [f32; 3] {
-        let (x, y) = (x / CELL + PAD as f32, y / CELL + PAD as f32);
-        let (col, row) = (x as usize, y as usize);
-        let (col, row) = (col.min(self.across - 2), row.min(self.down - 2));
-        let (fx, fy) = (x - col as f32, y - row as f32);
-        let i = row * self.across + col;
-        let (a, b) = (self.cells[i], self.cells[i + 1]);
-        let (c, d) = (self.cells[i + self.across], self.cells[i + self.across + 1]);
-        std::array::from_fn(|k| {
-            let top = a[k] + (b[k] - a[k]) * fx;
-            let low = c[k] + (d[k] - c[k]) * fx;
-            top + (low - top) * fy
-        })
+    /// The colours across a plate of `width` pixels at `y` points from its top.
+    fn across(&self, y: f32, width: usize, ppp: f32, line: &mut Vec<[f32; 3]>) {
+        let y = y / CELL + PAD as f32;
+        let row = (y as usize).min(self.down - 2);
+        let part = y - row as f32;
+        let (top, low) = (row * self.across, (row + 1) * self.across);
+        let between = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
+            std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+        };
+        let cell = |col: usize| between(self.cells[top + col], self.cells[low + col], part);
+        let (mut at, mut a, mut b) = (PAD, cell(PAD), cell(PAD + 1));
+        line.clear();
+        line.extend((0..width).map(|col| {
+            let x = (col as f32 + 0.5) / ppp / CELL + PAD as f32;
+            let next = (x as usize).min(self.across - 2);
+            if next != at {
+                (at, a, b) = (next, cell(next), cell(next + 1));
+            }
+            between(a, b, x - at as f32)
+        }));
     }
 }
 
@@ -118,11 +124,16 @@ fn edge(p: Pos2, r: Rect, radius: f32) -> f32 {
     outside + q.x.max(q.y).min(0.0) - radius
 }
 
-struct Sheet {
+/// Everything that lies on one plate: tint, marks and rim. It is made once and laid over the
+/// picture behind each time that moves, which keeps panning smooth.
+pub struct Sheet {
     width: usize,
     height: usize,
     ppp: f32,
-    pixels: Vec<[f32; 3]>,
+    /// What each pixel adds to the picture behind, and how much of that picture it keeps.
+    pixels: Vec<[f32; 4]>,
+    /// How much of each pixel is inside the plate's round corners.
+    inside: Vec<u8>,
 }
 
 impl Sheet {
@@ -134,10 +145,11 @@ impl Sheet {
             for col in low(r.left())..high(r.right(), self.width) {
                 let at = Pos2::new(col as f32 + 0.5, row as f32 + 0.5) / self.ppp;
                 let [red, green, blue, a] = color(at);
-                let under = &mut self.pixels[row * self.width + col];
-                for (u, c) in under.iter_mut().zip([red, green, blue]) {
-                    *u += (c - *u) * a;
-                }
+                lay(
+                    &mut self.pixels[row * self.width + col],
+                    [red, green, blue],
+                    a,
+                );
             }
         }
     }
@@ -159,12 +171,8 @@ impl Sheet {
         let inset = |p: Pos2, r: Rect, y: f32| cover(p, r) * (1.0 - cover(p, down(r, y)));
         let shadow = |p: Pos2, r: Rect, y: f32, blur: f32, a: f32| {
             let d = edge(p, down(r, y), r.height() / 2.0);
-            [
-                0.0,
-                0.0,
-                0.0,
-                a * glass::falloff(d, blur / 2.0) * (1.0 - cover(p, r)),
-            ]
+            let a = a * glass::falloff(d, blur / 2.0) * (1.0 - cover(p, r));
+            [0.0, 0.0, 0.0, a]
         };
         match *mark {
             Mark::Light(r, a) => self.paint(r, |p| with(WHITE, a * cover(p, r))),
@@ -204,60 +212,79 @@ impl Sheet {
     }
 }
 
-/// The finished plate, `size` pixels large. Colours are not multiplied by the alpha: the
-/// renderer does that. Without a `blurred` picture the plate has its solid fill.
-pub fn plate(
-    size: [usize; 2],
-    ppp: f32,
-    radius: f32,
-    blurred: Option<&Blurred>,
-    marks: &[Mark],
-) -> ColorImage {
-    let [width, height] = size;
-    let (w, h) = (width as f32 / ppp, height as f32 / ppp);
-    let stops = glass::plate_stops(h, if blurred.is_some() { 0.0 } else { 1.0 });
-    let mut sheet = Sheet {
-        width,
-        height,
-        ppp,
-        pixels: Vec::with_capacity(width * height),
-    };
-    for row in 0..height {
-        let y = (row as f32 + 0.5) / ppp;
-        let t = y / h;
-        let next = stops.partition_point(|s| s.0 < t).clamp(1, stops.len() - 1);
-        let ((t0, a), (t1, b)) = (stops[next - 1], stops[next]);
-        let tint = glass::mix(a, b, (t - t0) / (t1 - t0));
-        for col in 0..width {
-            let under = blurred.map_or([0.0; 3], |b| b.at((col as f32 + 0.5) / ppp, y));
-            let mixed = std::array::from_fn(|k| under[k] + (tint[k] - under[k]) * tint[3]);
-            sheet.pixels.push(mixed);
+/// Lays `color` at opacity `a` on a pixel.
+fn lay(pixel: &mut [f32; 4], color: [f32; 3], a: f32) {
+    let [r, g, b] = color.map(|c| c * a);
+    for (p, c) in pixel.iter_mut().zip([r, g, b, 0.0]) {
+        *p = *p * (1.0 - a) + c;
+    }
+}
+
+impl Sheet {
+    /// The sheet of a plate `size` pixels large; a `solid` one lets nothing through.
+    pub fn new(size: [usize; 2], ppp: f32, radius: f32, solid: bool, marks: &[Mark]) -> Self {
+        let [width, height] = size;
+        let (w, h) = (width as f32 / ppp, height as f32 / ppp);
+        let stops = glass::plate_stops(h, f32::from(u8::from(solid)));
+        let mut sheet = Self {
+            width,
+            height,
+            ppp,
+            pixels: Vec::with_capacity(width * height),
+            inside: vec![255; width * height],
+        };
+        for row in 0..height {
+            let t = (row as f32 + 0.5) / ppp / h;
+            let next = stops.partition_point(|s| s.0 < t).clamp(1, stops.len() - 1);
+            let ((t0, a), (t1, b)) = (stops[next - 1], stops[next]);
+            let [r, g, b, a] = glass::mix(a, b, (t - t0) / (t1 - t0));
+            let mut pixel = [0.0, 0.0, 0.0, 1.0];
+            lay(&mut pixel, [r, g, b], a);
+            sheet.pixels.extend((0..width).map(|_| pixel));
         }
-    }
-    for mark in marks {
-        sheet.mark(mark);
-    }
-    let all = Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h));
-    let (from, to) = glass::gradient_line(w, h, 160.0);
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let mut image = ColorImage::new(size, Color32::TRANSPARENT);
-    for (i, c) in sheet.pixels.iter().enumerate() {
-        let p = Pos2::new((i % width) as f32 + 0.5, (i / width) as f32 + 0.5) / ppp;
-        let d = edge(p, all, radius);
-        let mut c = *c;
-        // Only pixels near the edge can be in the rim or cut by the corner.
-        let mut a = 1.0;
-        if d > -2.0 {
-            a = sheet.cover(p, all, radius);
-            let t = ((p.x - from.0) * dx + (p.y - from.1) * dy) / (dx * dx + dy * dy);
-            let rim = rim(t) * (0.5 + (d + 1.0) * ppp).clamp(0.0, 1.0);
-            c = c.map(|v| v + (1.0 - v) * rim);
+        for mark in marks {
+            sheet.mark(mark);
         }
-        let [r, g, b] = c.map(|v| (v * 255.0).round() as u8);
-        let a = (a * 255.0).round() as u8;
-        image.pixels[i] = Color32::from_rgba_premultiplied(r, g, b, a);
+        let all = Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h));
+        let (from, to) = glass::gradient_line(w, h, 160.0);
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        for i in 0..sheet.pixels.len() {
+            let p = Pos2::new((i % width) as f32 + 0.5, (i / width) as f32 + 0.5) / ppp;
+            let d = edge(p, all, radius);
+            // Only pixels near the edge can be in the rim or cut by the corner.
+            if d > -2.0 {
+                sheet.inside[i] = (sheet.cover(p, all, radius) * 255.0).round() as u8;
+                let t = ((p.x - from.0) * dx + (p.y - from.1) * dy) / (dx * dx + dy * dy);
+                let rim = rim(t) * (0.5 + (d + 1.0) * ppp).clamp(0.0, 1.0);
+                lay(&mut sheet.pixels[i], [1.0; 3], rim);
+            }
+        }
+        sheet
     }
-    image
+
+    /// The finished plate over what is behind it. Colours are not multiplied by the alpha: the
+    /// renderer does that.
+    pub fn over(&self, behind: Option<&Blurred>) -> ColorImage {
+        let mut line = vec![[0.0; 3]; self.width];
+        let mut pixels = Vec::with_capacity(self.pixels.len());
+        let rows = self.pixels.chunks_exact(self.width);
+        for (row, (on, inside)) in rows.zip(self.inside.chunks_exact(self.width)).enumerate() {
+            if let Some(b) = behind {
+                b.across(
+                    (row as f32 + 0.5) / self.ppp,
+                    self.width,
+                    self.ppp,
+                    &mut line,
+                );
+            }
+            pixels.extend(on.iter().zip(inside).zip(&line).map(|((on, a), under)| {
+                let part = |k: usize| ((on[k] + under[k] * on[3]) * 255.0 + 0.5) as u8;
+                Color32::from_rgba_premultiplied(part(0), part(1), part(2), *a)
+            }));
+        }
+        let size = [self.width, self.height];
+        ColorImage { size, pixels }
+    }
 }
 
 /// How white the rim is at `t` along its light.

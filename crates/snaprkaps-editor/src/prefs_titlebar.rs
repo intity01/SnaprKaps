@@ -1,9 +1,10 @@
-//! The Settings window's own title bar, one frosted band with the toolbar under it: the bear at
-//! the left and the section's name in the middle. Windows still draws and runs the three
-//! buttons at the right, moves the window and resizes it; it cannot be maximised.
+//! The title bar of Settings and of the editor, one frosted band: the bear at the left and the
+//! window's name in the middle. Windows still draws and runs the three buttons at the right,
+//! moves the window and resizes it.
 
 use std::cell::Cell;
 
+use egui::emath::GuiRounding;
 use egui::{pos2, vec2, Align2, Color32, ColorImage, Rect, TextureHandle, TextureOptions};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -186,11 +187,7 @@ pub fn veil() -> Color32 {
 /// Draws the bear and the section's name over the top of `r`.
 pub fn draw(ui: &egui::Ui, r: Rect, title: &str) {
     let middle = r.top() + BUTTONS_MIDDLE;
-    if let Some(logo) = logo(ui.ctx()) {
-        let at = Rect::from_center_size(pos2(r.left() + 20.0, middle), vec2(16.0, 16.0));
-        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter().image(logo.id(), at, uv, Color32::WHITE);
-    }
+    bear(ui, pos2(r.left() + 20.0, middle), 16.0);
     let text = egui::WidgetText::from(semibold(ui, title, 13.0)).into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
@@ -201,8 +198,19 @@ pub fn draw(ui: &egui::Ui, r: Rect, title: &str) {
     ui.painter().galley(at.min, text, tokens::TEXT);
 }
 
+/// The bear, `side` points wide, on whole pixels.
+pub fn bear(ui: &egui::Ui, middle: egui::Pos2, side: f32) {
+    let Some(logo) = logo(ui.ctx()) else { return };
+    let at = Rect::from_center_size(middle, vec2(side, side));
+    let at = at.round_to_pixels(ui.ctx().pixels_per_point());
+    // Without the texture's empty border.
+    let edge = 1.0 / logo.size_vec2().x;
+    let uv = Rect::from_min_max(pos2(edge, edge), pos2(1.0 - edge, 1.0 - edge));
+    ui.painter().image(logo.id(), at, uv, Color32::WHITE);
+}
+
 /// The bear, as sharp as the screen allows at the title's size.
-pub fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
+fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
     let wanted = (16.0 * ctx.pixels_per_point()).round() as usize;
     let &(side, svg) = LOGOS
         .iter()
@@ -223,9 +231,10 @@ pub fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
     Some(texture)
 }
 
-/// The small logos are drawn as one-colour rectangles on a pixel grid; this fills them in.
+/// The small logos are drawn as one-colour rectangles on a pixel grid; this fills them in,
+/// one empty pixel from the edge: beyond a texture's edge the renderer blends in white.
 fn pixels(svg: &str, side: usize) -> Option<ColorImage> {
-    let mut image = ColorImage::new([side, side], Color32::TRANSPARENT);
+    let mut image = ColorImage::new([side + 2, side + 2], Color32::TRANSPARENT);
     for rect in svg.split("<rect ").skip(1) {
         let value = |key: &str| {
             let rest = rect.split_once(&format!("{key}=\""))?.1;
@@ -237,7 +246,7 @@ fn pixels(svg: &str, side: usize) -> Option<ColorImage> {
         let fill = Color32::from_hex(value("fill")?).ok()?;
         for y in y..(y + h).min(side) {
             for x in x..(x + w).min(side) {
-                image[(x, y)] = fill;
+                image[(x + 1, y + 1)] = fill;
             }
         }
     }

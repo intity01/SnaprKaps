@@ -101,7 +101,7 @@ pub fn plan(canvas: Rect, colors: usize, panel: bool, moved: Vec2) -> Plan {
     let wide = if beside { group_width(colors) } else { TOOLS_W };
     let (top, bottom) = room(canvas.width(), colors);
     let middle = canvas.center().x;
-    let home = pos2(middle - wide / 2.0, canvas.top() + MARGIN);
+    let home = pos2(middle - wide / 2.0, canvas.top() + MARGIN).round();
     let strip = top - BAR_H - 2.0 * MARGIN;
     let last = canvas.right_bottom() - vec2(wide, BAR_H + strip);
     let at = home + moved;
@@ -110,7 +110,7 @@ pub fn plan(canvas: Rect, colors: usize, panel: bool, moved: Vec2) -> Plan {
         at.y.min(last.y).max(canvas.top()),
     );
     let low = Rect::from_min_size(
-        pos2(middle - LOW_W / 2.0, canvas.bottom() - MARGIN - BAR_H),
+        pos2(middle - LOW_W / 2.0, canvas.bottom() - MARGIN - BAR_H).round(),
         vec2(LOW_W, BAR_H),
     );
     let mut picture = Rect::from_min_max(

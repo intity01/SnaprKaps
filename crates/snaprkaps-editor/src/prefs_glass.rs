@@ -6,7 +6,6 @@ use snaprkaps_core::a2::Rgb;
 use snaprkaps_core::glass_icon::{Cmd, Icon};
 
 use crate::prefs_ui::rows::controls::icons;
-use crate::prefs_ui::titlebar;
 
 pub const fn solid([r, g, b]: Rgb) -> Color32 {
     Color32::from_rgb(r, g, b)
@@ -57,13 +56,7 @@ pub fn line(p: &Painter, x: f32, middle: f32, height: f32) {
     p.vline(x, y, Stroke::new(1.0_f32, Color32::from_white_alpha(56)));
 }
 
-pub fn bear(ui: &egui::Ui, middle: Pos2, side: f32) {
-    if let Some(logo) = titlebar::logo(ui.ctx()) {
-        let at = Rect::from_center_size(middle, vec2(side, side));
-        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter().image(logo.id(), at, uv, Color32::WHITE);
-    }
-}
+pub use super::titlebar::bear;
 
 /// One of the bars' own icons, `side` wide around `middle`.
 pub fn icon(p: &Painter, middle: Pos2, side: f32, icon: Icon, color: Color32) {

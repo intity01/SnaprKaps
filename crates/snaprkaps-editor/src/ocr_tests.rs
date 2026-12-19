@@ -146,7 +146,7 @@ fn ocr_real_image_paragraphs_and_columns() {
     assert!(parts[2].contains("right column") && parts[2].contains("whole left"));
 }
 
-/// Read at its own size, Windows gets most of this 12 px text wrong.
+/// Read at its own size, Windows gets most of this 9.5 px text wrong.
 #[test]
 fn ocr_reads_small_text_and_list_numbers() {
     let Some(fonts) = Fonts::system() else {
@@ -162,7 +162,7 @@ fn ocr_reads_small_text_and_list_numbers() {
         doc.shapes.push(Shape::Text {
             at: Pt::new(12.0, 14.0 + i as f32 * 22.0),
             text: (*line).to_string(),
-            size: 12.0,
+            size: 9.5,
             color: Rgba(0, 0, 0, 255),
         });
     }

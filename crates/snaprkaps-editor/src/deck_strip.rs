@@ -2,7 +2,7 @@
 //! size, or the result's size while it is previewed.
 
 use egui::{Color32, FontId, Rect, Ui, Vec2};
-use snaprkaps_annotate::{Shape, Tool};
+use snaprkaps_annotate::{Rgba, Shape, Tool};
 use snaprkaps_core::glass;
 
 use crate::deck::{self, Plan, STRIP_H, STRIP_LINE, STRIP_PAD, STRIP_SPACE, WIDTH_W};
@@ -70,6 +70,24 @@ pub fn show(v: &mut View, ui: &Ui, plan: &Plan) {
     }
 }
 
+/// The colour and width the strip marks: those of the selected shape, or of the next one.
+fn current(v: &View) -> (Rgba, f32) {
+    let selected = v.ed.selected.and_then(|i| v.ed.doc.shapes.get(i));
+    match selected {
+        Some(
+            Shape::Arrow { style, .. }
+            | Shape::Rect { style, .. }
+            | Shape::Pen { style, .. }
+            | Shape::Highlight { style, .. },
+        ) if v.ed.tool == Tool::Select => (style.color, style.width),
+        Some(Shape::Text { color, size, .. }) if v.ed.tool == Tool::Select => (*color, size / 6.0),
+        Some(Shape::Step { color, radius, .. }) if v.ed.tool == Tool::Select => {
+            (*color, radius / 4.0)
+        }
+        _ => (v.ed.color, v.ed.width),
+    }
+}
+
 /// How far from its place the strip still is: it drops in when it starts to show something new.
 fn way_in(v: &mut View, ui: &Ui, kind: Kind) -> f32 {
     let now = ui.input(|i| i.time);
@@ -92,6 +110,7 @@ fn way_in(v: &mut View, ui: &Ui, kind: Kind) -> f32 {
 }
 
 fn style(v: &mut View, ui: &Ui, plan: &Plan, word: &str, shift: f32) {
+    let (color, width) = current(v);
     let count = v.palette.len();
     let color_w = deck::color_width(count, plan.strip_room());
     let rect = plan.strip(deck::style_width(count, color_w));
@@ -101,7 +120,7 @@ fn style(v: &mut View, ui: &Ui, plan: &Plan, word: &str, shift: f32) {
         let resp = bar.sense(r, &format!("Color {}", i + 1), "", true);
         let side = 18.0_f32.min(color_w - 2.0);
         let dot = |grow: f32| Rect::from_center_size(r.center(), Vec2::splat(side + grow));
-        if v.ed.color == c {
+        if (color.0, color.1, color.2) == (c.0, c.1, c.2) {
             bar.fill(dot(8.0), Color32::WHITE);
             bar.fill(dot(4.0), Color32::from_rgb(0x2A, 0x29, 0x2F));
         } else if resp.hovered() {
@@ -122,7 +141,7 @@ fn style(v: &mut View, ui: &Ui, plan: &Plan, word: &str, shift: f32) {
     for w in WIDTHS {
         let r = bar.take(WIDTH_W, 32.0, STRIP_SPACE);
         let resp = bar.sense(r, &format!("{word} {w}"), "", true);
-        if (v.ed.width - w).abs() < 0.01 {
+        if (width - w).abs() < 0.01 {
             bar.light(r, 0.22);
         } else if resp.hovered() {
             bar.light(r, 0.1);

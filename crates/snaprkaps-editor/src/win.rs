@@ -96,6 +96,21 @@ fn pos(hwnd: HWND, lp: LPARAM) -> Pos2 {
     Pos2::new(x / ppp, y / ppp)
 }
 
+/// Raises the smallest size in `info` to what the window asked for, as far as the screen goes.
+fn keep_min(hwnd: HWND, min: egui::Vec2, info: &mut MINMAXINFO) {
+    let (mut outer, inner) = (RECT::default(), client_size(hwnd));
+    // SAFETY: `outer` is valid for the call.
+    if unsafe { GetWindowRect(hwnd, &mut outer) }.is_err() {
+        return;
+    }
+    let pixels = |points: f32| (points * dpi(hwnd) as f32 / 96.0).ceil() as i32;
+    let wide = pixels(min.x) + (outer.right - outer.left - inner.0 as i32);
+    let high = pixels(min.y) + (outer.bottom - outer.top - inner.1 as i32);
+    let least = &mut info.ptMinTrackSize;
+    least.x = least.x.max(wide.min(info.ptMaxSize.x));
+    least.y = least.y.max(high.min(info.ptMaxSize.y));
+}
+
 /// Calls that can send messages back to this window procedure synchronously; they run
 /// after the inbox borrow ends so the procedure is never re-entered while borrowed.
 enum After {
@@ -149,6 +164,13 @@ fn key_event(ib: &mut Inbox, wp: WPARAM, lp: LPARAM, pressed: bool) {
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_GETMINMAXINFO {
+        if let Some(min) = with_inbox(hwnd, |ib| ib.min) {
+            // SAFETY: for WM_GETMINMAXINFO, lParam points to a MINMAXINFO to be changed.
+            keep_min(hwnd, min, unsafe { &mut *(lp.0 as *mut MINMAXINFO) });
+            return LRESULT(0);
+        }
+    }
     let mut after = After::Nothing;
     let handled = with_inbox(hwnd, |ib| {
         ib.dirty = true;
