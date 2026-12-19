@@ -91,7 +91,7 @@ constraints:
   - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป (no telemetry, no update check)"
   - "เขียนดิสก์เฉพาะ: ไฟล์ตั้งค่า (อ่านอย่างเดียว ไม่สร้างเองโดยไม่ถาม), auto-save เมื่อผู้ใช้เปิด, และ Ctrl+S"
   - "ทางเดิน capture→clipboard ของ SNAPR-001 ห้ามช้าลง และห้ามโหลด egui ก่อนเปิด editor"
-  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "ห้ามแก้โฟลเดอร์ %USERPROFILE%/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
   - "logic ของรูปทรง undo/redo render และ export อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
   - "C/C++ เพิ่มได้เฉพาะเมื่อ benchmark แสดงว่า Rust ไม่ถึงเป้า และต้องบันทึกใน decision log"
 

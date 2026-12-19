@@ -1,6 +1,6 @@
 # SNAPR-003 Handoff (for Claude Code)
 
-Written `2026-11-30`. Repo: `C:\Users\Intity01\Documents\GitHub\snapr`, branch `snapr-003-setup-settings`,
+Written `2026-11-30`. Repo: `<repo>`, branch `snapr-003-setup-settings`,
 HEAD `f6ea379` (6 commits ahead of tag `snapr-004-done` / `d34be82`, **NOT pushed**).
 
 - **Contract:** `tasks/SNAPR-003.yaml`
@@ -51,7 +51,7 @@ HEAD `f6ea379` (6 commits ahead of tag `snapr-004-done` / `d34be82`, **NOT pushe
 - `cargo test --workspace` (incl. `line_limit <= 300`, `bar_cache_tests`) — PASS
 - `cargo build --workspace --release` — PASS
 - `python tasks/check_offline.py` — PASS (`OK: snapr-app dependency tree has no network crates or Windows networking features`)
-- `python C:\Users\Intity01\.agents\skills\task-contract\scripts\tc.py check-scope tasks/SNAPR-003.yaml --base snapr-004-done` — PASS (`73 file(s) changed, 0 out of scope`)
+- `python %USERPROFILE%\.agents\skills\task-contract\scripts\tc.py check-scope tasks/SNAPR-003.yaml --base snapr-004-done` — PASS (`73 file(s) changed, 0 out of scope`)
 - `python tasks/check_not_running.py` — PASS
 - **Desktop `R12` A/B (`tasks/SNAPR-003.evidence/overlay-ab.json`, 5 pairs × 20 runs, `--base snapr-004-done`):**
   - `key_to_visible_median_ms`: `snapr-004-done 4.544 ms` vs `now 4.602 ms` (`+0.058 ms <= +0.3 ms` — **PASS**)
@@ -115,7 +115,7 @@ HEAD `f6ea379` (6 commits ahead of tag `snapr-004-done` / `d34be82`, **NOT pushe
      - `cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-003.evidence/bench.json --assert`
      - `python tasks/overlay_ab.py --base snapr-004-done --out tasks/SNAPR-003.evidence/overlay-ab.json --pairs 5 --assert`
      - `python tasks/check_docs.py --evidence tasks/SNAPR-003.evidence/bench-docs.json`
-     - `python C:\Users\Intity01\.agents\skills\task-contract\scripts\tc.py check-scope tasks/SNAPR-003.yaml --base snapr-004-done`
+     - `python %USERPROFILE%\.agents\skills\task-contract\scripts\tc.py check-scope tasks/SNAPR-003.yaml --base snapr-004-done`
 
 7. **Closeout**
    - Write `tasks/SNAPR-003.log.md` (decision log).
@@ -132,9 +132,9 @@ HEAD `f6ea379` (6 commits ahead of tag `snapr-004-done` / `d34be82`, **NOT pushe
   - `crates/snapr-app/src/app/bar_flow.rs` (`283` lines)
   - `crates/snapr-editor/src/prefs_win.rs` (`266` lines)
   - `crates/snapr-editor/src/prefs_ui.rs` (`269` lines)
-- **Safety & crate constraints:** No `unwrap()` / `panic!()` outside `#[cfg(test)]`; keep `#![forbid(unsafe_code)]` in `snapr-annotate`, `snapr-core`, `snapr-settings`; do not touch `C:/Users/Intity01/Desktop/phantom-kit`; do not modify SNAPR-006 installer/MSIX/updater files; keep `snapr-app` 100% offline (`check_offline.py`).
+- **Safety & crate constraints:** No `unwrap()` / `panic!()` outside `#[cfg(test)]`; keep `#![forbid(unsafe_code)]` in `snapr-annotate`, `snapr-core`, `snapr-settings`; do not touch `%USERPROFILE%/Desktop/phantom-kit`; do not modify SNAPR-006 installer/MSIX/updater files; keep `snapr-app` 100% offline (`check_offline.py`).
 - **Design & IP:** Use `tasks/SNAPR-005.tokens.json` (A2 `#7AA7FF` on graphite; never `#0078D4`, purple-blue gradients, neon, or sweet pastel); Recordly is AGPL-3.0 — borrow ideas only, zero copied code or assets.
-- **Worktrees:** Active temp baseline worktree is `C:/Users/Intity01/AppData/Local/Temp/snapr-overlay-ab/old`. Never touch `.claude/worktrees/*`.
+- **Worktrees:** Active temp baseline worktree is `%LOCALAPPDATA%/Temp/snapr-overlay-ab/old`. Never touch `.claude/worktrees/*`.
 - **Running `SendInput` benchmarks (`snapr-bench`, `overlay_ab.py`):**
   - Must run on an unlocked, interactive desktop (`WinSta0\Default`), never in a sandboxed/background shell.
   - Run `python tasks/check_not_running.py` first (`snapr.exe` must NOT be running).

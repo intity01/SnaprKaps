@@ -51,5 +51,5 @@ cargo build --release --workspace
 เมื่อทดสอบครบแล้ว บันทึกผลการทดสอบมือในนามเจ้าของงานด้วยคำสั่ง (ปรับ path ภาพ/วิดีโอและข้อความสรุปตามจริง):
 
 ```powershell
-python "C:\Users\Intity01\.agents\skills\task-contract\scripts\tc.py" attest tasks/SNAPR-004.yaml 11 --by intity01 --evidence tasks/SNAPR-004.evidence/manual/<file> --note "<สรุปผล>"
+python "$env:USERPROFILE\.agents\skills\task-contract\scripts\tc.py" attest tasks/SNAPR-004.yaml 11 --by intity01 --evidence tasks/SNAPR-004.evidence/manual/<file> --note "<สรุปผล>"
 ```

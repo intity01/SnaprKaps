@@ -1,6 +1,6 @@
 # SNAPR-004 handoff (for agy / Antigravity)
 
-Written 2026-11-29. Repo: `C:\Users\Intity01\Documents\GitHub\snapr`, branch `snapr-004-editor-v2`
+Written 2026-11-29. Repo: `<repo>`, branch `snapr-004-editor-v2`
 (3 commits ahead of `fb9b7d0`, **not pushed**). Contract: `tasks/SNAPR-004.yaml`. Log: `tasks/SNAPR-004.log.md`.
 
 ## Done (verified, this session)
