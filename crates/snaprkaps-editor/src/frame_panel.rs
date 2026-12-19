@@ -70,6 +70,10 @@ impl Framing {
     }
 }
 
+/// The height with every option shown. A shorter panel hangs from the same top, so the switch
+/// stays under the pointer when it is turned off and on.
+const USUAL_H: f32 = 570.0;
+
 /// From the panel's edge to its content.
 const PAD: Margin = Margin {
     left: 16,
@@ -88,7 +92,7 @@ pub fn show(v: &mut View, ctx: &egui::Context, plan: &Plan) {
         0.0 => room.height(),
         measured => measured.min(room.height()),
     };
-    let top = (plan.canvas.center().y - high / 2.0).min(room.bottom() - high);
+    let top = (plan.canvas.center().y - high.max(USUAL_H) / 2.0).min(room.bottom() - high);
     let top = top.max(room.top()).round();
     let r = Rect::from_min_size(pos2(room.left(), top), vec2(room.width(), high));
     egui::Area::new(Id::new("frame-panel"))

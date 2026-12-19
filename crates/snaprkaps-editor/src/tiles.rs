@@ -4,7 +4,8 @@
 //! only the font atlas and hits `unreachable!` otherwise, which aborts SnaprKaps), and replacing
 //! one big 1920×1080 texture costs several milliseconds. With tiles, a new stroke replaces only
 //! the few tiles it touches. Every tile texture carries a 1-pixel border copied from its
-//! neighbours, so bilinear sampling at tile edges looks the same as one big texture.
+//! neighbours, so bilinear sampling at tile edges looks the same as one big texture. At the
+//! image's own edges the border repeats the outermost pixels: the sampler would blend in white.
 
 use egui::{Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions};
 use snaprkaps_annotate::canvas::{Canvas, Dirty};
@@ -58,22 +59,53 @@ pub fn with_border(shown: Area, width: u32, height: u32) -> Area {
     }
 }
 
-/// Texture coordinates of `shown` inside its texture `tex`.
-pub fn uv(shown: Area, tex: Area) -> Rect {
-    let (tw, th) = (tex.w as f32, tex.h as f32);
-    Rect::from_min_max(
-        Pos2::new((shown.x - tex.x) as f32 / tw, (shown.y - tex.y) as f32 / th),
-        Pos2::new(
-            (shown.x - tex.x + shown.w) as f32 / tw,
-            (shown.y - tex.y + shown.h) as f32 / th,
-        ),
-    )
+/// Texture coordinates of `shown` inside its texture.
+pub fn uv(shown: Area) -> Rect {
+    let (u, v) = (1.0 / (shown.w + 2) as f32, 1.0 / (shown.h + 2) as f32);
+    Rect::from_min_max(Pos2::new(u, v), Pos2::new(1.0 - u, 1.0 - v))
+}
+
+/// The texture of `shown`, one pixel larger on every side, from the `pixels` of the area `held`.
+fn bordered(shown: Area, held: Area, pixels: &ColorImage) -> ColorImage {
+    let (w, h) = (shown.w as usize + 2, shown.h as usize + 2);
+    // Where the image ends, the first and last pixels are used twice.
+    let left = (shown.x == held.x) as usize;
+    let top = (shown.y == held.y) as usize;
+    let mut out = Vec::with_capacity(w * h);
+    for y in 0..h {
+        let y = y.saturating_sub(top).min(held.h as usize - 1);
+        let row = &pixels.pixels[y * held.w as usize..][..held.w as usize];
+        out.extend((0..w).map(|x| row[x.saturating_sub(left).min(row.len() - 1)]));
+    }
+    ColorImage {
+        size: [w, h],
+        pixels: out,
+    }
 }
 
 struct Tile {
     shown: Area,
     tex_area: Area,
     tex: TextureHandle,
+}
+
+impl Tile {
+    fn new(
+        ctx: &Context,
+        name: &str,
+        shown: Area,
+        (w, h): (u32, u32),
+        read: impl Fn(Area) -> ColorImage,
+    ) -> Self {
+        let tex_area = with_border(shown, w, h);
+        let image = bordered(shown, tex_area, &read(tex_area));
+        let tex = ctx.load_texture(name, image, TextureOptions::LINEAR);
+        Self {
+            shown,
+            tex_area,
+            tex,
+        }
+    }
 }
 
 pub struct Tiles {
@@ -103,43 +135,23 @@ impl Tiles {
         let tiles = layout(w, h)
             .into_iter()
             .map(|shown| {
-                let tex_area = with_border(shown, w, h);
-                let tex = ctx.load_texture(
-                    "output-preview",
-                    image_from_bgra(img, tex_area),
-                    TextureOptions::LINEAR,
-                );
-                Tile {
-                    shown,
-                    tex_area,
-                    tex,
-                }
+                Tile::new(ctx, "output-preview", shown, (w, h), |a| {
+                    image_from_bgra(img, a)
+                })
             })
             .collect();
-        Self {
-            tiles,
-            size: (w, h),
-        }
+        let size = (w, h);
+        Self { tiles, size }
     }
 
     pub fn new(ctx: &Context, cpu: &Canvas) -> Self {
         let (w, h) = (cpu.width(), cpu.height());
         let tiles = layout(w, h)
             .into_iter()
-            .map(|shown| {
-                let tex_area = with_border(shown, w, h);
-                let tex = ctx.load_texture("canvas", image(cpu, tex_area), TextureOptions::LINEAR);
-                Tile {
-                    shown,
-                    tex_area,
-                    tex,
-                }
-            })
+            .map(|shown| Tile::new(ctx, "canvas", shown, (w, h), |a| image(cpu, a)))
             .collect();
-        Self {
-            tiles,
-            size: (w, h),
-        }
+        let size = (w, h);
+        Self { tiles, size }
     }
 
     /// Replaces the tiles whose texture (border included) overlaps what changed.
@@ -159,7 +171,8 @@ impl Tiles {
             .iter_mut()
             .filter(|t| t.tex_area.intersects(&changed))
         {
-            t.tex.set(image(cpu, t.tex_area), TextureOptions::LINEAR);
+            let pixels = bordered(t.shown, t.tex_area, &image(cpu, t.tex_area));
+            t.tex.set(pixels, TextureOptions::LINEAR);
         }
     }
 
@@ -170,7 +183,7 @@ impl Tiles {
             let min = rect.min + egui::vec2(s.x as f32, s.y as f32) * scale;
             let max = rect.min + egui::vec2((s.x + s.w) as f32, (s.y + s.h) as f32) * scale;
             let at = Rect::from_min_max(min, max);
-            painter.image(t.tex.id(), at, uv(s, t.tex_area), Color32::WHITE);
+            painter.image(t.tex.id(), at, uv(s), Color32::WHITE);
         }
     }
 }
@@ -223,10 +236,9 @@ mod tests {
                 h: 513
             }
         );
-        let r = uv(shown, tex);
-        assert!((r.min.x - 1.0 / 514.0).abs() < 1e-6 && r.min.y == 0.0);
-        assert!((r.max.x - 513.0 / 514.0).abs() < 1e-6);
-        assert!((r.max.y - 512.0 / 513.0).abs() < 1e-6);
+        let r = uv(shown);
+        assert!((r.min.x - 1.0 / 514.0).abs() < 1e-6);
+        assert!((r.max.y - 513.0 / 514.0).abs() < 1e-6);
         let whole = Area {
             x: 0,
             y: 0,
@@ -234,6 +246,19 @@ mod tests {
             h: 10,
         };
         assert_eq!(with_border(whole, 10, 10), whole);
+    }
+
+    #[test]
+    fn the_image_edge_is_repeated_in_the_border() {
+        // Three pixels wide; the tile shows the last two, so only its left side has a neighbour.
+        let area = |x, w| Area { x, y: 0, w, h: 1 };
+        let pixels = ColorImage::from_gray([3, 1], &[10, 20, 30]);
+        let out = bordered(area(1, 2), area(0, 3), &pixels);
+        assert_eq!(out.size, [4, 3]);
+        for y in 0..3 {
+            let row: Vec<u8> = (0..4).map(|x| out[(x, y)].r()).collect();
+            assert_eq!(row, [10, 20, 30, 30]);
+        }
     }
 
     #[test]

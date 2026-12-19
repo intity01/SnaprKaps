@@ -20,6 +20,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Settings → About** calls the version outside the Store a desktop app, and its links point to the
   new project address.
 
+### Fixed
+
+- Text placed on a picture is as large and as wide as it was while typing; its letters used to shrink inside their spacing.
+- With **Select**, the colour and width buttons show those of the chosen shape.
+- The picture in the editor has no pale line along its right and bottom edges.
+- The editor window keeps a smallest size at which every button can be reached.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

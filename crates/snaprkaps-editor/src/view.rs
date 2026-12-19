@@ -251,7 +251,10 @@ impl View {
             }
         }
         let cursor = crate::cursor::cursor(platform.cursor_icon);
-        win::with_inbox(self.hwnd, |ib| ib.cursor = cursor);
+        win::with_inbox(self.hwnd, |ib| {
+            ib.cursor = cursor;
+            ib.min = Some(crate::deck::MIN_SIZE);
+        });
         if let Ok(rtv) = self.surface.target(gpu) {
             // SAFETY: clearing a live render target on the device's immediate context.
             unsafe {

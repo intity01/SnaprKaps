@@ -6,7 +6,7 @@ Picked by the owner on 2026-12-18: **B, "Draw above, finish below"**. The pictur
 | Part | Rule |
 | --- | --- |
 | Title | A band of its own like Settings: bear left, name in the middle, Windows' buttons right. |
-| Top bar | Bear (drag to move both bars' top group), then the ten tools. Icons only; a dark tip names each one with its key. |
+| Top bar | Bear (drag it to move the tools, double-click to put them back), then the ten tools. Icons only; a dark tip names each one with its key. |
 | Strip | Beside the tools, or under them in a window too narrow for both. Colours and widths only for tools that use them. Crop shows the size and **Remove crop**. While previewing it shows the result's size and **Back to edit**. |
 | Bottom bar | Undo, redo; zoom; preview, frame; copy text, save and the yellow **Copy**. |
 | Frame panel | Floating glass at the right. The fitted picture makes room for it. |

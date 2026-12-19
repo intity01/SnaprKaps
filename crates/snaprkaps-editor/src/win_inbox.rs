@@ -32,6 +32,8 @@ pub struct Inbox {
     pub cursor: Option<HCURSOR>,
     pub tracking: bool,
     pub utf16: keys::Utf16,
+    /// The smallest inside of the window the user can drag it to, in points.
+    pub min: Option<egui::Vec2>,
 }
 
 thread_local! {

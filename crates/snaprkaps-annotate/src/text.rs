@@ -21,6 +21,13 @@ pub const SYSTEM_FONTS: &[&str] = &[
     "C:\\Windows\\Fonts\\seguiemj.ttf",
 ];
 
+/// `ab_glyph` measures a font by its line height, but `size` is its em square, as in the text
+/// box and in the spacing between the letters.
+fn scale(font: &FontVec, size: f32) -> PxScale {
+    let em = font.units_per_em().unwrap_or(font.height_unscaled());
+    PxScale::from(size * font.height_unscaled() / em)
+}
+
 impl Fonts {
     /// Parses each font; unreadable ones are skipped. `None` when none parse.
     pub fn from_bytes(fonts: Vec<Vec<u8>>) -> Option<Self> {
@@ -50,7 +57,7 @@ impl Fonts {
         let Some(first) = self.chain.first() else {
             return 0.0;
         };
-        let f = first.font.as_scaled(PxScale::from(size));
+        let f = first.font.as_scaled(scale(&first.font, size));
         f.ascent() - f.descent() + f.line_gap()
     }
 
@@ -75,8 +82,7 @@ impl Fonts {
         let Some(first) = self.chain.first() else {
             return;
         };
-        let scale = PxScale::from(size);
-        let ascent = first.font.as_scaled(scale).ascent();
+        let ascent = first.font.as_scaled(scale(&first.font, size)).ascent();
         let line_h = self.line_height(size);
         for (row, line) in text.split('\n').enumerate() {
             let mut x = at.x;
@@ -87,7 +93,7 @@ impl Fonts {
                 };
                 // OpenType GPOS positive y_offset moves up, opposite to Y-down screen coords.
                 let glyph = GlyphId(g.glyph_id).with_scale_and_position(
-                    scale,
+                    scale(&entry.font, size),
                     ab_glyph::point(x + g.x_offset, baseline - g.y_offset),
                 );
                 x += g.x_advance;
@@ -120,6 +126,19 @@ mod tests {
     fn no_fonts_means_none() {
         assert!(Fonts::from_bytes(vec![]).is_none());
         assert!(Fonts::from_bytes(vec![b"not a font".to_vec()]).is_none());
+    }
+
+    #[test]
+    fn letters_fill_the_width_they_are_spaced_for() {
+        let Some(fonts) = Fonts::system() else { return };
+        let (mut left, mut right) = (i32::MAX, i32::MIN);
+        fonts.rasterize("M", Pt::new(0.0, 0.0), 100.0, |x, _, _| {
+            left = left.min(x);
+            right = right.max(x);
+        });
+        let (advance, _) = fonts.measure("M", 100.0);
+        let gaps = advance - (right - left) as f32;
+        assert!(gaps < 25.0, "{gaps} px of space beside an M of {advance}");
     }
 
     #[test]

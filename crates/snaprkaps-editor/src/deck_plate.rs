@@ -7,7 +7,7 @@ use egui::{pos2, vec2, Align2, Color32, Context, CornerRadius, FontId, Id, Layer
 use egui::{Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2};
 use snaprkaps_core::glass;
 
-use crate::deck_bake::{self, Behind, Blurred, Mark};
+use crate::deck_bake::{Behind, Blurred, Mark, Sheet};
 use crate::prefs_motion::windows_animates;
 use crate::prefs_ui::glass::solid;
 
@@ -27,6 +27,7 @@ struct Plate {
     ppp: f32,
     scene: Option<Scene>,
     marks: Vec<Mark>,
+    sheet: Sheet,
     blurred: Option<Blurred>,
     texture: TextureHandle,
 }
@@ -59,15 +60,26 @@ impl Plates {
         let plate = match old {
             Some(o) if same(&o) && o.marks == want.marks => o,
             old => {
-                let (kept, texture) = match old {
-                    Some(o) if same(&o) => (o.blurred, Some(o.texture)),
-                    Some(o) => (None, Some(o.texture)),
-                    None => (None, None),
+                let solid = scene.is_none();
+                // The same plate over another picture, or the same picture under other marks.
+                let fits = old.as_ref().is_some_and(|o| {
+                    let like = o.area.size() == size && o.ppp == ppp && o.marks == want.marks;
+                    like && o.scene.is_none() == solid
+                });
+                let unmoved = old.as_ref().is_some_and(same);
+                let (sheet, kept, texture) = match old {
+                    Some(o) => (
+                        fits.then_some(o.sheet),
+                        o.blurred.filter(|_| unmoved),
+                        Some(o.texture),
+                    ),
+                    None => (None, None, None),
                 };
                 let blurred = kept.or_else(|| scene.map(|_| Blurred::new(area, ppp, see)));
                 let pixels = [size.x as usize, size.y as usize];
-                let image =
-                    deck_bake::plate(pixels, ppp, want.radius, blurred.as_ref(), want.marks);
+                let sheet = sheet
+                    .unwrap_or_else(|| Sheet::new(pixels, ppp, want.radius, solid, want.marks));
+                let image = sheet.over(blurred.as_ref());
                 let texture = match texture {
                     Some(mut t) => {
                         t.set(image, TextureOptions::NEAREST);
@@ -82,6 +94,7 @@ impl Plates {
                     ppp,
                     scene,
                     marks: want.marks.to_vec(),
+                    sheet,
                     blurred,
                     texture,
                 }
@@ -107,15 +120,17 @@ pub fn faint(a: f32) -> Color32 {
 }
 
 fn shadow(p: &Painter, r: Rect, radius: f32) {
-    let round = CornerRadius::same(radius as u8);
     for (y, blur, spread, a) in [(26, 54, -8.0, 0.42), (8, 18, 0.0, 0.24), (1, 2, 0.0, 0.4)] {
+        let shape = r.expand(spread);
+        let round = CornerRadius::same((radius + spread) as u8);
         let shadow = egui::epaint::Shadow {
             offset: [0, y],
-            blur,
+            // A wider one than the shape leaves dark lines in egui's corners.
+            blur: (blur as f32).min(shape.height() - 2.0) as u8,
             spread: 0,
             color: black(a),
         };
-        p.add(shadow.as_shape(r.expand(spread), round));
+        p.add(shadow.as_shape(shape, round));
     }
 }
 

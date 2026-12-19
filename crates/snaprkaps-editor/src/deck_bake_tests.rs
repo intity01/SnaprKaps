@@ -1,5 +1,15 @@
 use super::*;
 
+fn plate(
+    size: [usize; 2],
+    ppp: f32,
+    radius: f32,
+    behind: Option<&Blurred>,
+    marks: &[Mark],
+) -> ColorImage {
+    Sheet::new(size, ppp, radius, behind.is_none(), marks).over(behind)
+}
+
 fn sample(behind: Behind<'_>, marks: &[Mark]) -> ColorImage {
     let area = Rect::from_min_size(Pos2::new(100.0, 50.0), egui::vec2(200.0, 56.0));
     let blurred = Blurred::new(area, 1.0, behind);
