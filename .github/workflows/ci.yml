@@ -17,7 +17,7 @@ jobs:
     name: fmt · clippy · test · build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Same version as rust-toolchain.toml (a test checks they match).
       - uses: dtolnay/rust-toolchain@master
         with:
