@@ -1,0 +1,100 @@
+15 | pub(crate) fn is_spaceless_char(c: char) -> bool {
+32 | pub(crate) fn char_units(c: char) -> f32 {
+45 | pub(crate) fn joiner(left: &str, right: &str, spaceless: bool, line_break: bool) -> &'static str {
+62 | pub(crate) fn push_joined(out: &mut String, piece: &str, spaceless: bool, line_break: bool) {
+74 | pub(crate) fn is_list_marker(word: &str) -> bool {
+93 | fn is_numbered_marker(word: &str) -> bool {
+115 | pub(crate) fn ends_sentence(text: &str) -> bool {
+124 | pub(crate) fn starts_new(text: &str) -> bool {
+running 16 tests
+... 3/16
+ocr_layout::tests::ocr_layout_short_line_then_new_sentence_ends_paragraph --- FAILED
+ocr_layout::tests::ocr_layout_hyphen_at_line_end_is_kept_without_space --- FAILED
+ocr_layout::tests::ocr_layout_numbered_list --- FAILED
+ocr_layout::tests::ocr_layout_bigger_text_is_its_own_paragraph --- FAILED
+ocr_layout::tests::ocr_layout_japanese --- FAILED
+ocr_layout::tests::ocr_layout_line_across_gutter_is_split --- FAILED
+ocr_layout::tests::ocr_layout_bullet_list_wrapped --- FAILED
+ocr_layout::tests::ocr_layout_indent_starts_paragraph --- FAILED
+ocr_layout::tests::ocr_layout_title_over_two_columns --- FAILED
+ocr_layout::tests::ocr_layout_two_columns --- FAILED
+ocr_layout::tests::ocr_layout_two_paragraphs --- FAILED
+ocr_layout::tests::ocr_layout_wrapped_paragraph --- FAILED
+.
+failures:
+---- ocr_layout::tests::ocr_layout_short_line_then_new_sentence_ends_paragraph stdout ----
+thread 'ocr_layout::tests::ocr_layout_short_line_then_new_sentence_ends_paragraph' (22612) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:86:5:
+assertion `left == right` failed
+  left: "This sentence ends early.\nNext one starts on a new line with more\nwords."
+ right: "This sentence ends early.\n\nNext one starts on a new line with more words."
+---- ocr_layout::tests::ocr_layout_hyphen_at_line_end_is_kept_without_space stdout ----
+thread 'ocr_layout::tests::ocr_layout_hyphen_at_line_end_is_kept_without_space' (32000) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:218:5:
+assertion `left == right` failed
+  left: "The scanner reads the page and the infor-\nmation comes back as text."
+ right: "The scanner reads the page and the infor-mation comes back as text."
+---- ocr_layout::tests::ocr_layout_numbered_list stdout ----
+thread 'ocr_layout::tests::ocr_layout_numbered_list' (19812) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:181:5:
+assertion `left == right` failed
+  left: "1. Open the app\n2. Press the capture key and drag over\nthe text\n3) Copy the text\na. Paste it into Word"
+ right: "1. Open the app\n2. Press the capture key and drag over the text\n3) Copy the text\na. Paste it into Word"
+---- ocr_layout::tests::ocr_layout_bigger_text_is_its_own_paragraph stdout ----
+thread 'ocr_layout::tests::ocr_layout_bigger_text_is_its_own_paragraph' (5496) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:99:5:
+assertion `left == right` failed
+  left: "Results of the quarterly survey\nMost people liked the new layout and said it was easy\nto read on a small screen."
+ right: "Results of the quarterly survey\n\nMost people liked the new layout and said it was easy to read on a small screen."
+---- ocr_layout::tests::ocr_layout_japanese stdout ----
+thread 'ocr_layout::tests::ocr_layout_japanese' (6032) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:207:5:
+assertion `left == right` failed
+  left: "今日 は いい 天気 です が\n明日 は 雨 です。"
+ right: "今日はいい天気ですが明日は雨です。"
+---- ocr_layout::tests::ocr_layout_line_across_gutter_is_split stdout ----
+thread 'ocr_layout::tests::ocr_layout_line_across_gutter_is_split' (20412) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:141:5:
+assertion `left == right` failed
+  left: "Left column text begins here and goes Right column text is read only after\non for a few lines before it stops the whole left column has been read\nat the bottom of the left side. from top to bottom."
+ right: "Left column text begins here and goes on for a few lines before it stops at the bottom of the left side.\n\nRight column text is read only after the whole left column has been read from top to bottom."
+---- ocr_layout::tests::ocr_layout_bullet_list_wrapped stdout ----
+thread 'ocr_layout::tests::ocr_layout_bullet_list_wrapped' (22744) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:165:5:
+assertion `left == right` failed
+  left: "Things to pack:\n• Passport and tickets\n• A warm coat that folds small enough to\nfit in the bag\n• Charger"
+ right: "Things to pack:\n\n• Passport and tickets\n• A warm coat that folds small enough to fit in the bag\n• Charger"
+---- ocr_layout::tests::ocr_layout_indent_starts_paragraph stdout ----
+thread 'ocr_layout::tests::ocr_layout_indent_starts_paragraph' (9928) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:71:5:
+assertion `left == right` failed
+  left: "Indented first line of the opening part\ncontinues on the second line and the third\nline is full width as well, ending in\nanother indented line that starts the\nnext one and wraps back to the margin."
+ right: "Indented first line of the opening part continues on the second line and the third line is full width as well, ending in\n\nanother indented line that starts the next one and wraps back to the margin."
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+---- ocr_layout::tests::ocr_layout_title_over_two_columns stdout ----
+thread 'ocr_layout::tests::ocr_layout_title_over_two_columns' (32288) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:153:5:
+assertion `left == right` failed
+  left: "A title that runs across both columns of the page\nLeft column text begins here and goes\nRight column text is read only after\non for a few lines before it stops\nthe whole left column has been read\nat the bottom of the left side.\nfrom top to bottom."
+ right: "A title that runs across both columns of the page\n\nLeft column text begins here and goes on for a few lines before it stops at the bottom of the left side.\n\nRight column text is read only after the whole left column has been read from top to bottom."
+---- ocr_layout::tests::ocr_layout_two_columns stdout ----
+thread 'ocr_layout::tests::ocr_layout_two_columns' (7032) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:128:5:
+assertion `left == right` failed
+  left: "Left column text begins here and goes\nRight column text is read only after\non for a few lines before it stops\nthe whole left column has been read\nat the bottom of the left side.\nfrom top to bottom."
+ right: "Left column text begins here and goes on for a few lines before it stops at the bottom of the left side.\n\nRight column text is read only after the whole left column has been read from top to bottom."
+---- ocr_layout::tests::ocr_layout_two_paragraphs stdout ----
+thread 'ocr_layout::tests::ocr_layout_two_paragraphs' (27264) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:55:5:
+assertion `left == right` failed
+  left: "First paragraph has two lines of text\nand it ends right about here and\nsecond paragraph starts after a gap\nand also wraps."
+ right: "First paragraph has two lines of text and it ends right about here and\n\nsecond paragraph starts after a gap and also wraps."
+---- ocr_layout::tests::ocr_layout_wrapped_paragraph stdout ----
+thread 'ocr_layout::tests::ocr_layout_wrapped_paragraph' (3664) panicked at crates\snaprkaps-core\src\ocr_layout_tests.rs:41:5:
+assertion `left == right` failed
+  left: "The quick brown fox jumps over the lazy\ndog and keeps running until the end of\nthe field."
+ right: "The quick brown fox jumps over the lazy dog and keeps running until the end of the field."
+failures:
+    ocr_layout::tests::ocr_layout_bigger_text_is_its_own_paragraph
+    ocr_layout::tests::ocr_layout_bullet_list_wrapped
+    ocr_layout::tests::ocr_layout_hyphen_at_line_end_is_kept_without_space
+    ocr_layout::tests::ocr_layout_indent_starts_paragraph
+    ocr_layout::tests::ocr_layout_japanese
+    ocr_layout::tests::ocr_layout_line_across_gutter_is_split
+    ocr_layout::tests::ocr_layout_numbered_list
+    ocr_layout::tests::ocr_layout_short_line_then_new_sentence_ends_paragraph
+    ocr_layout::tests::ocr_layout_title_over_two_columns
+    ocr_layout::tests::ocr_layout_two_columns
+    ocr_layout::tests::ocr_layout_two_paragraphs
+    ocr_layout::tests::ocr_layout_wrapped_paragraph
+test result: FAILED. 4 passed; 12 failed; 0 ignored; 0 measured; 50 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p snaprkaps-core --lib`

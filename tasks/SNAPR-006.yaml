@@ -1,0 +1,83 @@
+# Task Contract SNAPR-006 (template v1.0)
+# Revision C (2026-12-18): SnaprKaps 0.3.1 on integrate/v0.2. It replaces revision A (2026-11-24, kept on
+# claude/snapr-006-distribution-0c0073), which was written before the app was renamed and had settings,
+# startup and Store detection.
+
+contract_version: "1.0"
+
+task:
+  id: "SNAPR-006"
+  title: "SnaprKaps: ตัวติดตั้ง, แพ็กเกจ Microsoft Store, release workflow และข้อความส่ง Store / Thaiware / SignPath"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-24"
+  deadline: "none"
+  task_type: "feature"
+
+objective:
+  user_outcome: "เจ้าของงานมีตัวติดตั้งและ MSIX ที่สร้างได้จาก exe ตัวจริง, workflow ที่สร้าง draft release จากแท็ก, และ checklist ภาษาไทยที่บอกทีละขั้นว่าต้องกดอะไรเองจนคนอื่นโหลดไปใช้ได้"
+  non_goals:
+    - "ตัวอัปเดต (ไม่มีในรุ่นแรก)"
+    - "ติดตั้ง, push, tag, เผยแพร่, เปลี่ยน repo เป็นสาธารณะ, Partner Center, SignPath, Thaiware"
+    - "เปลี่ยนเลขรุ่นเป็น 1.0.0 (ทำตอนปล่อย)"
+    - "หน้าตาเว็บ, pages.yml, แก้ประวัติ git, ARM64, Windows 10"
+
+scope:
+  allowed_paths:
+    - "msix/**"
+    - "installer/**"
+    - "tools/*.py"
+    - "site/**"
+    - ".github/workflows/release.yml"
+    - "tasks/SNAPR-006.*"
+    - "tasks/check_package.py"
+    - "tasks/check_listing.py"
+    - "assets/icon/build_icon.py"
+    - "crates/snaprkaps-editor/src/about_meta.rs"
+    - "crates/snaprkaps-editor/src/prefs_about.rs"
+    - "Cargo.toml"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+    - "README.md"
+    - "SECURITY.md"
+    - "CHANGELOG.md"
+    - "docs/**"
+  forbidden_paths:
+    - ".github/workflows/ci.yml"
+    - "Cargo.lock"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+
+requirements:
+  - id: R1
+    text: "MSIX จาก target/release/SnaprKaps.exe: x64, Windows 11+, full trust, StartupTask ชื่อเดียวกับในแอป, เลขรุ่นจาก Cargo.toml + .0"
+  - id: R2
+    text: "SnaprKaps-Setup.exe: ต่อผู้ใช้ ไม่ใช้ admin, อังกฤษ + ไทย, เปิดพร้อม Windows ติ๊กไว้ก่อน, ไม่ปิดแอปที่มีงานค้างโดยไม่ถาม, ถอนแล้วเก็บการตั้งค่าไว้"
+  - id: R3
+    text: "release.yml: แท็ก v* เท่านั้น, fetch-depth 0, job ที่รันโค้ดไม่มีสิทธิ์เขียน, draft พร้อม SHA-256, ไม่มี secret"
+  - id: R4
+    text: "ข้อความในแอป ลิงก์ ลิขสิทธิ์ README SECURITY และ site/ ตรงกับแอปจริงและชื่อใหม่"
+  - id: R5
+    text: "checklist ภาษาไทยของขั้นที่เจ้าของงานต้องทำเอง พร้อมข้อความ Store ไทย + อังกฤษ, Thaiware, SignPath และผลตรวจประวัติ git"
+
+definition_of_done:
+  - check: "ตัวติดตั้งและ MSIX สร้างได้จาก exe ที่ commit แล้ว และเนื้อในถูก"
+    command: "python tools/package.py all && python tasks/check_package.py"
+    proves: [R1, R2]
+    negative_control:
+      command: "python tasks/check_package.py --break"
+      reason: "makeappx rejected"
+  - check: "workflow ผ่าน actionlint 1.7.12"
+    command: "actionlint .github/workflows/release.yml"
+    proves: [R3]
+  - check: "แอปผ่านเทสต์ และยังไม่มีโค้ดเครือข่าย"
+    command: "cargo test --workspace --locked && python tasks/check_offline.py"
+    proves: [R4]
+  - check: "ข้อความ Store อยู่ในขีดจำกัดของ Microsoft"
+    command: "python tasks/check_listing.py"
+    proves: [R5]
+    negative_control:
+      command: "python tasks/check_listing.py --break"
+      reason: "FAIL"
+  - check: "เจ้าของงานอ่าน checklist, หน้าเว็บ และข้อความส่งแล้วรับ"
+    proves: [R4, R5]

@@ -1,0 +1,31 @@
+[package]
+name = "snaprkaps-editor"
+description = "The SnaprKaps annotation editor window: Win32 + Direct3D 11 + egui with phantom-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+snaprkaps-annotate.workspace = true
+snaprkaps-clipboard.workspace = true
+snaprkaps-core.workspace = true
+snaprkaps-settings.workspace = true
+phantom-kit = { git = "https://github.com/intity01/phantom-kit", rev = "a0edd06038872ec76bbe8215c557727c7fd456cb" }
+egui = { version = "0.31", default-features = false, features = ["default_fonts"] }
+egui-directx11 = "0.8"
+windows.workspace = true
+# egui-directx11 0.8 (the last release for egui 0.31) is built on windows 0.61, so the
+# editor's Direct3D types come from 0.61; windows and everything else use the workspace 0.62.
+windows61 = { package = "windows", version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+] }
+
+[lints]
+workspace = true

@@ -1,0 +1,161 @@
+# Task Contract SNAPR-011 (template v1.0). Interview: tasks/SNAPR-011.interview.md
+contract_version: "1.0"
+
+task:
+  id: "SNAPR-011"
+  title: "snapr: กรอบเลือกเห็นครบสี่ด้าน และเปิดแคปแล้วจอไม่กระพริบ"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-12-01"
+  deadline: "none"
+  task_type: "bugfix"
+
+objective:
+  user_outcome: "เปิดแคปด้วยปุ่มใดก็ได้แล้วจอไม่วูบหรือดำ และกรอบสีฟ้าครอบหน้าต่างหรือจอที่จะถูกจับให้เห็นครบสี่ด้าน แม้หน้าต่างขยายเต็มจอ"
+  why_now: "เจ้าของงานพบตอนลองใช้ SNAPR-009 (2026-12-01) และบอกว่าติดเรื่องกระพริบ"
+  non_goals:
+    - "ให้ผู้ใช้เลือกสีหรือความหนากรอบ"
+    - "ออกแบบแถบจับภาพ ไอคอน หรือเปลี่ยนชื่อแอปเป็น SnaprKaps"
+    - "รวม branch claude/snapr-icon หรือ claude/snapr-site"
+    - "แก้หน้าต่าง editor"
+
+scope:
+  allowed_paths:
+    - "crates/**"
+    - "docs/ARCHITECTURE.md"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "tasks/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+requirements:
+  - id: R1
+    text: "กรอบของสิ่งที่จะถูกจับ (ชี้ค้าง, ลากเลือก, หน้าต่าง, ทั้งจอ) เป็นสีฟ้า #7AA7FF หนา 3 px ที่ 100% (คูณตามสเกลจอ) วาดด้านในกรอบทั้งเส้น จึงเห็นครบสี่ด้านเมื่อกรอบชนขอบจอ; พื้นที่ที่จับได้จริงไม่เปลี่ยน และเส้นกรอบไม่ติดไปในภาพ; รูปทรงกรอบคำนวณด้วยฟังก์ชันที่มี unit test (กรอบเล็กกว่าเส้นสองเท่าด้วย)"
+  - id: R2
+    text: "เปิดแคปด้วย PrintScreen, Win+Shift+S หรือ Ctrl+Alt+S บนเครื่องเจ้าของงาน (AMD, 1920x1080 144 Hz) แล้วจอไม่วูบหรือดำ ตามการมองของเจ้าของงาน; สาเหตุต้องยืนยันด้วยตัวทดลองเปรียบเทียบก่อนแก้ ไม่แก้จากการเดา"
+  - id: R3
+    text: "ของเดิมไม่เสีย: ปุ่มจับภาพของ SNAPR-009 ผ่าน keys_e2e; benchmark ชุดจับภาพถึงเป้าเดิมทุกข้อ (รวม idle private ≤ 135 MB); เปิดแคปแล้วเมนูหรือ tooltip ที่เปิดอยู่ยังติดในภาพ; หน้า overlay ยังไม่ติดในภาพ"
+  - id: R4
+    text: "cargo fmt, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด ผ่าน; CHANGELOG บอกการแก้ และ docs/ARCHITECTURE.md บันทึกสาเหตุการกระพริบกับวิธีแก้"
+
+constraints:
+  - "checkpoint 1: ทำ build ทดลองสำหรับกระพริบ ให้เจ้าของงานดูเทียบ แล้วรายงานก่อนแก้จริง; ถ้าไม่มีแบบไหนหาย ให้หยุดถาม"
+  - "ขออนุญาตก่อนใช้เมาส์/คีย์บอร์ดของเครื่อง หรือปิด snapr ที่รันอยู่"
+  - "ห้าม unwrap/panic นอก test (expect ได้); ไม่เพิ่ม dependency"
+  - "branch snapr-011-selection-frame-flicker ต่อจาก 21024f6; commit, push, PR, merge เมื่อเจ้าของงานสั่งเท่านั้น"
+
+assumptions:
+  - "การกระพริบมาจากการที่ Windows สลับวิธีแสดงผลเมื่อหน้าต่าง overlay เต็มจอแบบ flip-model ขึ้นมา (SNAPR-004 เคยพบการสลับระนาบใน editor) ยังไม่ได้ยืนยัน → checkpoint 1"
+
+definition_of_done:
+  - check: "snapr ไม่ได้รันอยู่"
+    command: "python tasks/check_not_running.py"
+    proves: [R3]
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R4]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R4]
+  - check: "test ทั้ง workspace ผ่าน (รูปทรงกรอบ, line limit)"
+    command: "cargo test --workspace"
+    proves: [R1, R4]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R4]
+  - check: "benchmark ชุดจับภาพถึงเป้า"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario capture --json tasks/SNAPR-011.evidence/bench.json --assert"
+    proves: [R3]
+  - check: "ปุ่มจับภาพบนเดสก์ท็อปจริง"
+    command: "python tasks/keys_e2e.py --out tasks/SNAPR-011.evidence/keys.json"
+    proves: [R3]
+  - check: "เจ้าของงานดู: กรอบฟ้าครบสี่ด้านบนหน้าต่างเต็มจอและทั้งจอ, ภาพที่ได้ไม่มีเส้นกรอบ, สามปุ่มไม่กระพริบ, เมนูที่เปิดอยู่ติดในภาพ"
+    proves: [R1, R2, R3]
+  - check: "อ่านทวนเอกสาร: สาเหตุและวิธีแก้ตรงกับผลทดลอง"
+    proves: [R2, R4]
+
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - benchmark
+  optional:
+    - screenshot_or_video
+  requirement_traceability: true
+
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  verifier:
+    independent: false
+
+risk:
+  level: "medium"
+  reasons:
+    - "เปลี่ยนวิธีแสดงหน้าต่าง overlay อาจทำให้ความเร็วหรือการจับภาพเสีย"
+  autonomy: "human_review"
+  rollback_plan: "ย้อน commit ของ branch นี้; ไม่มีค่าใน Windows หรือไฟล์ผู้ใช้ที่เปลี่ยน"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "github.com"
+    - "api.github.com"
+    - "learn.microsoft.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+
+budget:
+  max_tokens: 1500000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "No experiment variant stops the flicker"
+    - "Fixing the flicker needs a Windows or driver setting change"
+    - "Same test fails 3 times with the same error"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+communication:
+  decision_log: "tasks/SNAPR-011.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+  checkpoints:
+    - "1: ตัวทดลองกระพริบให้เจ้าของงานดูเทียบ"
+    - "2: กรอบฟ้า, แก้กระพริบ, DoD, ลองมือ"
+
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - fix
+  promote_to_rule:
+    - test
+  rule_over_prose: true
+
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - human_approval_received
+  - retrospective_written

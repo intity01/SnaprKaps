@@ -1,0 +1,234 @@
+# Task Contract SNAPR-012 (template v1.0). Spec: tasks/SNAPR-012.spec.md | Plan: tasks/SNAPR-012.plan.md
+
+contract_version: "1.0"
+
+task:
+  id: "SNAPR-012"
+  title: "SnaprKaps Phase 3 Closure, Thai Shaping, Offline OCR, Audio Devices & Mute"
+  owner: "intity01"
+  assignee: "swarm-coordinator"
+  created: "2026-12-05"
+  deadline: "none"
+  task_type: "feature"
+
+spec:
+  constitution: "tasks/CONSTITUTION.md"
+  spec_doc: "tasks/SNAPR-012.spec.md"
+  plan_doc: "tasks/SNAPR-012.plan.md"
+
+swarm_slices:
+  - worker: "thai-text"
+    owns:
+      - "crates/snaprkaps-annotate/src/text.rs"
+      - "crates/snaprkaps-annotate/src/thai_shape.rs"
+  - worker: "offline-ocr"
+    owns:
+      - "crates/snaprkaps-editor/src/ocr.rs"
+      - "crates/snaprkaps-editor/src/lib.rs"
+      - "crates/snaprkaps-editor/src/bar.rs"
+      - "crates/snaprkaps-editor/src/toolbar.rs"
+      - "crates/snaprkaps-editor/src/ui.rs"
+      - "crates/snaprkaps-editor/src/output.rs"
+  - worker: "rec-audio"
+    owns:
+      - "crates/snaprkaps-record/src/lib.rs"
+      - "crates/snaprkaps-record/src/model.rs"
+      - "crates/snaprkaps-record/src/audio.rs"
+      - "crates/snaprkaps-record/src/audio_devices.rs"
+      - "crates/snaprkaps-record/src/session.rs"
+      - "crates/snaprkaps-record/tests/live_record.rs"
+      - "crates/snaprkaps-app/src/rec/bar_cmd.rs"
+      - "crates/snaprkaps-app/src/rec/bar_layout.rs"
+      - "crates/snaprkaps-app/src/rec/bar_draw.rs"
+      - "crates/snaprkaps-app/src/rec/bar_proc.rs"
+      - "crates/snaprkaps-app/src/rec/bar_preview_tests.rs"
+      - "crates/snaprkaps-app/src/rec/mod.rs"
+      - "crates/snaprkaps-app/src/rec/controller_cmd.rs"
+      - "crates/snaprkaps-app/src/app/record.rs"
+  - worker: "docs-writer"
+    owns:
+      - "README.md"
+      - "docs/ARCHITECTURE.md"
+      - "CHANGELOG.md"
+
+objective:
+  user_outcome: "ผู้ใช้สามารถพิมพ์ข้อความภาษาไทยใน Editor ที่จัดสระและวรรณยุกต์ตรงตำแหน่ง กดปุ่ม OCR แบบออฟไลน์เพื่อคัดลอกข้อความจากภาพลงคลิปบอร์ด เลือกลำโพง/ไมโครโฟนและกดปิด/เปิดไมค์พร้อมดูระดับเสียงระหว่างอัด MP4 ได้ พร้อมเอกสารและไฟล์ release ที่ผ่านการตรวจอิสระ"
+  why_now: "ปิดงาน Phase 3 บน branch feat/phase3-screen-recording และเติม 3 ช่องว่างสำคัญที่ช่วยให้ใช้แทน Snipping Tool ได้ครบวงจร"
+  non_goals:
+    - "เพิ่ม network crate หรือ Cloud OCR / telemetry"
+    - "ตัดต่อวิดีโอ (trim) หรือเปลี่ยน UI framework ของ editor"
+    - "merge เข้า main หรือ push ขึ้น remote"
+
+scope:
+  allowed_paths:
+    - "crates/snaprkaps-annotate/src/**"
+    - "crates/snaprkaps-editor/src/**"
+    - "crates/snaprkaps-record/**"
+    - "crates/snaprkaps-app/src/**"
+    - "README.md"
+    - "docs/ARCHITECTURE.md"
+    - "CHANGELOG.md"
+    - "tasks/CONSTITUTION.md"
+    - "tasks/SNAPR-012*"
+    - "tasks/SNAPR-012.evidence/**"
+    - "tasks/learnings/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+    - "Cargo.toml"
+    - "Cargo.lock"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+requirements:
+  - id: R1
+    text: "จัดรูปตัวอักษรและวรรณยุกต์ภาษาไทยใน snaprkaps-annotate ด้วย rustybuzz (ทั้ง measure และ rasterize) ภายใต้ #![forbid(unsafe_code)] พร้อม unit tests พิสูจน์ว่าปี่แยกความสูงจากป่ และคำที่มีสระซ้อนอยู่ภายในกรอบที่วัด"
+  - id: R2
+    text: "เพิ่มปุ่ม OCR ใน snaprkaps-editor โดยใช้ Windows.Media.Ocr แบบออฟไลน์ อ่านภาพบน canvas ปัจจุบัน (ไม่รวมกรอบพื้นหลัง) แล้วคัดลอกข้อความลงคลิปบอร์ดผ่าน copy_text พร้อมข้อความสถานะ และมี unit tests สำหรับภาพว่างและภาพมีข้อความ"
+  - id: R3
+    text: "เพิ่มการดึงรายชื่ออุปกรณ์เสียง WASAPI ที่มีอยู่จริง, การเลือก/สลับอุปกรณ์ Desktop และ Mic ตอน Setup, และปุ่มปิด/เปิด Mic ระหว่างอัด MP4 พร้อมตัววัดระดับเสียงแบบเรียบไม่กระพริบ และ unit tests"
+  - id: R4
+    text: "อัปเดต README.md, docs/ARCHITECTURE.md และ CHANGELOG.md ให้ครอบคลุม Phase 3 recording, Thai shaping และ Offline OCR โดยไม่ทำลายตารางผลวัดที่ tasks/check_docs.py ตรวจ"
+  - id: R5
+    text: "gate ทั้งหมดของ repo ผ่านครบ: check_not_running, fmt, clippy -D warnings, cargo test --workspace (รวม line_limit <= 300 และ live_record), release build, check_offline (พร้อม negative control), check_repo, check_phantom, check_docs"
+  - id: R6
+    text: "ตัวตรวจอิสระแบบ blind ตรวจสัญญา, constitution, diff และหลักฐานใน tasks/SNAPR-012.evidence/ แล้วลงมติ VERDICT: ACCEPT"
+
+constraints:
+  - "ทุกไฟล์ .rs ใน crates/ และ tools/ ต้องไม่เกิน 300 บรรทัด"
+  - "ห้าม unwrap() หรือ panic!() นอก test และทุก unsafe block ต้องมี comment // SAFETY:"
+  - "ไม่มี network crates หรือ Windows network features (ต้องผ่าน check_offline.py)"
+  - "ทำบน branch feat/phase3-screen-recording และ commit ใน local เท่านั้น"
+
+assumptions:
+  - "commit fc3f5c4 บน feat/phase3-screen-recording มี rustybuzz 0.20 และ windows features สำหรับ OCR/Audio แล้ว"
+  - "Windows.Media.Ocr สามารถทดสอบสร้าง buffer ได้โดยไม่ panic แม้เครื่องอาจไม่มีบาง language pack"
+
+definition_of_done:
+  - check: "ไม่มี SnaprKaps.exe หรือ snapr.exe รันค้างอยู่"
+    command: "python tasks/check_not_running.py"
+    proves: [R5]
+  - check: "รูปแบบโค้ดตรงตาม rustfmt"
+    command: "cargo fmt --all -- --check"
+    proves: [R5]
+  - check: "clippy ทั้ง workspace ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R1, R2, R3, R5]
+  - check: "unit tests, Thai shaping, OCR, audio/mute/devices, line_limit และ live_record ผ่านทั้งหมด"
+    command: "cargo test --workspace"
+    proves: [R1, R2, R3, R5]
+  - check: "build release สำเร็จ"
+    command: "cargo build --workspace --release"
+    proves: [R5]
+  - check: "แอปออฟไลน์ 100% ไม่มี network dependency และ negative control จับ ureq ได้จริง"
+    command: "python tasks/check_offline.py"
+    negative_control:
+      command: "python tasks/check_offline.py --tree-file tasks/fixtures/offline-tree-with-ureq.txt"
+      reason: "ureq"
+    proves: [R5]
+  - check: "ตรวจโครงสร้าง repo, phantom references และตัวเลขตาราง benchmark ในเอกสาร"
+    command: "python tasks/check_repo.py && python tasks/check_phantom.py && python tasks/check_docs.py"
+    proves: [R4, R5]
+  - check: "ตัวตรวจอิสระแบบ blind ลงมติ VERDICT: ACCEPT"
+    proves: [R6]
+
+size_limits:
+  - path: "crates/snaprkaps-annotate/src/text.rs"
+    max_lines: 300
+  - path: "crates/snaprkaps-editor/src/ocr.rs"
+    max_lines: 300
+  - path: "crates/snaprkaps-record/src/audio_devices.rs"
+    max_lines: 300
+  - path: "crates/snaprkaps-record/src/audio.rs"
+    max_lines: 300
+  - path: "crates/snaprkaps-app/src/rec/mod.rs"
+    max_lines: 300
+
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+  optional:
+    - screenshot_or_video
+  requirement_traceability: true
+
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+  max_fix_iterations: 2
+  packet_exclude:
+    - "tasks/SNAPR-012.log.md"
+    - "tasks/SNAPR-012.yaml"
+  verifier:
+    independent: true
+    context_for_verifier:
+      - "tasks/CONSTITUTION.md"
+      - "tasks/SNAPR-012.spec.md"
+      - "tasks/SNAPR-012.plan.md"
+
+risk:
+  level: "medium"
+  reasons:
+    - "เพิ่มฟีเจอร์ข้าม 4 crates พร้อมกันและอัปเดตเอกสารสาธารณะ"
+  autonomy: "human_review"
+  rollback_plan: "git reset --hard บน branch feat/phase3-screen-recording กลับไป commit fc3f5c4"
+
+permissions:
+  credentials: "none"
+  network: "allowlist"
+  network_allowlist:
+    - "github.com"
+    - "crates.io"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - merge_to_main
+  - git_push
+  - deleting_data
+
+budget:
+  max_tokens: 2000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "Same test fails 3 times with the same error"
+    - "check_offline.py fails on workspace tree"
+  on_stop: "Report blocker and evidence to owner immediately"
+
+communication:
+  decision_log: "tasks/SNAPR-012.log.md"
+  ask_before_starting_if_unclear: false
+  progress_update_every: "per milestone"
+  checkpoints:
+    - "1: Stage 1 contract validated + baseline captured"
+    - "2: Wave 2 4 parallel workers complete and integrated"
+    - "3: Full DoD + Blind Verifier ACCEPT + Release binary ready"
+
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - fix
+  promote_to_rule:
+    - test
+  rule_over_prose: true
+
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - human_approval_received
+  - retrospective_written

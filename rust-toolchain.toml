@@ -1,0 +1,6 @@
+# The same compiler CI uses, so local clippy and CI clippy are the same check.
+# Bump it on purpose, together with `toolchain:` in .github/workflows/ci.yml.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- SNAPR-015 luma clock: the whole page is one grey level that encodes the frame's draw time in
+     steps of 1/144 s (50 steps, then it wraps). measure_recording.py reads it back from each
+     recorded frame. Grey = step * 4 / 0.859 so BT.601 limited-range luma is 16 + 4 * step.
+     The bottom strip counts paints the same way (one level per requestAnimationFrame), so the
+     script can tell how often the screen really changed during the test. -->
+<html><head><meta charset="utf-8"><title>luma clock</title>
+<style>html,body{margin:0;height:100%;background:#000;cursor:none;overflow:hidden}
+#paints{position:fixed;left:0;right:0;bottom:0;height:12.5vh;background:#000}</style></head>
+<body><div id="paints"></div><script>
+const strip = document.getElementById("paints");
+let paints = 0;
+const STEP_MS = 1000 / 144, STEPS = 50;
+function draw(t) {
+  const step = Math.floor(t / STEP_MS) % STEPS;
+  const g = Math.round(step * 4 / 0.859);
+  document.body.style.background = `rgb(${g},${g},${g})`;
+  const p = Math.round((paints++ % STEPS) * 4 / 0.859);
+  strip.style.background = `rgb(${p},${p},${p})`;
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></body></html>

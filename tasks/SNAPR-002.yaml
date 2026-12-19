@@ -1,0 +1,249 @@
+# Task Contract SNAPR-002 (template v1.0)
+
+contract_version: "1.0"
+
+# 1. ข้อมูลงาน
+task:
+  id: "SNAPR-002"
+  title: "snapr: annotation editor (egui + phantom-kit) + toast + settings + auto-save + คลิกจับหน้าต่าง"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-11-22"
+  deadline: "none"
+  task_type: "feature"
+
+# 2. เป้าหมาย
+objective:
+  user_outcome: "หลังจับภาพ ภาพยังเข้า clipboard ทันทีเหมือนเดิม แล้วมี toast รูปย่อที่มุมขวาล่าง คลิกแล้วเปิด editor ที่วาดลูกศร กรอบ ปากกา highlight ข้อความ เลขลำดับ เบลอ/โมเสก และ crop ได้ แก้/ย้ายรูปทรงได้ undo ได้ แล้ว Ctrl+C หรือ Ctrl+S ออกมาเป็นภาพ; ตั้ง hotkey สี และ auto-save ได้จากไฟล์ตั้งค่า; คลิกโดยไม่ลากจับหน้าต่างใต้เมาส์"
+  why_now: "Snipping Tool มีเครื่องมือ annotate น้อย และเป็นสิ่งที่ผู้ใช้ทำต่อจากการจับภาพบ่อยที่สุด; แกน capture ของ SNAPR-001 เร็วพอแล้ว"
+  non_goals:
+    - "scrolling capture, OCR, pin, อัดจอ (สัญญาถัดไป)"
+    - "หน้าตั้งค่าแบบ UI (งานนี้ใช้ไฟล์ตั้งค่าอย่างเดียว)"
+    - "แก้ไขโฟลเดอร์หรือ repo phantom-kit"
+    - "HDR tone-mapping"
+    - "installer, auto-update, code signing, release, เปิด repo เป็น public"
+    - "เปิดไฟล์ภาพจากดิสก์มาแก้ (editor รับภาพจากการจับเท่านั้น)"
+    - "เปลี่ยน hotkey ขณะแอปทำงาน (อ่านไฟล์ตั้งค่าตอนเริ่มเท่านั้น)"
+
+# 3. ขอบเขต (นับจาก root ของ repo snapr)
+scope:
+  allowed_paths:
+    - "Cargo.toml"
+    - "Cargo.lock"
+    - "rustfmt.toml"
+    - "clippy.toml"
+    - ".gitignore"
+    - ".github/**"
+    - "crates/**"
+    - "docs/**"
+    - "tools/**"
+    - "README.md"
+    - "CHANGELOG.md"
+    - "CONTRIBUTING.md"
+    - "tasks/**"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - "target/**"
+    - "LICENSE-MIT"
+    - "LICENSE-APACHE"
+  allowed_dependencies_change: true
+  allowed_schema_change: false
+  snapshot_ignore:
+    - "target/**"
+
+# 4. ข้อกำหนด
+requirements:
+  - id: R1
+    text: "Toast: หลังปล่อยเมาส์ ภาพเข้า clipboard ก่อน แล้ว toast รูปย่อขึ้นที่มุมขวาล่างของจอที่จบการเลือก อยู่ 4 วินาที (ชี้เมาส์ค้างไว้ = ไม่หาย) ไม่ดึงโฟกัส (WS_EX_NOACTIVATE) ไม่ติดในภาพที่จับ คลิก = เปิด editor; จับภาพใหม่ระหว่างที่ toast ยังอยู่ไม่พัง"
+  - id: R2
+    text: "Editor เป็นหน้าต่างปกติ ใช้ egui 0.31 + phantom-kit (git dependency ล็อก rev a0edd06 ไม่แก้ phantom-kit) ขนาดตามภาพแต่ไม่เกินพื้นที่ทำงานของจอ ย้าย/ย่อขยายได้ เปิดได้หลายหน้าต่างพร้อมกัน; โค้ด editor/egui ไม่ถูกโหลดหรือสร้างจนกว่าจะเปิด editor ครั้งแรก"
+  - id: R3
+    text: "เครื่องมือ: ลูกศร, กรอบ, ปากกา, highlighter (โปร่งแสง), ข้อความ, เลขลำดับ (นับต่อเองอัตโนมัติ), เบลอ และโมเสก (ทับพื้นที่ที่เลือก ภาพเดิมใต้นั้นอ่านไม่ออกในไฟล์ที่ export), crop; เลือกสีและความหนาได้; มีคีย์ลัดเลือกเครื่องมือ"
+  - id: R4
+    text: "รูปทรงทุกอันเป็น object: คลิกเลือก ย้าย เปลี่ยนสี/ความหนา/ข้อความ และลบได้หลังวาด; รวมเป็นภาพแบนเฉพาะตอน export"
+  - id: R5
+    text: "Undo/redo: Ctrl+Z, Ctrl+Y และ Ctrl+Shift+Z ครอบคลุมทุกการแก้ (วาด ย้าย แก้ style ลบ crop) อย่างน้อย 200 ขั้นต่อหน้าต่าง"
+  - id: R6
+    text: "Ctrl+C ใน editor ใส่ภาพที่ export แล้วลง clipboard เป็น CF_DIBV5 และ PNG; Ctrl+S เปิด save dialog บันทึก PNG; ภาพที่ export มีขนาดและ pixel ตรงกับผลการ render ที่ทดสอบได้ (unit test ของ render/export แบบไม่แตะ Win32)"
+  - id: R7
+    text: "ไฟล์ตั้งค่า %APPDATA%/snapr/settings.toml: hotkey, ชุดสี, ความหนาเริ่มต้น, auto-save เปิด/ปิด, โฟลเดอร์ auto-save; ไม่มีไฟล์ = ใช้ค่าเริ่มต้น (Ctrl+Alt+S, auto-save ปิด); ไฟล์ผิดรูปแบบหรือ hotkey ใช้ไม่ได้ = ใช้ค่าเริ่มต้นเฉพาะช่องนั้น แจ้งเตือนครั้งเดียว และไม่ crash; มี unit test ของ parser"
+  - id: R8
+    text: "Auto-save (ปิดเป็นค่าเริ่มต้น): เมื่อเปิด ทุกภาพที่จับถูกบันทึกเป็น {โฟลเดอร์}/snapr_YYYY-MM-DD_HH-MM-SS.png (ค่าเริ่มต้น Pictures/snapr, ชื่อซ้ำเติม _2, _3) และภาพที่แก้ใน editor บันทึกเพิ่มเป็น ..._edited.png ทุกครั้งที่ Ctrl+C/Ctrl+S; การเขียนไฟล์ทำนอก UI thread และไม่ทำให้ clipboard ช้าลง; เขียนไม่สำเร็จ = แจ้งเตือน ไม่ crash"
+  - id: R9
+    text: "คลิกโดยไม่ลากจับหน้าต่างระดับบนสุดที่มองเห็นใต้เมาส์ (ไม่นับหน้าต่างของ snapr) ใช้ขอบเขตจาก DWM extended frame bounds ตัดด้วยขอบเดสก์ท็อป; ขณะชี้มีกรอบไฮไลต์หน้าต่างนั้น; ไม่มีหน้าต่าง = จับทั้งจอใต้เมาส์"
+  - id: R10
+    text: "ความเร็ว (snapr-bench, median จาก 20 รอบ บนเครื่องเจ้าของงาน): hotkey→overlay ≤ 50 ms และปล่อยเมาส์→clipboard ≤ 30 ms ทั้งตอน auto-save ปิดและเปิด; ปล่อยเมาส์→toast แสดง ≤ 50 ms; คลิก toast→editor แสดงเฟรมแรก ≤ 150 ms ทั้งครั้งแรก (cold) และครั้งต่อไป; ขณะลากปากกาบนภาพ 1920×1080 ไม่มีเฟรมที่ใช้เวลาเกิน refresh interval; working set ตอน idle ก่อนเปิด editor ≤ 15 MB และหลังปิด editor ทุกหน้าต่างแล้ว ≤ 15 MB"
+  # Owner's decision 2026-11-23 (in chat): the pen part of R10 ("no frame over the refresh
+  # interval", read as the gap between frames) is moved to SNAPR-004 R10. SNAPR-002 reports it as
+  # measured: frame work passes; the frame gap does not (13.9-35.2 ms, cause not found).
+  # Owner's decision 2026-11-23 (in chat): "the SNAPR-001 path must not get slower" is judged by what
+  # the user sees. Same bench binary, 5 runs each in turn: the overlay's first composited frame and
+  # release to clipboard are unchanged; the window's visible flag is ~0.7 ms later (4.6 -> 5.4 ms),
+  # recorded as passing; SNAPR-004 looks for the cause and adds a check against SNAPR-001.
+  - id: R11
+    text: "cargo fmt --check, clippy -D warnings, cargo test, ไฟล์ .rs ละไม่เกิน 300 บรรทัด และ CI บน GitHub ผ่านบน commit ล่าสุด (push หลังได้อนุมัติ)"
+  - id: R12
+    text: "เอกสาร: README (วิธีใช้ toast/editor/คีย์ลัด/ไฟล์ตั้งค่า), docs/ARCHITECTURE.md (ส่วน editor, การโหลดแบบ lazy, ทางเลือก renderer ของ egui พร้อมตัวเลข), CHANGELOG; ตัวเลขในเอกสารมาจากไฟล์หลักฐาน"
+
+constraints:
+  - "Windows 11 เท่านั้น"
+  - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป (no telemetry, no update check)"
+  - "เขียนดิสก์เฉพาะ: ไฟล์ตั้งค่า (อ่านอย่างเดียว ไม่สร้างเองโดยไม่ถาม), auto-save เมื่อผู้ใช้เปิด, และ Ctrl+S"
+  - "ทางเดิน capture→clipboard ของ SNAPR-001 ห้ามช้าลง และห้ามโหลด egui ก่อนเปิด editor"
+  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "logic ของรูปทรง undo/redo render และ export อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
+  - "C/C++ เพิ่มได้เฉพาะเมื่อ benchmark แสดงว่า Rust ไม่ถึงเป้า และต้องบันทึกใน decision log"
+
+assumptions:
+  - "phantom-kit 0.1.0 (rev a0edd06) เป็น public บน GitHub และ build กับ egui 0.31 ได้ (ตรวจแล้ว 2026-11-22)"
+  - "มี renderer ของ egui 0.31 บน Windows (glow/wgpu/D3D11) ที่เปิดหน้าต่างแรกได้ภายใน 150 ms; ถ้าไม่มี ต้องหยุดถามก่อนลดเป้าหรืออุ่นไว้ล่วงหน้า (ขัดกับคำตอบ lazy)"
+  - "encode PNG ของภาพ 1920×1080 เร็วพอทำตอน Ctrl+C โดยผู้ใช้ไม่รู้สึก (เป้าไม่เกิน 100 ms; วัดแล้วบันทึก)"
+
+# 5. Definition of Done
+definition_of_done:
+  - check: "รูปแบบโค้ดตรงมาตรฐาน"
+    command: "cargo fmt --all -- --check"
+    proves: [R11]
+  - check: "clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R11]
+  - check: "test ทั้ง workspace ผ่าน (line limit, รูปทรง, undo/redo, render/export pixel, settings parser, ชื่อไฟล์ auto-save, เลือกหน้าต่าง)"
+    command: "cargo test --workspace"
+    proves: [R3, R4, R5, R6, R7, R8, R9, R11]
+  - check: "build release ได้"
+    command: "cargo build --workspace --release"
+    proves: [R11]
+  - check: "ไฟล์มาตรฐาน repo และโครง crate ครบ"
+    command: "python tasks/check_repo.py"
+    proves: [R12]
+  - check: "ใช้ phantom-kit แบบล็อก rev และไม่ได้แก้โฟลเดอร์ phantom-kit"
+    command: "python tasks/check_phantom.py"
+    proves: [R2]
+  - check: "benchmark ถึงเป้าทุกข้อ (capture, toast, editor cold/warm, frame ขณะวาด, memory ก่อน/หลัง editor, auto-save เปิด)"
+    command: "cargo run --release -p snapr-bench -- --runs 20 --scenario all --json tasks/SNAPR-002.evidence/bench.json --assert"
+    proves: [R1, R2, R8, R10]
+  - check: "CI บน GitHub ผ่านบน commit ล่าสุด"
+    command: "python tasks/check_ci.py"
+    proves: [R11]
+  - check: "เจ้าของงานลองใช้จริง: toast ไม่แย่งโฟกัส, ทุกเครื่องมือ, ย้าย/แก้รูปทรง, undo, Ctrl+C วางใน Paint/Discord, Ctrl+S, หลายหน้าต่าง, ไฟล์ตั้งค่า, auto-save, คลิกจับหน้าต่าง — แนบภาพหรือวิดีโอ"
+    proves: [R1, R2, R3, R4, R5, R6, R7, R8, R9]
+  - check: "เอกสารตรงกับหลักฐาน (README/ARCHITECTURE/CHANGELOG)"
+    proves: [R12]
+
+# 6. หลักฐาน
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - benchmark
+  optional:
+    - screenshot_or_video
+    - runtime_trace
+  requirement_traceability: true
+
+# 7. การตรวจสอบอิสระ
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - runtime_tests
+    - security_scan
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "tasks/SNAPR-002.interview.md"
+  packet_forbid:
+    - 'gh[opsu]_[A-Za-z0-9]{20,}'
+    - '[A-Za-z0-9._%+-]+@gmail\.com'
+  packet_secret_files: []
+  packet_exclude:
+    - "Cargo.lock"
+    # blind: the author's decision log and the next tasks' notes are not sent
+    - "tasks/SNAPR-002.log.md"
+    - "tasks/SNAPR-003.interview.md"
+    - "tasks/SNAPR-003.spike-wgc.md"
+    - "tasks/SNAPR-004.interview.md"
+    - "tasks/SNAPR-004.yaml"
+    - "tasks/QUESTIONS.md"
+    - "docs/research/2026-11-23-agent-tooling-review.md"
+  max_fix_iterations: 3
+
+# 8. ความเสี่ยงและสิทธิ์
+risk:
+  level: "medium"
+  reasons:
+    - "เขียนไฟล์ลงดิสก์ของผู้ใช้ (auto-save, Ctrl+S) เป็นครั้งแรก"
+    - "หน้าต่าง toast/editor เพิ่ม state และ thread; ถ้าค้างจะรบกวนการใช้งาน"
+    - "dependency ใหม่ขนาดใหญ่ (egui + renderer) อาจกระทบเวลาเปิดและหน่วยความจำ"
+    - "push ขึ้น GitHub (ภายนอก)"
+  autonomy: "human_review"
+  rollback_plan: "ปิด snapr จาก tray; ลบ settings.toml เพื่อกลับค่าเริ่มต้น; โค้ดอยู่ใน git ย้อน commit ได้; ไฟล์ auto-save อยู่ในโฟลเดอร์เดียว"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "allowlist"
+  network_allowlist:
+    - "crates.io"
+    - "static.crates.io"
+    - "index.crates.io"
+    - "github.com"
+    - "api.github.com"
+  production_access: false
+  sandbox: false
+
+requires_human_approval:
+  - external_api_or_message_sent
+  - merge_to_main
+  - deleting_data
+  - permission_or_auth_change
+
+budget:
+  max_tokens: 5000000
+  max_cost_usd: 0
+  max_wall_time: "none"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "The phantom-kit folder would need a change"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Benchmark misses a target after 3 optimisation rounds"
+    - "About to push without owner approval in chat"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+# 9. การสื่อสาร
+communication:
+  decision_log: "tasks/SNAPR-002.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+
+# 10. การเรียนรู้
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - lint_rule
+    - test
+    - type_or_api_change
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+# 11. เงื่อนไขปิดงาน
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - independent_verification_pass
+  - human_approval_received
+  - retrospective_written

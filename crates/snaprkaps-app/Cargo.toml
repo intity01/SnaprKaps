@@ -1,0 +1,36 @@
+[package]
+name = "snaprkaps-app"
+description = "SnaprKaps: a fast, stable screenshot tool for Windows 11."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "SnaprKaps"
+path = "src/main.rs"
+
+[dependencies]
+snaprkaps-core.workspace = true
+snaprkaps-capture.workspace = true
+snaprkaps-clipboard.workspace = true
+snaprkaps-overlay.workspace = true
+snaprkaps-annotate.workspace = true
+snaprkaps-editor.workspace = true
+snaprkaps-settings.workspace = true
+snaprkaps-record.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+record-demo = ["snaprkaps-overlay/record-demo"]
+
+[dev-dependencies]
+serde_json = "1"
+snaprkaps-overlay = { workspace = true, features = ["bench"] }

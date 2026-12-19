@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnaprKaps glass editor</title>
+<meta name="claude:search" content="Interactive design mock-up for the image editor of SnaprKaps, a Windows screenshot app. Three working editor windows side by side show where the frosted-glass toolbar could sit: one bar below, two bars, or a side bar. Click tools to see colours, widths, crop and frame controls appear.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>SnaprKaps editor, three places for the glass</h1>
+  <p>Every window works: pick a tool, point at an icon, open Frame. Dashed buttons are kept places for the eraser and stickers; they are not built in this round.</p>
+  <div class="opts">
+    <div role="group" aria-label="Picture in the editor"><button data-bd="photo" aria-pressed="true">Photo</button><button data-bd="white" aria-pressed="false">White page</button><button data-bd="code" aria-pressed="false">Dark code</button></div>
+    <div role="group" aria-label="Size of the picture"><button data-z="fit" aria-pressed="true">Fitted</button><button data-z="in" aria-pressed="false">Zoomed in</button></div>
+    <button id="solid" aria-pressed="false">Transparency off</button>
+  </div>
+</header>
+<main></main>
+<script src="parts.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

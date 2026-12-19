@@ -1,0 +1,4 @@
+snapr-app v0.1.0 (C:\Users\Intity01\Documents\GitHub\snapr\crates\snapr-app)
+├── snapr-core v0.1.0
+└── ureq v2.10.0
+    └── rustls v0.23.0

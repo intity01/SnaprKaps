@@ -1,0 +1,219 @@
+# Task Contract SNAPR-018A (template v1.0) — confirmed by the owner 2026-12-16
+
+contract_version: "1.0"
+
+spec:
+  constitution: "tasks/CONSTITUTION.md"
+
+task:
+  id: "SNAPR-018A"
+  title: "Capture bar and recording bar in the picked glass look"
+  owner: "intity01"
+  assignee: "claude-code"
+  created: "2026-12-16"
+  deadline: "none"
+  task_type: "feature"
+
+objective:
+  user_outcome: "แถบจับภาพและแถบอัดเป็นกระจกชิ้นเดียวกันตามแบบที่เจ้าของเลือก (docs/design/snapr-018): พร้อมอัด นับถอยหลัง กำลังอัด และบันทึกแล้ว อยู่บนแถบเดียวที่เปลี่ยนความกว้างตามงาน อ่านออกบนทุกพื้นหลัง"
+  why_now: "SNAPR-016 เลือกทิศทาง Dusk & Frost, SNAPR-017 ทำหน้า Settings แล้ว เจ้าของอนุมัติแบบแถบเมื่อ 2026-12-16 (docs/design/snapr-018/BUILD.md ส่วน A)"
+  non_goals:
+    - "แท็บ Settings (ส่วน B) ทำในงานแยก; ไม่แตะ crates/snaprkaps-editor"
+    - "เปลี่ยนการอัด การเข้ารหัส หรือ key ใน settings.toml"
+    - "merge เข้า main, push, ติดตั้ง หรือแก้ registry"
+
+scope:
+  allowed_paths:
+    - "crates/snaprkaps-overlay/src/**"
+    - "crates/snaprkaps-overlay/Cargo.toml"
+    - "crates/snaprkaps-app/src/**"
+    - "crates/snaprkaps-app/examples/**"
+    - "crates/snaprkaps-app/Cargo.toml"
+    - "crates/snaprkaps-core/src/**"
+    - "Cargo.toml"
+    - "assets/icon/**"
+    - "tasks/SNAPR-018A.*"
+    - "tasks/learnings/**"
+    - "CHANGELOG.md"
+  forbidden_paths:
+    - "secrets/**"
+    - "**/.env*"
+    - ".github/workflows/**"
+    - "Cargo.lock"
+    - "crates/snaprkaps-editor/**"
+    - "crates/snaprkaps-record/**"
+    - "crates/snaprkaps-settings/**"
+    - "docs/design/snapr-018/**"
+  allowed_dependencies_change: false
+  allowed_schema_change: false
+
+requirements:
+  - id: R1
+    text: "ก่อนสร้างจริงมีการทดลองกระจกเบลอ: แถบจับภาพ (ภาพจอที่หยุดนิ่ง) และแถบอัด (จอสด) เทียบอย่างน้อย 3 วิธี วัด CPU, หน่วยความจำ และเวลาต่อเฟรม พร้อมยืนยันว่าแถบไม่ติดในภาพที่จับ; ตัวเลขและเหตุผลที่เลือกอยู่ใน tasks/SNAPR-018A.spike.md"
+  - id: R2
+    text: "ทั้งสองแถบใช้หน้าตาชุดเดียว: สูง 56, รัศมี 28, ปุ่ม 40 px, ไอคอน grid 20 เส้น 1.5 มุมเหลี่ยม, โลโก้หมีเป็นที่จับลาก, กระจก 5 ชั้น (เงา 3 ชั้น, เบลอ 16 px, สีควัน, ขอบ 1 px สว่างซ้ายบน, ปุ่ม) ตามค่าใน style.css; ไม่มีแสงเรือง; เงาและแผ่นวาดเป็นรูปเดียว ไม่มีรอยซ้อน; ปุ่ม Record/Stop เป็นปุ่มเหลืองปุ่มเดียว"
+  - id: R3
+    text: "แถบจับภาพ: หมี, ราง Region/Window/Full screen ที่แผ่นนูนเลื่อนได้, จอ 1..n + ทุกจอ, แอปที่ปักหมุด, อัดวิดีโอ, OCR, ปิด; ป้ายชื่อ+ปุ่มลัดเหนือปุ่มที่ชี้; ของเดิมที่แบบไม่ได้วาด (คำแนะนำ, เมนูแอป, เมนูรวมจอ, ตำแหน่งและการลากแถบ) ยังทำงานครบในหน้าตาเดียวกัน"
+  - id: R4
+    text: "แถบอัด 4 สถานะตามแบบ: พร้อมอัด (เปลี่ยนเป้าหมาย, ราง MP4/GIF, เมนูขนาด+เฟรมเรต, เสียงเครื่อง, ไมค์, Record, ปิด), นับถอยหลัง (Get ready, Cancel, Start now + ตัวเลขใหญ่กลางพื้นที่ไม่มีกล่อง), กำลังอัด (เวลา, ระดับเสียง, พัก, วาด, ไมค์, Stop, ทิ้งแบบกดสองครั้ง), บันทึกแล้ว (ภาพย่อ, Clip saved + เวลา/ชนิด, Open folder, Open, ปิด); ของเดิม (เลือกอุปกรณ์เสียงด้วยคลิกขวา, แถวเครื่องมือวาด, เตือนดิสก์ใกล้เต็ม, เตือน GIF ยาว, Saving, Esc) ยังอยู่"
+  - id: R5
+    text: "แถบบันทึกแล้วแทนการแจ้งเตือนของคลิป ปิดเองหลัง 8 วินาที และไม่ปิดขณะเมาส์อยู่บนแถบ; ถ้าบันทึกไม่สำเร็จ แถบบอกว่าไม่สำเร็จพร้อมวิธีแก้ และอยู่จนกว่าจะกดปิด ไม่มีทางแสดงว่า Clip saved"
+  - id: R6
+    text: "การเคลื่อนไหว: แถบเปลี่ยนความกว้างระหว่างสถานะ (520 ms spring) และปุ่มใหม่ค่อย ๆ ขึ้น, แผ่นนูนเลื่อน 500 ms, ขอบสว่างตามเมาส์; ปิด animation ของ Windows แล้วทุกอย่างเปลี่ยนทันที"
+  - id: R7
+    text: "ปิด transparency ของ Windows หรือสร้างเบลอไม่ได้: แถบเป็นพื้นทึบ รูปทรงและตำแหน่งปุ่มเดิมทุกจุด"
+  - id: R8
+    text: "ข้อความ contrast >= 4.5 และไอคอน >= 3 เมื่อวัดจากภาพที่วาดจริงบนพื้นขาว พื้นโค้ดมืด และพื้นภาพถ่าย"
+  - id: R9
+    text: "แถบที่อยู่นิ่งไม่วาดใหม่ (ตัวนับการวาดไม่ขึ้น); เบลอบนจอสดใช้ CPU ของแอปเพิ่มไม่เกิน 1% ของเครื่อง และหน่วยความจำเพิ่มไม่เกิน 25 MB ขณะแถบเปิด"
+  - id: R10
+    text: "ทั้งสองแถบ (รวมเมนู ป้ายชื่อ ตัวเลขนับถอยหลัง) ไม่ติดในภาพและคลิป ยืนยันด้วยการจับภาพจริง พร้อมตัวอย่างที่ต้องติดเพื่อพิสูจน์ว่าการตรวจใช้ได้"
+  - id: R11
+    text: "test เดิมผ่านทั้งหมด ไฟล์ .rs ไม่เกิน 300 บรรทัด crate บริสุทธิ์ไม่มี unsafe ไม่มีโค้ดเครือข่าย CHANGELOG อัปเดต"
+
+constraints:
+  - "ห้ามรัน SnaprKaps.exe จาก shell ของ agent และห้ามปิดโปรแกรมที่เจ้าของเปิดไว้"
+  - "commit ในเครื่องเท่านั้น; ถามก่อน push, install, registry"
+  - "build ด้วย CARGO_BUILD_JOBS=2 (release ใช้ 1)"
+  - "ข้อความในแอปเป็นภาษาอังกฤษ"
+  - "หลังทุกช่วงมีภาพของที่สร้างเทียบข้างแบบ ส่งให้เจ้าของดู"
+
+assumptions:
+  - "เพิ่มได้เฉพาะ feature ของ crate windows ที่มีอยู่แล้ว (เช่น UI_Composition) ถ้าการทดลองชี้ว่าจำเป็น; Cargo.lock ต้องไม่เปลี่ยน"
+  - "การ capture แบบ WDA_EXCLUDEFROMCAPTURE ใช้ได้กับวิธีเบลอที่เลือก"
+  - "แถวเครื่องมือวาดและรายการอุปกรณ์เสียงเปิดเป็นแผ่นกระจกเหนือแถบ แบบเดียวกับเมนูขนาด"
+
+definition_of_done:
+  - check: "ไม่มีโปรเซส SnaprKaps ค้างก่อนรันเทสต์"
+    command: "python tasks/check_not_running.py"
+  - check: "Format ผ่าน"
+    command: "cargo fmt --all -- --check"
+    proves: [R11]
+  - check: "Clippy ไม่มี warning"
+    command: "cargo clippy --workspace --all-targets -- -D warnings"
+    proves: [R11]
+  - check: "Test ทั้ง workspace ผ่าน (รวม line_limit 300 บรรทัด)"
+    command: "cargo test --workspace"
+    proves: [R2, R3, R4, R5, R6, R7, R8, R9, R11]
+  - check: "test ใหม่ของงานนี้มีอยู่จริง"
+    command: "python tasks/check_tests_exist.py glass_look_ glass_contrast_ glass_solid_ glass_still_ glass_motion_ capture_bar_items_ rec_bar_steps_ saved_bar_ bar_not_captured_"
+    proves: [R2, R3, R4, R5, R6, R7, R8, R9, R10]
+    negative_control:
+      command: "python tasks/check_tests_exist.py no_such_test_name_zz"
+      reason: "missing"
+  - check: "จับภาพจอจริงแล้วแถบไม่ติด (ตัวอย่างที่ไม่กันไว้ต้องติด)"
+    command: "cargo test -p snaprkaps-app bar_not_captured_ -- --ignored --test-threads=1"
+    proves: [R10]
+  - check: "Release build ผ่าน"
+    command: "cargo build --workspace --release"
+    proves: [R11]
+  - check: "ไม่มีโค้ดเครือข่าย"
+    command: "python tasks/check_offline.py"
+    proves: [R11]
+  - check: "กฎของ repo"
+    command: "python tasks/check_repo.py"
+    proves: [R11]
+  - check: "ไม่มีการอ้างถึงสิ่งที่ไม่มีอยู่"
+    command: "python tasks/check_phantom.py"
+    proves: [R11]
+  - check: "ตัวเลขในเอกสารตรงกับหลักฐาน"
+    command: "python tasks/check_docs.py"
+    proves: [R11]
+  - check: "CHANGELOG มีรายการของงาน"
+    command: "python tasks/check_changelog.py"
+    proves: [R11]
+  - check: "เจ้าของดูรายงานการทดลองเบลอและภาพเทียบแบบทุกสถานะ (พื้นขาว มืด ภาพถ่าย และพื้นทึบ)"
+    manual: true
+    proves: [R1, R2, R3, R4, R7, R8]
+  - check: "เจ้าของเปิดแอปลองจับภาพ อัด MP4/GIF นับถอยหลัง พัก ทิ้ง บันทึก ทั้งเปิดและปิด transparency/animation"
+    manual: true
+    proves: [R3, R4, R5, R6, R7, R9, R10]
+
+evidence:
+  required:
+    - test_report
+    - changed_files
+    - commit_sha
+    - screenshot_or_video
+  requirement_traceability: true
+
+verification:
+  layers:
+    - static_analysis
+    - unit_tests
+    - manual_review
+  verifier:
+    independent: true
+    different_model: true
+    blind: true
+    tool: "claude"
+  context_for_verifier:
+    - "docs/design/snapr-018/BUILD.md"
+    - "docs/design/snapr-018/style.css"
+    - "tasks/SNAPR-018A.spike.md"
+  packet_forbid:
+    - '"user_email"\s*:\s*"'
+  packet_secret_files: []
+  packet_exclude:
+    - "tasks/SNAPR-018A.log.md"
+  max_fix_iterations: 3
+
+risk:
+  level: "medium"
+  reasons:
+    - "เขียนการวาดของทั้งสองแถบใหม่ รวมหน้าต่างของแถบอัด"
+    - "แถบบันทึกแล้วแทนการแจ้งเตือน ต้องไม่ซ่อนการบันทึกที่ล้มเหลว"
+    - "วิธีเบลอบนจอสดยังไม่พิสูจน์"
+  autonomy: "human_review"
+  rollback_plan: "revert commit ของงานนี้บน branch claude/wonderful-jemison-b950ba"
+
+permissions:
+  credentials: "short_lived_scoped"
+  network: "none"
+  network_allowlist: []
+  production_access: false
+  sandbox: true
+
+requires_human_approval:
+  - merge_to_main
+  - deleting_data
+  - "push, install หรือแก้ registry"
+  - "dependency ใหม่ หรือเปลี่ยนหน้าตาต่างจากแบบ"
+
+budget:
+  max_tokens: 1500000
+  max_cost_usd: 40
+  max_wall_time: "8h"
+  on_budget_exceeded: "stop_and_report"
+
+kill_switch:
+  stop_if:
+    - "Any forbidden_path is modified"
+    - "Same test fails 3 times with the same error"
+    - "An assumption turns out to be false"
+    - "Budget exceeded"
+    - "ไม่มีวิธีเบลอบนจอสดที่ผ่านเกณฑ์ R9 และ R10"
+  on_stop: "Report blocker, current state and evidence; do not keep guessing"
+
+communication:
+  decision_log: "tasks/SNAPR-018A.log.md"
+  ask_before_starting_if_unclear: true
+  progress_update_every: "per milestone"
+
+learning:
+  retrospective_required: true
+  record:
+    - what_failed
+    - root_cause
+    - how_it_was_caught
+    - fix
+  promote_to_rule:
+    - test
+    - ci_gate
+    - template_update
+  rule_over_prose: true
+
+exit_condition:
+  - all_definition_of_done_checks_pass
+  - all_required_evidence_attached
+  - human_approval_received

@@ -1,0 +1,25 @@
+[package]
+name = "snaprkaps-overlay"
+description = "The SnaprKaps selection overlay: one Win32 window over all monitors, drawn with Direct2D on DirectComposition."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+snaprkaps-core.workspace = true
+snaprkaps-capture.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+record-demo = []
+# Offscreen drawing for the tests of other crates.
+bench = []

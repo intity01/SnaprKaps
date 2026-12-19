@@ -7,3 +7,6 @@
 tasks/*.evidence/
 tasks/*.baseline.json
 tasks/*.snapshot/
+.verify/
+# Claude account relay (local handoff, never commit)
+.claude/relay/

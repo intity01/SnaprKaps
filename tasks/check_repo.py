@@ -10,7 +10,7 @@ FILES = [
     ".github/workflows/ci.yml", ".github/pull_request_template.md", ".github/dependabot.yml",
     "docs/ARCHITECTURE.md", "docs/research/snipping-tool-gaps.md",
 ]
-CRATES = ["snapr-core", "snapr-capture", "snapr-overlay", "snapr-clipboard", "snapr-app", "snapr-bench"]
+CRATES = ["snaprkaps-core", "snaprkaps-capture", "snaprkaps-overlay", "snaprkaps-clipboard", "snaprkaps-app", "snaprkaps-bench"]
 
 errors = [f"missing file: {f}" for f in FILES if not (ROOT / f).is_file()]
 if not list((ROOT / ".github/ISSUE_TEMPLATE").glob("*")):
@@ -26,9 +26,9 @@ for c in CRATES:
     if f"crates/{c}" not in members and "crates/*" not in members:
         errors.append(f"crate not in workspace members: crates/{c}")
 
-core_lib = ROOT / "crates/snapr-core/src/lib.rs"
+core_lib = ROOT / "crates/snaprkaps-core/src/lib.rs"
 if core_lib.is_file() and "#![forbid(unsafe_code)]" not in core_lib.read_text(encoding="utf-8"):
-    errors.append("snapr-core must declare #![forbid(unsafe_code)]")
+    errors.append("snaprkaps-core must declare #![forbid(unsafe_code)]")
 
 arch = ROOT / "docs/ARCHITECTURE.md"
 if arch.is_file():
