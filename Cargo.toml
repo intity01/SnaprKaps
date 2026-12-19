@@ -8,7 +8,7 @@ version = "0.3.1"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/intity01/snapr"
+repository = "https://github.com/intity01/SnaprKaps"
 authors = ["sakudone.studio"]
 
 [workspace.dependencies]

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnaprKaps — privacy policy</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;family=Instrument+Serif:ital@0;1&amp;family=Noto+Sans+Thai:wght@400;600&amp;family=Noto+Serif+Thai:wght@400&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="icon.svg" alt="">SnaprKaps</a>
+    <div class="lang" role="group" aria-label="Language / ภาษา">
+      <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-set-lang="th" aria-pressed="false">ไทย</button>
+    </div>
+  </div>
+</header>
+<main class="wrap doc">
+  <article lang="en">
+    <div class="draft">Draft, not yet reviewed by the project owner.</div>
+    <h1>Privacy policy</h1>
+    <p>SnaprKaps is a screenshot and screen recording tool that runs on your computer. The program <code>SnaprKaps.exe</code> has no network code and sends nothing.</p>
+    <h2>What SnaprKaps handles</h2>
+    <ul>
+      <li><strong>Screen images.</strong> SnaprKaps reads the screen when you start a capture. The image goes to the Windows clipboard and, if you save it or turn on auto-save, to files on your computer.</li>
+      <li><strong>Screen recordings.</strong> SnaprKaps records the screen only between the moment you start a recording and the moment you stop it. The video or GIF is saved to a folder on your computer (<code>Videos\SnaprKaps</code> unless you change it).</li>
+      <li><strong>Sound and microphone.</strong> An MP4 recording can include the sound of your computer, which is on until you turn it off, and your microphone, which is off until you turn it on. Sound is used only while recording and is kept only in the video file.</li>
+      <li><strong>Text in images.</strong> Copying text from a capture uses the text recognition built into Windows, on your computer. The text goes to the clipboard.</li>
+      <li><strong>Settings.</strong> Your choices, including the names of apps you pin to the capture bar, are kept in <code>%APPDATA%\SnaprKaps\settings.toml</code>. The speakers and microphone you pick for recording are remembered in the same folder.</li>
+      <li><strong>Open windows.</strong> The capture bar lists open apps so you can capture them. SnaprKaps does not send this list anywhere.</li>
+      <li><strong>Keys.</strong> While a shortcut box in Settings is waiting for a key and that window is in front, SnaprKaps reads the keyboard so it can record the combination. Nothing typed there is stored apart from the shortcut you set. If you let SnaprKaps replace the Windows capture keys (off until you turn it on), it watches the keyboard for Print Screen and Win+Shift+S while it runs. Other keys are passed on and not kept.</li>
+      <li><strong>Start with Windows.</strong> The installer and the Microsoft Store version start SnaprKaps when you sign in, unless you turn that off in the installer, in SnaprKaps or in Windows.</li>
+      <li><strong>Log.</strong> SnaprKaps writes starts, exits, warnings, errors, crashes and one line for each finished recording (format, size and length) to <code>%LOCALAPPDATA%\SnaprKaps\logs</code> on your computer, at most three files of 1&nbsp;MB. An error can name a file or folder. The log holds no images and is not sent anywhere.</li>
+    </ul>
+    <h2>The Windows clipboard</h2>
+    <p>A capture placed on the clipboard is then handled by Windows. If clipboard history (Win+V) or syncing across devices is turned on, Windows may keep the image there or sync it to your other devices. You control this in Windows settings.</p>
+    <h2>Updates</h2>
+    <p>SnaprKaps does not check for updates. New versions of the installer are on the project's GitHub page. The Microsoft Store version is updated by the Store.</p>
+    <h2>This website</h2>
+    <p>The site uses no cookies and no analytics. It remembers your language choice in your browser. It is hosted on GitHub Pages, and GitHub states that a visitor's IP address is logged and stored for security purposes (<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub documentation</a>). Fonts are loaded from Google Fonts, so your browser connects to Google's servers.</p>
+    <h2>Removing your data</h2>
+    <p>Delete <code>%APPDATA%\SnaprKaps</code>, <code>%LOCALAPPDATA%\SnaprKaps</code>, and the images and recordings you saved. Uninstalling the installer version keeps these files. For the Microsoft Store version, Windows may keep the settings and the log in the app's own folder, and removes that folder when you uninstall.</p>
+    <h2>Contact</h2>
+    <p>Open an issue on <a href="https://github.com/intity01/SnaprKaps/issues">GitHub</a>.</p>
+  </article>
+
+  <article lang="th">
+    <div class="draft">ฉบับร่าง เจ้าของโครงการยังไม่ได้ตรวจ</div>
+    <h1>นโยบายความเป็นส่วนตัว</h1>
+    <p>SnaprKaps เป็นเครื่องมือจับภาพและอัดวิดีโอหน้าจอที่ทำงานในเครื่องของคุณ โปรแกรม <code>SnaprKaps.exe</code> ไม่มีโค้ดที่ใช้เครือข่าย และไม่ส่งข้อมูลใดออกไป</p>
+    <h2>ข้อมูลที่ SnaprKaps ใช้</h2>
+    <ul>
+      <li><strong>ภาพหน้าจอ</strong> SnaprKaps อ่านหน้าจอเมื่อคุณสั่งจับภาพ ภาพจะไปที่ clipboard ของ Windows และถ้าคุณบันทึกหรือเปิด auto-save จะเป็นไฟล์ในเครื่องของคุณ</li>
+      <li><strong>วิดีโอหน้าจอ</strong> SnaprKaps อัดหน้าจอเฉพาะช่วงตั้งแต่คุณกดเริ่มจนกดหยุด วิดีโอหรือ GIF บันทึกลงโฟลเดอร์ในเครื่องของคุณ (<code>Videos\SnaprKaps</code> ถ้าไม่ได้เปลี่ยน)</li>
+      <li><strong>เสียงและไมโครโฟน</strong> วิดีโอ MP4 มีเสียงของเครื่องได้ ซึ่งเปิดไว้จนกว่าคุณจะปิด และมีเสียงไมโครโฟนได้ ซึ่งปิดไว้จนกว่าคุณจะเปิด แอปใช้เสียงเฉพาะตอนอัด และเก็บไว้ในไฟล์วิดีโอเท่านั้น</li>
+      <li><strong>ข้อความในภาพ</strong> การคัดลอกข้อความจากภาพใช้ระบบอ่านข้อความที่มากับ Windows ในเครื่องของคุณ ข้อความที่ได้จะไปอยู่ใน clipboard</li>
+      <li><strong>การตั้งค่า</strong> ตัวเลือกของคุณ รวมถึงชื่อแอปที่ปักไว้บนแถบจับภาพ เก็บใน <code>%APPDATA%\SnaprKaps\settings.toml</code> ลำโพงและไมโครโฟนที่คุณเลือกสำหรับอัดวิดีโอจำไว้ในโฟลเดอร์เดียวกัน</li>
+      <li><strong>หน้าต่างที่เปิดอยู่</strong> แถบจับภาพแสดงรายชื่อแอปที่เปิดอยู่ให้คุณเลือกจับ SnaprKaps ไม่ส่งรายชื่อนี้ไปที่ใด</li>
+      <li><strong>ปุ่มกด</strong> ขณะช่องปุ่มลัดในหน้าตั้งค่ารอรับปุ่มและหน้าต่างนั้นอยู่ด้านหน้า SnaprKaps อ่านแป้นพิมพ์เพื่อบันทึกชุดปุ่ม ไม่เก็บสิ่งที่พิมพ์ นอกจากปุ่มลัดที่คุณตั้ง ถ้าคุณเปิดให้ SnaprKaps ทำงานแทนปุ่มจับภาพของ Windows (ปิดไว้จนกว่าคุณจะเปิด) แอปจะคอยดูปุ่ม Print Screen และ Win+Shift+S ระหว่างที่เปิดอยู่ ปุ่มอื่นถูกส่งต่อตามปกติและไม่ถูกเก็บ</li>
+      <li><strong>เปิดพร้อม Windows</strong> รุ่นตัวติดตั้งและรุ่น Microsoft Store จะเปิด SnaprKaps ให้เมื่อคุณเข้าสู่ระบบ ปิดได้ในตัวติดตั้ง ใน SnaprKaps หรือใน Windows</li>
+      <li><strong>บันทึกการทำงาน (log)</strong> SnaprKaps เขียนเวลาเปิด ปิด คำเตือน ข้อผิดพลาด การหยุดทำงาน และหนึ่งบรรทัดต่อวิดีโอที่อัดเสร็จ (ชนิด ขนาด และความยาว) ลงใน <code>%LOCALAPPDATA%\SnaprKaps\logs</code> ในเครื่องของคุณ ไม่เกินสามไฟล์ ไฟล์ละ 1&nbsp;MB ข้อผิดพลาดอาจมีชื่อไฟล์หรือโฟลเดอร์ ไม่มีภาพ และไม่ถูกส่งไปที่ใด</li>
+    </ul>
+    <h2>clipboard ของ Windows</h2>
+    <p>ภาพที่อยู่ใน clipboard เป็นความดูแลของ Windows ถ้าเปิดประวัติ clipboard (Win+V) หรือการซิงก์ข้ามเครื่องไว้ Windows อาจเก็บภาพไว้หรือซิงก์ไปเครื่องอื่นของคุณ คุณตั้งค่าส่วนนี้ได้ใน Windows</p>
+    <h2>การอัปเดต</h2>
+    <p>SnaprKaps ไม่เช็กอัปเดตเอง ตัวติดตั้งรุ่นใหม่อยู่ที่หน้า GitHub ของโครงการ ส่วนรุ่น Microsoft Store อัปเดตผ่าน Store</p>
+    <h2>เว็บไซต์นี้</h2>
+    <p>เว็บไม่ใช้คุกกี้และไม่มีระบบวิเคราะห์ผู้เข้าชม มีการจำภาษาที่คุณเลือกไว้ในเบราว์เซอร์ เว็บอยู่บน GitHub Pages ซึ่ง GitHub ระบุว่าบันทึกและเก็บ IP address ของผู้เข้าชมเพื่อความปลอดภัย (<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">เอกสารของ GitHub</a>) ฟอนต์โหลดจาก Google Fonts เบราว์เซอร์ของคุณจึงติดต่อเซิร์ฟเวอร์ของ Google</p>
+    <h2>การลบข้อมูล</h2>
+    <p>ลบโฟลเดอร์ <code>%APPDATA%\SnaprKaps</code> <code>%LOCALAPPDATA%\SnaprKaps</code> และภาพกับวิดีโอที่คุณบันทึกไว้ การถอนรุ่นตัวติดตั้งจะไม่ลบไฟล์เหล่านี้ ส่วนรุ่น Microsoft Store นั้น Windows อาจเก็บการตั้งค่าและ log ไว้ในโฟลเดอร์ของแอปเอง และลบโฟลเดอร์นั้นเมื่อคุณถอนแอป</p>
+    <h2>ติดต่อ</h2>
+    <p>เปิด issue บน <a href="https://github.com/intity01/SnaprKaps/issues">GitHub</a></p>
+  </article>
+  <p style="margin-top:32px"><a href="./"><span lang="en">Back to SnaprKaps</span><span lang="th">กลับหน้าหลัก</span></a></p>
+</main>
+</body>
+</html>

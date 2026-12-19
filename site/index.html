@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnaprKaps — a fast screenshot tool for Windows 11</title>
+<meta name="description" content="Press a key, drag, let go: the image is on the clipboard. A fast, offline screenshot tool for Windows 11.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;family=Instrument+Serif:ital@0;1&amp;family=Noto+Sans+Thai:wght@400;600&amp;family=Noto+Serif+Thai:wght@400&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="icon.svg" alt="">SnaprKaps</a>
+    <nav aria-label="Main">
+      <a href="#speed"><span lang="en">Speed</span><span lang="th">ความเร็ว</span></a>
+      <a href="#features"><span lang="en">Features</span><span lang="th">ฟีเจอร์</span></a>
+      <a href="#download"><span lang="en">Download</span><span lang="th">ดาวน์โหลด</span></a>
+      <div class="lang" role="group" aria-label="Language / ภาษา">
+        <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-set-lang="th" aria-pressed="false">ไทย</button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <div class="kicker">WINDOWS 11 · RUST</div>
+      <h1>
+        <span class="marks" style="display:inline-block"><span class="number">6.7 ms</span></span>
+        <span class="sub" lang="en">to your clipboard.</span>
+        <span class="sub" lang="th">ภาพถึง clipboard แล้ว</span>
+      </h1>
+      <p class="lead" lang="en">Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd>, drag, let go. The image is already on the clipboard. Then add arrows, numbered steps or blur if you want to.</p>
+      <p class="lead" lang="th">กด <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> ลาก แล้วปล่อย ภาพอยู่ใน clipboard ทันที จะเติมลูกศร เลขขั้น หรือเบลอข้อมูลต่อก็ได้</p>
+      <a class="button" href="#download"><span lang="en">Download</span><span lang="th">ดาวน์โหลด</span></a>
+      <div class="note" lang="en">Free and open source · release to clipboard, median of 20 runs on one 1920×1080 144&nbsp;Hz laptop</div>
+      <div class="note" lang="th">ฟรีและเปิดซอร์ส · เวลาจากปล่อยเมาส์ถึง clipboard ค่ากลาง 20 รอบ บนโน้ตบุ๊ก 1920×1080 144&nbsp;Hz เครื่องเดียว</div>
+    </div>
+    <div>
+      <div class="shot" role="img" aria-label="Illustration: a selection with crop marks on a window">
+        <div class="shot-bar"><i></i><i></i><i></i></div>
+        <div class="shot-body">
+          <div class="rule" style="width:45%"></div>
+          <div class="rule" style="width:80%"></div>
+          <div class="marks select">
+            <div class="rule" style="width:60%"></div>
+            <div class="rule" style="width:90%"></div>
+            <div class="rule" style="width:75%"></div>
+            <div class="rule" style="width:40%"></div>
+          </div>
+          <div class="rule" style="width:70%"></div>
+          <span class="size">640 × 212</span>
+        </div>
+      </div>
+      <div class="note"><span lang="en">Illustration, not a screenshot of the app.</span><span lang="th">ภาพประกอบ ไม่ใช่ภาพจากแอปจริง</span></div>
+    </div>
+  </div>
+
+  <section id="speed">
+    <div class="wrap race">
+      <h2><span lang="en">The race: hotkey to overlay</span><span lang="th">แข่งกัน: กดปุ่มลัดจนเห็นหน้าจับภาพ</span></h2>
+      <div class="track">
+        <strong style="color:var(--accent)">SnaprKaps — 4.3 ms</strong>
+        <span style="width:1.04%;background:var(--accent)"></span>
+      </div>
+      <div class="track">
+        <div>Windows Snipping Tool — 412.8 ms</div>
+        <span style="width:100%;background:#5c5a55"></span>
+      </div>
+      <p class="note" lang="en">Same benchmark, same synthetic key press and drag, same 1920×1080 144&nbsp;Hz laptop, median of 20 runs. Measured before the editor was added; the current build shows its overlay in 4.4&nbsp;ms. Your numbers will differ.</p>
+      <p class="note" lang="th">ตัววัดเดียวกัน การกดและลากแบบจำลองเดียวกัน โน้ตบุ๊ก 1920×1080 144&nbsp;Hz เครื่องเดียว ค่ากลาง 20 รอบ วัดก่อนเพิ่ม editor รุ่นปัจจุบันแสดงหน้าจับภาพใน 4.4&nbsp;ms ตัวเลขบนเครื่องคุณจะต่างออกไป</p>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2><span lang="en">Capture, mark, send.</span><span lang="th">จับ เขียน แล้วส่ง</span></h2>
+      <div class="features">
+        <article class="feature">
+          <h3><span lang="en">Drag, or just click</span><span lang="th">ลาก หรือคลิกก็พอ</span></h3>
+          <p lang="en">Drag across any monitor, or click a window. A bar at the top captures a screen, or an app's window even when other windows cover it. Or record any of them as MP4 or GIF.</p>
+          <p lang="th">ลากข้ามจอไหนก็ได้ หรือคลิกหน้าต่าง แถบด้านบนจับทั้งจอ หรือจับหน้าต่างของแอปแม้ถูกหน้าต่างอื่นบังอยู่ หรือจะอัดเป็นวิดีโอ MP4 หรือ GIF ก็ได้</p>
+          <div class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd></div>
+        </article>
+        <article class="feature">
+          <h3><span lang="en">Arrows, boxes, numbered steps</span><span lang="th">ลูกศร กรอบ และเลขขั้น</span></h3>
+          <p lang="en">Click the thumbnail to open the editor. Every shape stays editable, also after you copy. Save as PNG, JPG, PDF or WebP.</p>
+          <p lang="th">คลิกภาพย่อเพื่อเปิด editor ทุกรูปทรงยังแก้ได้แม้คัดลอกไปแล้ว บันทึกเป็น PNG, JPG, PDF หรือ WebP</p>
+          <div class="keys"><kbd>A</kbd><kbd>R</kbd><kbd>N</kbd><kbd>T</kbd></div>
+        </article>
+        <article class="feature">
+          <h3><span lang="en">Blur that stays blurred</span><span lang="th">เบลอแล้วเบลอเลย</span></h3>
+          <p lang="en">You choose the area. Blur and pixelate are baked into the exported pixels, so the hidden content cannot be recovered from the file.</p>
+          <p lang="th">คุณเลือกบริเวณเอง การเบลอและโมเสกถูกเขียนลงในพิกเซลของไฟล์ที่ส่งออก จึงกู้ข้อมูลที่ปิดไว้จากไฟล์ไม่ได้</p>
+          <div class="keys"><kbd>B</kbd><kbd>M</kbd></div>
+        </article>
+        <article class="feature">
+          <h3><span lang="en">Stays on your computer</span><span lang="th">อยู่ในเครื่องของคุณ</span></h3>
+          <p lang="en">SnaprKaps has no network code. Turn on auto-save and every capture is also written to a folder you choose. Frames with gradient or blurred backgrounds are there when you want them.</p>
+          <p lang="th">SnaprKaps ไม่มีโค้ดที่ใช้เครือข่าย เปิด auto-save แล้วทุกภาพจะถูกบันทึกลงโฟลเดอร์ที่คุณเลือกด้วย อยากใส่กรอบพื้นไล่สีหรือพื้นเบลอก็ทำได้</p>
+          <p><a href="privacy.html"><span lang="en">Read the privacy policy</span><span lang="th">อ่านนโยบายความเป็นส่วนตัว</span></a></p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap download">
+      <img src="icon.svg" alt="SnaprKaps mascot">
+      <div>
+        <h2><span lang="en">Almost ready.</span><span lang="th">ใกล้พร้อมแล้ว</span></h2>
+        <p lang="en">SnaprKaps is in early development and has no public release yet.</p>
+        <p lang="th">SnaprKaps ยังอยู่ในช่วงพัฒนา และยังไม่มีรุ่นที่เปิดให้ดาวน์โหลด</p>
+        <a class="button" data-download="store" aria-disabled="true"><span lang="en">Microsoft Store — coming soon</span><span lang="th">Microsoft Store — เร็วๆ นี้</span></a>
+        <a class="button" data-download="setup" aria-disabled="true"><span lang="en">Setup.exe — coming soon</span><span lang="th">Setup.exe — เร็วๆ นี้</span></a>
+        <div class="note">Windows 11 x64 · MIT OR Apache-2.0</div>
+        <p class="note"><a href="signing.html">Code signing policy</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap bar">
+    <span>SnaprKaps</span>
+    <nav aria-label="Footer">
+      <a href="privacy.html"><span lang="en">Privacy</span><span lang="th">ความเป็นส่วนตัว</span></a>
+      <a href="signing.html">Code signing policy</a>
+      <a href="https://github.com/intity01/SnaprKaps">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

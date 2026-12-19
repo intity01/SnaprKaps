@@ -195,8 +195,8 @@ an activity meter bar:
 - **Draw**: toggle live annotation mode to sketch directly on screen with **Pen**, **Arrow**,
   **Rect**, and a fading **Laser** pointer in 5 colours, plus **Undo** and **Clear**. Strokes are
   composited into the recorded frames without capturing the floating bar or border frame.
-- **Delivery**: recordings are saved to your recordings folder (`Pictures\SnaprKaps` by default, or
-  your configured auto-save folder) as `SnaprKaps_YYYY-MM-DD_HH-MM-SS.mp4` / `.gif`, copied to
+- **Delivery**: recordings are saved to your clips folder (`Videos\SnaprKaps` unless changed in
+  **Settings → Record**) as `SnaprKaps_YYYY-MM-DD_HH-MM-SS.mp4` / `.gif`, copied to
   the clipboard as a file drop (`CF_HDROP`) for direct pasting, and shown in a thumbnail toast
   (click to open in Explorer).
 
@@ -213,8 +213,8 @@ and adds the frame on Copy and Save.
 
 Each capture opens in its own window; several can be open at once. An image that fits the work
 area opens at 100% (one image pixel = one screen pixel) with the window fitted to it; a larger
-image opens fitted to the window. The toolbar shows icons with short labels (English or Thai
-matching your Windows language) in separated groups, with prominent **Copy** and **Save** buttons
+image opens fitted to the window. The toolbar shows icons with short labels
+in separated groups, with prominent **Copy** and **Save** buttons
 at the top right.
 
 | Key | Tool |
@@ -332,11 +332,11 @@ not slowed down. If a file cannot be written, SnaprKaps shows a warning and carr
 
 ### Updates, and what SnaprKaps writes
 
-`SnaprKaps.exe` has no network code (`tasks/check_offline.py` checks it) and sends nothing. When
-a separate `SnaprKaps-update.exe` sits next to it (installer version only), **Settings → About**
-shows **Check for updates**, which starts that program. SnaprKaps writes to disk only: the
-settings file, the start-with-Windows entry when you tick it, files you save, and auto-save
-files when it is on.
+`SnaprKaps.exe` has no network code (`tasks/check_offline.py` checks it) and sends nothing, so it
+does not look for updates: the Microsoft Store updates its version, and a new installer is on the
+Releases page. SnaprKaps writes to disk only: the settings file, the local log
+(`%LOCALAPPDATA%\SnaprKaps\logs`), the start-with-Windows entry when you tick it, files you save,
+recordings, and auto-save files when it is on.
 
 ## Build
 
@@ -347,6 +347,9 @@ Studio Build Tools ("Desktop development with C++").
 cargo build --release
 .\target\release\SnaprKaps.exe
 ```
+
+The installer, the Microsoft Store package and the release steps are in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Benchmark
 

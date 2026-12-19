@@ -3,6 +3,7 @@
   python tools/version.py show                          what a build of this commit calls itself
   python tools/version.py bump auto|patch|minor|major   raise it, and date the changelog
   python tools/version.py check                         fail when a change has no new version yet
+  python tools/version.py notes                         the changelog of this version, for the release page
 """
 import datetime
 import pathlib
@@ -94,6 +95,16 @@ def check():
     return 1 if problems else 0
 
 
+def notes():
+    version = re.escape(".".join(map(str, current())))
+    found = re.search(rf"(?ms)^## \[{version}\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", read(LOG))
+    if not found or not found[1].strip():
+        print("FAIL CHANGELOG.md says nothing about this version", file=sys.stderr)
+        return 1
+    print(found[1].strip())
+    return 0
+
+
 def bump(how):
     if how == "auto":
         todo = unreleased()
@@ -128,6 +139,10 @@ def main(args):
         return show()
     if args == ["check"]:
         return check()
+    if args == ["notes"]:
+        # Not the console's code page: the text goes into a file on the release runner.
+        sys.stdout.reconfigure(encoding="utf-8")
+        return notes()
     if len(args) == 2 and args[0] == "bump" and args[1] in ("auto", *NAMES.values()):
         return bump(args[1])
     print(__doc__)

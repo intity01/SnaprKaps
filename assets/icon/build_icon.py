@@ -9,6 +9,7 @@ import io
 import struct
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -84,9 +85,16 @@ def rasterize(svg, size, work):
                     f'height="{size}" style="display:block">', encoding="utf-8", newline="\n")
     png = work / f"{size}.png"
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                    f"--user-data-dir={work / 'profile'}", "--window-size=600,400",
+                    f"--user-data-dir={work / 'profile'}", f"--window-size={max(600, size)},{max(400, size)}",
                     "--default-background-color=00000000", f"--screenshot={png}", page.as_uri()],
                    check=True, capture_output=True)
+    # Edge may return before its other process has written the picture.
+    for _ in range(100):
+        try:
+            Image.open(png).load()
+            break
+        except OSError:
+            time.sleep(0.1)
     return Image.open(png).convert("RGBA").crop((0, 0, size, size))
 
 
