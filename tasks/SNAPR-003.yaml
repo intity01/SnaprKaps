@@ -105,7 +105,7 @@ constraints:
   - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัว snapr.exe (no telemetry, no update check); การตรวจอัปเดตอยู่ใน snapr-update.exe ของ SNAPR-006 เท่านั้น"
   - "เขียนดิสก์และระบบเฉพาะ: settings.toml ตาม R4, ค่าเปิดพร้อม Windows ตาม R5 เมื่อผู้ใช้ติ๊กเอง, Save ที่ผู้ใช้เลือก และ auto-save เมื่อเปิด"
   - "ทางเดิน capture→clipboard ห้ามช้าลง (R11, R12) และห้ามโหลด egui ก่อนเปิด editor หรือหน้าตั้งค่า/setup"
-  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "ห้ามแก้โฟลเดอร์ %USERPROFILE%/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
   - "logic ของกฎปุ่มลัด, การแก้ไฟล์ตั้งค่า, layout ของแถบ, การกรอง/เรียงรายการแอป และตัว render กรอบ อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
   - "ห้าม unwrap/panic นอก test (expect ได้)"
   - "Recordly เป็น AGPL-3.0: ยืมได้แค่แนวคิด ห้ามคัดลอกโค้ดหรือ asset; gradient และภาพตัวอย่างสร้างด้วยโค้ดของเราเอง"

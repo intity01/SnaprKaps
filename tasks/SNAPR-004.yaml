@@ -86,7 +86,7 @@ constraints:
   - "ไม่มีการส่งข้อมูลออกเครือข่ายจากตัวแอป"
   - "เขียนดิสก์เฉพาะ: Save ที่ผู้ใช้เลือก, auto-save เมื่อเปิด; ไฟล์ตั้งค่ายังอ่านอย่างเดียว"
   - "ทางเดิน capture→clipboard ห้ามช้าลง (ตัดสินจากสิ่งที่ผู้ใช้เห็น: เฟรมแรกที่ composite และ clipboard) และห้ามโหลด egui ก่อนเปิด editor"
-  - "ห้ามแก้โฟลเดอร์ C:/Users/Intity01/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
+  - "ห้ามแก้โฟลเดอร์ %USERPROFILE%/Desktop/phantom-kit; ใช้ผ่าน git dependency ที่ล็อก rev เท่านั้น"
   - "logic ของรูปทรง การเลือก ซูม/พิกัด และ encoder อยู่ใน crate ที่ forbid(unsafe_code) และทดสอบได้โดยไม่มีหน้าต่าง"
   - "ห้าม unwrap/panic นอก test (expect ได้)"
 

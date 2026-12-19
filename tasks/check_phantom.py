@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 REV = "a0edd06038872ec76bbe8215c557727c7fd456cb"
-LOCAL = Path(r"C:\Users\Intity01\Desktop\phantom-kit")
+LOCAL = Path.home() / "Desktop" / "phantom-kit"
 ROOT = Path(__file__).resolve().parent.parent
 
 problems = []

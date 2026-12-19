@@ -1,6 +1,6 @@
 # SNAPR-006 สัมภาษณ์: ขึ้น Microsoft Store และ Thaiware แบบที่ทำกับ PhitPup (2026-11-24)
 
-ต้นแบบ (อ่านอย่างเดียว ไม่แก้): `C:\Users\Intity01\Documents\Pitpup` —
+ต้นแบบ (อ่านอย่างเดียว ไม่แก้): `%USERPROFILE%\Documents\Pitpup` —
 `microsoft-store.md`, `microsoft-store-listing.md`, `thaiware-submission.md`, `signpath-application.md`,
 `msix/AppxManifest.xml`, `installer/phitpup.iss`, `.github/workflows/release.yml`, `xtask/src/main.rs` (msix),
 `site/privacy.html`, `site/signing.html`
