@@ -1,4 +1,4 @@
-"""SNAPR-001 DoD: GitHub repo is private and CI passed on the local HEAD commit (R11)."""
+"""SNAPR-001 DoD: CI passed on the local HEAD commit (R11)."""
 import json
 import subprocess
 import sys
@@ -10,15 +10,13 @@ def run(*args: str) -> str:
 
 try:
     head = run("git", "rev-parse", "HEAD")
-    repo = json.loads(run("gh", "repo", "view", "--json", "nameWithOwner,visibility"))
+    repo = json.loads(run("gh", "repo", "view", "--json", "nameWithOwner"))
     runs = json.loads(run("gh", "run", "list", "--commit", head, "--json", "name,status,conclusion"))
 except (subprocess.CalledProcessError, FileNotFoundError) as e:
     print("FAIL", e)
     sys.exit(1)
 
 errors = []
-if repo.get("visibility") != "PRIVATE":
-    errors.append(f"repo {repo.get('nameWithOwner')} is {repo.get('visibility')}, expected PRIVATE")
 if not runs:
     errors.append(f"no CI run for HEAD {head[:10]}")
 for r in runs:

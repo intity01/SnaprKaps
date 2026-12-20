@@ -36,16 +36,14 @@ WM_LBUTTONUP
 clear the overlay frame, trim the working set
 ```
 
-\* ~9 ms: SnaprKaps's own trace, hotkey to the first overlay frame composited (median 9.4 ms in
-`tasks/SNAPR-002.evidence/bench-docs.json`). ~7 ms: release to clipboard seen from outside
-(median 6.7 ms, same file). ~85 ms: measured in SNAPR-001 (`tasks/SNAPR-001.log.md`), the first
+\* ~9 ms: SnaprKaps's own trace, hotkey to the first overlay frame composited (median 9.4 ms). ~7 ms: release to clipboard seen from outside
+(median 6.7 ms, same run). ~85 ms: measured in SNAPR-001, the first
 capture's startup cost if it ran in front of the overlay, which is why the overlay goes up first.
 
 Idle cost of being instant: the Direct3D device and the overlay's swap chain and Direct2D
 context stay alive between captures. The working set is trimmed to ~3 MB, but the private
 commit is ~133 MB, mostly GPU driver allocations. Creating them on demand instead would
-add the device creation to a capture: about 191 ms for the first device in a process
-(`tasks/SNAPR-002.evidence/device-time.txt`).
+add the device creation to a capture: about 191 ms for the first device in a process.
 
 Two decisions make the overlay instant:
 
@@ -101,8 +99,7 @@ shape is being dragged, egui draws a live preview on top of the last canvas inst
 GPU the canvas is 512-pixel tiles, each its own texture with a 1-pixel border from its
 neighbours (no seams with bilinear filtering); a change replaces only the tiles it touches.
 `egui-directx11` 0.8 cannot update part of a colour texture (its partial path handles only
-the font atlas and hits `unreachable!`, which aborts SnaprKaps; source excerpt in
-`tasks/SNAPR-002.evidence/egui-directx11-update-partial.txt`), so whole tiles are replaced
+the font atlas and hits `unreachable!`, which aborts SnaprKaps), so whole tiles are replaced
 instead. When the last editor closes, the device context is cleared and flushed so the driver
 frees the closed windows' textures and swap chains at once.
 
@@ -127,8 +124,7 @@ flag. It works in physical pixels, so at 100% one image pixel is one screen pixe
 image's corner sits on a whole pixel. The coordinate conversion has unit tests and every tool
 goes through it, so shapes land correctly at any zoom. `snaprkaps-editor::nav` turns the wheel,
 Space+drag and middle- or right-button drag into zoom changes. Zooming and panning only move
-the canvas tiles; nothing is drawn or uploaded again (at most 0.75 ms of work per frame,
-`tasks/SNAPR-004.evidence/zoom-pan.txt`). The exported image is never affected by zoom.
+the canvas tiles; nothing is drawn or uploaded again (at most 0.75 ms of work per frame). The exported image is never affected by zoom.
 
 **File types.** `snaprkaps-annotate::formats` writes PNG, JPG (quality 90), PDF and WebP
 (lossless). PNG uses the `png` crate; JPG and WebP come from the `image` crate with only those
@@ -140,7 +136,7 @@ file and renames it, so a failed write leaves no half file.
 
 **The swap chain is blt model.** With a flip-model swap chain, a real button-held drag made DWM
 switch the window between composition and an overlay plane every few frames, and `Present`
-stalled after each switch (ETW trace, `tasks/SNAPR-004.log.md`). Strokes took 21–35 ms at worst
+stalled after each switch (seen in an ETW trace). Strokes took 21–35 ms at worst
 in `pen_stall --real`. A blt-model window (`DXGI_SWAP_EFFECT_DISCARD`, `snaprkaps-editor/src/gfx.rs`)
 is always composed, so it cannot switch; the worst stroke fell to 9.8 ms. The cost is one copy
 of the back buffer per frame. The overlay keeps its own flip-sequential chain, which does not
@@ -150,8 +146,7 @@ show the problem.
 
 The contract set a first-frame budget of 150 ms after a toast click, with the editor loaded
 lazily. A spike measured egui on our own Win32 window with `egui-directx11` (release build,
-1600×900 window, 1920×1080 texture, 10 fresh processes per row;
-`tasks/SNAPR-002.evidence/spike-cold-frame.txt`):
+1600×900 window, 1920×1080 texture, 10 fresh processes per row):
 
 | Process state before the first editor | First editor, median / max | Second editor, median / max |
 | --- | --- | --- |
@@ -160,10 +155,10 @@ lazily. A spike measured egui on our own Win32 window with `egui-directx11` (rel
 
 The device itself was not counted there. Creating the first D3D11 device in a process takes
 about 191 ms, a second one about 17 ms (medians of 8 fresh processes,
-`examples/device_time.rs` in `snaprkaps-capture`, `tasks/SNAPR-002.evidence/device-time.txt`). SnaprKaps already has its capture device, so the editor's own device costs the
+`examples/device_time.rs` in `snaprkaps-capture`). SnaprKaps already has its capture device, so the editor's own device costs the
 smaller figure. In the real app, `snaprkaps-bench --scenario all` measured the toast click to the first editor
-frame (first window of the process, and later windows); the current numbers are in the README
-(`tasks/SNAPR-004.evidence/bench-docs.json`); `examples/cycles.rs` in `snaprkaps-editor` opens and closes editors
+frame (first window of the process, and later windows); the current numbers are in
+[benchmarks](benchmarks/README.md); `examples/cycles.rs` in `snaprkaps-editor` opens and closes editors
 without input to measure first frames and memory.
 
 Rejected without measuring: `eframe`/`winit` (brings its own event loop; SnaprKaps already runs a
@@ -321,7 +316,7 @@ virtual screen that no monitor covers are captured as black.
 overlay window, drags, and times the release until `WM_CLIPBOARDUPDATE`. It does the same for
 the Snipping Tool with Win+Shift+S, so both are measured from outside in the same way. SnaprKaps's
 own trace adds the time until the first overlay frame is composited and the drawing work per
-frame. See the README for current numbers.
+frame. See [benchmarks](benchmarks/README.md) for current numbers.
 
 With `--scenario all` it also measures, from outside, release → toast visible; and from the
 trace, the toast click → first editor frame shown (the first window of the process and the

@@ -10,3 +10,28 @@ tasks/*.snapshot/
 .verify/
 # Claude account relay (local handoff, never commit)
 .claude/relay/
+
+# Working notes and task contracts stay on the maintainer's computer
+tasks/SNAPR-*
+tasks/QUESTIONS.md
+tasks/CONSTITUTION.md
+tasks/*.findings.md
+tasks/learnings/
+
+# Promotion material: large, made elsewhere
+docs/demo-video/
+docs/store-showcase/
+docs/topic-post/
+
+# Secrets, logs and recordings
+.env
+.env.*
+*.pem
+*.pfx
+*.p12
+*.key
+*.log
+*.mp4
+*.mov
+*.mkv
+*.wav
