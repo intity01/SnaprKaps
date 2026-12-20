@@ -7,6 +7,11 @@ image is already on the clipboard. Everything happens on your PC: SnaprKaps has 
 and no telemetry.
 
 <p align="center">
+  <img src="docs/assets/editor.png" width="860"
+       alt="The editor: a screenshot with an arrow, a box, a note, a numbered step and two names made unreadable">
+</p>
+
+<p align="center">
   <img src="docs/assets/settings-capture.png" width="49%" alt="Settings, Capture tab: a live picture of the capture bar, its options and the pinned apps">
   <img src="docs/assets/settings-record.png" width="49%" alt="Settings, Record tab: clip size, frame rates, countdown, sound and the clips folder">
 </p>
