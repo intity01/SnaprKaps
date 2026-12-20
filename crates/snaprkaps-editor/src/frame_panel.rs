@@ -205,6 +205,8 @@ pub fn ensure_rendered(
         v.framing
             .preview
             .update(ctx, revision, &v.framing.style, &framed);
+        // It goes on screen at the start of a frame.
+        ctx.request_repaint();
     }
 }
 

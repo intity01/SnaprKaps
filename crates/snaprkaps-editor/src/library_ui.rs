@@ -77,12 +77,15 @@ pub fn show(
             draw_header(ui, host, items.len(), st, thai, &mut act);
             ui.add_space(10.0);
             draw_filters(ui, st, thai);
-            if let Some((msg, is_err, _)) = &st.status {
-                ui.add_space(6.0);
-                let col = if *is_err { tokens::WARN } else { tokens::OK };
-                ui.label(RichText::new(msg).small().color(col));
-            }
-            ui.add_space(12.0);
+            // The message has a place of its own, so the cards do not jump when it comes and goes.
+            let place = egui::vec2(ui.available_width(), 24.0);
+            ui.allocate_ui_with_layout(place, Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_size(place);
+                if let Some((msg, is_err, _)) = &st.status {
+                    let col = if *is_err { tokens::WARN } else { tokens::OK };
+                    ui.add(egui::Label::new(RichText::new(msg).small().color(col)).truncate());
+                }
+            });
             let now = SystemTime::now();
             let visible = filter_and_sort(items, &st.query, st.kind, st.range, st.sort, now);
             if visible.is_empty() {

@@ -27,6 +27,8 @@ pub struct OutputPreview {
     pub zoom: Zoom,
     pub pan: Option<PointerButton>,
     full: Option<FullCache>,
+    /// The result after a change, waiting for [`OutputPreview::show_next`].
+    next: Option<FullCache>,
     /// How many results were rendered.
     made: u64,
 }
@@ -38,6 +40,7 @@ impl OutputPreview {
             zoom: Zoom::new((1, 1)),
             pan: None,
             full: None,
+            next: None,
             made: 0,
         }
     }
@@ -49,16 +52,19 @@ impl OutputPreview {
     pub fn exit(&mut self) {
         self.inspecting = false;
         self.pan = None;
-        self.full = None;
+        (self.full, self.next) = (None, None);
     }
 
     pub fn is_stale(&self, revision: u64, style: &FrameSettings) -> bool {
-        match &self.full {
+        match self.next.as_ref().or(self.full.as_ref()) {
             None => true,
             Some(c) => c.revision != revision || c.style != *style,
         }
     }
 
+    /// Keeps a new result for [`OutputPreview::show_next`]. The one on screen stays as it is: its
+    /// textures may already be part of the frame being drawn, and dropping them then makes the
+    /// graphics card paint those tiles with whatever texture it used last.
     pub fn update(
         &mut self,
         ctx: &egui::Context,
@@ -66,17 +72,22 @@ impl OutputPreview {
         style: &FrameSettings,
         img: &Image,
     ) {
-        let new_size = (img.width, img.height);
-        self.sync_zoom_for_size(new_size);
-        let tiles = Tiles::from_image(ctx, img);
-        self.made += 1;
-        self.full = Some(FullCache {
+        self.next = Some(FullCache {
             revision,
             style: style.clone(),
-            size: new_size,
-            tiles,
+            size: (img.width, img.height),
+            tiles: Tiles::from_image(ctx, img),
             small: frame_preview::shrunk(img, SMALL),
         });
+    }
+
+    /// Puts the newest result on screen. Call before anything of it is painted.
+    pub fn show_next(&mut self) {
+        if let Some(next) = self.next.take() {
+            self.sync_zoom_for_size(next.size);
+            self.made += 1;
+            self.full = Some(next);
+        }
     }
 
     fn sync_zoom_for_size(&mut self, new_size: (u32, u32)) {
@@ -130,6 +141,7 @@ pub fn enter(v: &mut View) {
 /// Shows the result on the whole canvas; `room` is the part no bar covers.
 pub fn show(v: &mut View, ui: &mut egui::Ui, room: egui::Rect) {
     frame_panel::ensure_rendered(v, ui.ctx(), false, false, true);
+    v.framing.preview.show_next();
     let avail = ui.available_rect_before_wrap();
     let ppp = ui.ctx().pixels_per_point();
     v.viewport = nav::viewport(room, ppp);
