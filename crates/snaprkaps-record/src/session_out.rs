@@ -92,6 +92,31 @@ impl Output {
         }
     }
 
+    /// The file takes captured pictures as they are, only in other colours (MP4, not shrunk).
+    pub fn takes_nv12(&self) -> bool {
+        matches!(self.enc, Encoder::Mp4(_)) && self.scaler.is_none()
+    }
+
+    /// Like [`Self::write_video`], with a picture that `make` fills in as NV12. `Ok(false)` = it
+    /// could not, and nothing was written. Only when [`Self::takes_nv12`].
+    pub fn write_nv12(
+        &mut self,
+        make: impl FnOnce(&mut Vec<u8>) -> bool,
+        slot: u64,
+    ) -> Result<bool, String> {
+        let dur = slot_pts_100ns(1, self.fps);
+        let at = slot_pts_100ns(slot, self.fps);
+        match &mut self.enc {
+            Encoder::Mp4(m) => {
+                if !make(m.nv12_buf()) {
+                    return Ok(false);
+                }
+                m.write_same(at, dur).map(|()| true)
+            }
+            Encoder::Gif(_) => Ok(false),
+        }
+    }
+
     pub fn mp4(&mut self) -> Option<&mut Mp4Encoder> {
         match &mut self.enc {
             Encoder::Mp4(m) => Some(m),

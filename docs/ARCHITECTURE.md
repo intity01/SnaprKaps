@@ -250,8 +250,9 @@ Setup overlay (snaprkaps-app::rec)
   ▼ Record
 snaprkaps-record::Recorder worker thread
   ├─ Video: WGC Direct3D11CaptureFramePool (monitor crop or CreateForWindow)
-  │         -> D3D11 staging readback (BGRA) + InkBoard (tiny-skia) compositing
-  │         ├─ MP4: BT.601 limited-range BGRA -> NV12 -> Media Foundation IMFSinkWriter (H.264)
+  │         ├─ MP4, no ink, not shrunk: two shaders make NV12 on the capturing card -> readback
+  │         ├─ otherwise: D3D11 staging readback (BGRA) + InkBoard (tiny-skia) compositing
+  │         ├─ MP4: NV12 (BT.709 for HD, else BT.601) -> Media Foundation IMFSinkWriter (H.264)
   │         └─ GIF: downscale > 1280 px -> 5-bit median-cut palette + LZW + delta bbox patches
   └─ Audio (MP4): WASAPI shared-mode eRender loopback + eCapture mic (selected or default endpoint)
                   -> decode F32/I16 -> linear resample 48 kHz stereo -> mic RMS + mute silence

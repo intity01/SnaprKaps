@@ -21,6 +21,7 @@ mod mp4_open;
 mod mp4_rate;
 mod mp4_types;
 pub mod nv12;
+mod nv12_gpu;
 mod priority;
 mod record_size;
 pub mod scale;

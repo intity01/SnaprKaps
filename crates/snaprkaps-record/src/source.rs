@@ -1,5 +1,7 @@
 //! Continuous WGC frame source (Monitor/Region or Window) into a reusable BGRA staging buffer.
 
+#[path = "source_copy.rs"]
+mod copy;
 #[path = "source_d3d.rs"]
 mod d3d;
 
@@ -14,16 +16,14 @@ use windows::Graphics::Capture::{
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Direct3D11::{ID3D11Texture2D, D3D11_TEXTURE2D_DESC};
-use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
+use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
-use windows_core::Interface;
 
 use crate::frame_store::{FrameStore, KEPT_FRAMES};
 use crate::model::RecordTarget;
-use crate::scale::fit_bgra_letterbox;
+use crate::nv12_gpu::Nv12Gpu;
 pub use d3d::qpc_now_100ns;
-use d3d::{create_staging, open_capture_item, readback_box};
+use d3d::{create_staging, open_capture_item};
 
 /// Capture buffers: the frames kept plus one free for Windows to draw into.
 const POOL_BUFFERS: i32 = KEPT_FRAMES as i32 + 1;
@@ -33,6 +33,17 @@ pub enum PollStatus {
     NewFrame,
     Unchanged,
     TargetClosed,
+}
+
+/// Where the newest picture is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// In the buffer given to the last poll.
+    Buffer,
+    /// Only on the graphics card.
+    Card,
+    /// On the card, and fetched into the buffer too.
+    Both,
 }
 
 pub struct CaptureSource {
@@ -48,6 +59,9 @@ pub struct CaptureSource {
     staging_w: u32,
     staging_h: u32,
     src_scratch: Vec<u8>,
+    /// Set once the pictures may stay on the graphics card.
+    convert: Option<Nv12Gpu>,
+    held: Held,
     crop_x: u32,
     crop_y: u32,
     pub width: u32,
@@ -102,6 +116,8 @@ impl CaptureSource {
             staging_w: w,
             staging_h: h,
             src_scratch: Vec::new(),
+            convert: None,
+            held: Held::Buffer,
             crop_x,
             crop_y,
             width: w,
@@ -134,7 +150,8 @@ impl CaptureSource {
         self.poll_nearest(out_bgra, i64::MAX)
     }
 
-    /// Copy the frame drawn closest to `target` (`qpc_now_100ns` clock) into `out_bgra`.
+    /// Copy the frame drawn closest to `target` (`qpc_now_100ns` clock) into `out_bgra`, or keep it
+    /// on the card after [`Self::convert_on_card`].
     pub fn poll_nearest(&mut self, out_bgra: &mut [u8], target: i64) -> Result<PollStatus, String> {
         if let Some(hwnd) = self.window_hwnd {
             // SAFETY: live window handle validity & minimized state check.
@@ -193,98 +210,6 @@ impl CaptureSource {
         for frame in all {
             let _ = frame.Close();
         }
-    }
-
-    fn ensure_staging(&mut self, w: u32, h: u32) -> Result<(), String> {
-        if self.staging_w != w || self.staging_h != h {
-            self.staging = create_staging(&self.gpu, w, h)?;
-            self.staging_w = w;
-            self.staging_h = h;
-        }
-        Ok(())
-    }
-
-    fn copy_frame_to_buf(
-        &mut self,
-        frame: &Direct3D11CaptureFrame,
-        content: SizeInt32,
-        out_bgra: &mut [u8],
-    ) -> Result<(), String> {
-        let access: IDirect3DDxgiInterfaceAccess = frame
-            .Surface()
-            .and_then(|s| s.cast())
-            .map_err(|e| format!("surface cast: {e}"))?;
-        // SAFETY: surface belongs to `self.gpu.device`.
-        let src_tex: ID3D11Texture2D =
-            unsafe { access.GetInterface() }.map_err(|e| format!("GetInterface: {e}"))?;
-        let mut held = D3D11_TEXTURE2D_DESC::default();
-        // SAFETY: querying live texture dimensions.
-        unsafe { src_tex.GetDesc(&mut held) };
-
-        if self.window_hwnd.is_some() {
-            let valid_w = (content.Width.max(0) as u32).min(held.Width);
-            let valid_h = (content.Height.max(0) as u32).min(held.Height);
-            if valid_w == 0 || valid_h == 0 {
-                return Ok(());
-            }
-            self.ensure_staging(valid_w, valid_h)?;
-            if valid_w == self.width && valid_h == self.height {
-                return readback_box(
-                    &self.gpu,
-                    &self.staging,
-                    &src_tex,
-                    0,
-                    0,
-                    valid_w,
-                    valid_h,
-                    self.width,
-                    self.height,
-                    out_bgra,
-                );
-            }
-            let need = valid_w as usize * valid_h as usize * 4;
-            if self.src_scratch.len() != need {
-                self.src_scratch.resize(need, 0);
-            }
-            readback_box(
-                &self.gpu,
-                &self.staging,
-                &src_tex,
-                0,
-                0,
-                valid_w,
-                valid_h,
-                valid_w,
-                valid_h,
-                &mut self.src_scratch,
-            )?;
-            fit_bgra_letterbox(
-                &self.src_scratch,
-                valid_w,
-                valid_h,
-                out_bgra,
-                self.width,
-                self.height,
-            );
-            return Ok(());
-        }
-
-        let avail_w = held.Width.saturating_sub(self.crop_x);
-        let avail_h = held.Height.saturating_sub(self.crop_y);
-        let copy_w = self.width.min(avail_w);
-        let copy_h = self.height.min(avail_h);
-        readback_box(
-            &self.gpu,
-            &self.staging,
-            &src_tex,
-            self.crop_x,
-            self.crop_y,
-            copy_w,
-            copy_h,
-            self.width,
-            self.height,
-            out_bgra,
-        )
     }
 }
 

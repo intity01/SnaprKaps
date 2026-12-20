@@ -60,6 +60,9 @@ pub(crate) fn run_worker(
             return Err(e);
         }
     };
+    if out.takes_nv12() {
+        source.convert_on_card();
+    }
     let mut clock = FrameClock::new(fps);
     let ink = (ink, ink_t0);
     let ended = record(
@@ -177,15 +180,22 @@ fn record(
             PollStatus::Unchanged => {}
             PollStatus::TargetClosed => break,
         }
-        let inked = composite_frame(&raw_bgra, &mut comp_bgra, w, h, ink, ink_t0);
+        let inked = has_ink(ink, ink_t0);
         // Ink moves and fades by itself; when it is gone the picture below has to come back.
         changed |= inked || had_ink;
         had_ink = inked;
-        let picture = if inked { &comp_bgra } else { &raw_bgra };
-        out.write_video(
-            std::mem::take(&mut changed).then_some(picture.as_slice()),
-            slot,
-        )?;
+        if !std::mem::take(&mut changed) {
+            out.write_video(None, slot)?;
+        } else if inked || !out.write_nv12(|nv12| source.nv12(nv12), slot)? {
+            source.fetch(&mut raw_bgra)?;
+            let picture = if inked {
+                add_ink(&raw_bgra, &mut comp_bgra, (w, h), ink, ink_t0);
+                &comp_bgra
+            } else {
+                &raw_bgra
+            };
+            out.write_video(Some(picture), slot)?;
+        }
         if let (Some(a), Some(m)) = (&mut audio, out.mp4()) {
             write_audio(a, m, ctrl, active_ns)?;
         }
@@ -218,30 +228,26 @@ fn write_audio(
     Ok(())
 }
 
-/// Puts the ink over `raw` into `comp`; `false` = there is none, and `comp` was not touched.
-fn composite_frame(
+/// There is ink to draw; laser trails that have faded out are forgotten.
+fn has_ink(ink: &Mutex<InkBoard>, ink_t0: Instant) -> bool {
+    let now = ink_t0.elapsed().as_millis() as u64;
+    ink.lock().is_ok_and(|mut b| {
+        b.prune_laser(now);
+        b.has_content()
+    })
+}
+
+/// Puts the ink over `raw` into `comp`.
+fn add_ink(
     raw: &[u8],
     comp: &mut Vec<u8>,
-    w: u32,
-    h: u32,
+    (w, h): (u32, u32),
     ink: &Mutex<InkBoard>,
     ink_t0: Instant,
-) -> bool {
-    let ink_now = ink_t0.elapsed().as_millis() as u64;
-    let has_ink = ink
-        .lock()
-        .map(|mut b| {
-            b.prune_laser(ink_now);
-            b.has_content()
-        })
-        .unwrap_or(false);
-    if !has_ink {
-        return false;
-    }
+) {
     comp.resize(raw.len(), 0);
     comp.copy_from_slice(raw);
     if let Ok(b) = ink.lock() {
-        b.composite_onto_bgra(comp, w, h, ink_now);
+        b.composite_onto_bgra(comp, w, h, ink_t0.elapsed().as_millis() as u64);
     }
-    true
 }

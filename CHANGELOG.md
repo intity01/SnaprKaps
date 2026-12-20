@@ -13,7 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   graphics card with a video encoder; without one the files are as they were.
 - Colours in MP4 files match the screen: greens and reds used to come out slightly off in HD.
 - Recording, and GIF most of all, takes less processor time. Frames that did not change are no
-  longer converted again.
+  longer converted again, and the graphics card does the colour conversion of MP4 files while
+  nothing is drawn on the screen and the clip is not made smaller.
 
 ### Fixed
 

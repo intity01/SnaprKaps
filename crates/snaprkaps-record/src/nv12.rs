@@ -2,10 +2,17 @@
 //! for the compiler to turn into vector code.
 
 /// How much red, green and blue go into brightness and the two colour values, in 1/256.
-struct Matrix {
+pub(crate) struct Matrix {
     y: [u32; 3],
     cb: [i32; 3],
     cr: [i32; 3],
+}
+
+impl Matrix {
+    /// As `shaders/nv12.hlsl` takes it: rows of four.
+    pub(crate) fn for_shader(&self) -> [[i32; 4]; 3] {
+        [self.y.map(|v| v as i32), self.cb, self.cr].map(|[r, g, b]| [r, g, b, 0])
+    }
 }
 
 const BT601: Matrix = Matrix {
@@ -18,6 +25,20 @@ const BT709: Matrix = Matrix {
     cb: [-26, -86, 112],
     cr: [112, -102, -10],
 };
+
+/// The encoders leave out which colours the numbers stand for, so players go by the size of the
+/// video: BT.709 for HD, BT.601 for anything smaller.
+pub(crate) fn matrix_for(w: u32, h: u32) -> &'static Matrix {
+    if is_hd(w, h) {
+        &BT709
+    } else {
+        &BT601
+    }
+}
+
+fn is_hd(w: u32, h: u32) -> bool {
+    w >= 1280 || h > 576
+}
 
 /// Red, green and blue of one pixel.
 fn rgb(px: &[u8; 4]) -> [u32; 3] {
@@ -40,10 +61,9 @@ fn groups_mut<T, const N: usize>(items: &mut [T]) -> &mut [[T; N]] {
 
 /// Converts top-down `bgra` (`w * h * 4` bytes, even `w` and `h`) into planar NV12 (`w * h * 3 / 2` bytes).
 ///
-/// The encoders leave out which colours the numbers stand for, so players go by the size of the
-/// video: BT.709 for HD, BT.601 for anything smaller.
+/// Colours as in [`matrix_for`].
 pub fn bgra_to_nv12(bgra: &[u8], w: u32, h: u32, out: &mut Vec<u8>) {
-    if w >= 1280 || h > 576 {
+    if is_hd(w, h) {
         convert(bgra, w, h, out, &BT709);
     } else {
         convert(bgra, w, h, out, &BT601);

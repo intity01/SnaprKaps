@@ -87,6 +87,11 @@ impl Mp4Encoder {
         self.write_same(pts_100ns, dur_100ns)
     }
 
+    /// The picture [`Self::write_same`] writes, to be filled by someone who already has NV12.
+    pub(crate) fn nv12_buf(&mut self) -> &mut Vec<u8> {
+        &mut self.nv12_buf
+    }
+
     /// Writes the last picture once more, without converting it again.
     pub fn write_same(&mut self, pts_100ns: i64, dur_100ns: i64) -> Result<(), String> {
         let Opened {
