@@ -84,16 +84,6 @@ impl Hotkey {
         }
     }
 
-    pub const fn ctrl_shift(ch: u8) -> Self {
-        Self {
-            ctrl: true,
-            alt: false,
-            shift: true,
-            win: false,
-            vk: ch as u32,
-        }
-    }
-
     pub const fn plain(vk: u32) -> Self {
         Self {
             ctrl: false,

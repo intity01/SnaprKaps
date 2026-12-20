@@ -250,10 +250,6 @@ impl Overlay {
         window::take_events();
     }
 
-    pub fn release_gpu(&mut self) {
-        self.renderer = None;
-    }
-
     pub fn stats(&self) -> FrameStats {
         self.stats
     }

@@ -14,6 +14,7 @@ use super::bar_win::CMD_FRAME_CHANGED;
 use super::frame_geom::{apply_drag, frame_outer_rect, hit_frame_handle, DragHandle};
 use super::frame_paint::paint_frame_pixels;
 use super::layered::upload_bgra;
+use super::win_util::set_click_through;
 
 struct FrameState {
     hwnd: HWND,
@@ -107,25 +108,7 @@ impl RecFrameWin {
     }
 
     pub fn set_interactive(&mut self, on: bool, color_bgr: u32) {
-        // SAFETY: toggling WS_EX_TRANSPARENT on our own window.
-        unsafe {
-            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
-            let next = if on {
-                ex & !(WS_EX_TRANSPARENT.0 as isize)
-            } else {
-                ex | (WS_EX_TRANSPARENT.0 as isize)
-            };
-            let _ = SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, next);
-            let _ = SetWindowPos(
-                self.hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            );
-        }
+        set_click_through(self.hwnd, !on);
         FRAME.with(|f| {
             if let Some(st) = f.borrow_mut().as_mut() {
                 st.interactive = on;
