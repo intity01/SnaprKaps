@@ -95,7 +95,9 @@ impl CaptureSource {
             if valid_w == 0 || valid_h == 0 {
                 return Ok(());
             }
-            let same = valid_w == self.width && valid_h == self.height;
+            // Videos have even sizes: an odd window loses its last row or column. Scaling it to
+            // fit instead would blur all of it.
+            let same = (valid_w & !1, valid_h & !1) == (self.width, self.height);
             if same && self.keep_on_card(&src_tex) {
                 return Ok(());
             }
@@ -107,8 +109,8 @@ impl CaptureSource {
                     &src_tex,
                     0,
                     0,
-                    valid_w,
-                    valid_h,
+                    self.width,
+                    self.height,
                     self.width,
                     self.height,
                     out_bgra,

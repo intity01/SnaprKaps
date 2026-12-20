@@ -82,6 +82,7 @@ impl CaptureSource {
         } = open_capture_item(target)?;
 
         let size = item.Size().map_err(|e| format!("Size: {e}"))?;
+        let size = window_hwnd.map_or(size, |hwnd| d3d::room_to_grow(hwnd, size));
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
             &gpu.winrt,
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
@@ -186,8 +187,9 @@ impl CaptureSource {
         }
         let copy_res = self.copy_frame_to_buf(&frame, content, out_bgra);
         let _ = frame.Close();
+        // Only a window that moved to a larger screen gets here.
         if self.window_hwnd.is_some()
-            && (content.Width != self.pool_size.Width || content.Height != self.pool_size.Height)
+            && (content.Width > self.pool_size.Width || content.Height > self.pool_size.Height)
         {
             let _ = self.pool.Recreate(
                 &self.gpu.winrt,
@@ -220,3 +222,7 @@ impl Drop for CaptureSource {
         let _ = self.pool.Close();
     }
 }
+
+#[cfg(test)]
+#[path = "source_tests.rs"]
+mod tests;

@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   sound or the microphone could not be recorded; the clip used to be silent without a word.
 - The second click of a double click on **Stop** no longer presses a button of the bar that follows.
 - Buttons of the recording bar are not cut off while the bar grows from GIF to MP4.
+- Recording a window is sharp whatever its size. A window an odd number of pixels wide or high used
+  to come out slightly blurred.
+- A window that grows while it is recorded is shown whole at once. Part of it used to be missing
+  until something in the window moved.
 - Changing the Frame options in the editor no longer flashes white bands over the picture.
 - Cards in the library keep their tops level, and the cards stay in place when a message shows.
 
