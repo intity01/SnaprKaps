@@ -175,29 +175,35 @@ pub struct AudioMixer {
 
 type Slot = Option<(WasapiStream, VecDeque<f32>)>;
 
-/// Opens one source; what went wrong goes to `why`. `true` = asked for, but not there.
-fn open_stream(wanted: bool, loopback: bool, id: Option<&str>, why: &mut String) -> (Slot, bool) {
-    if !wanted {
-        return (None, false);
-    }
-    match WasapiStream::open(loopback, id) {
-        Ok(stream) => (Some((stream, VecDeque::new())), false),
-        Err(e) => {
-            *why = e;
-            (None, true)
-        }
-    }
-}
-
 impl AudioMixer {
     /// The sources that open, and those that do not.
     pub fn open(
         cfg: AudioConfig,
         devs: &AudioDeviceSelection,
     ) -> (Option<Self>, Option<LostSound>) {
+        Self::open_with(cfg, devs, WasapiStream::open)
+    }
+
+    /// `open` opens one source: the sound of the PC (`true`) or the microphone.
+    fn open_with(
+        cfg: AudioConfig,
+        devs: &AudioDeviceSelection,
+        open: impl Fn(bool, Option<&str>) -> Result<WasapiStream, String>,
+    ) -> (Option<Self>, Option<LostSound>) {
         let mut why = String::new();
-        let (sys, no_sys) = open_stream(cfg.system, true, devs.system_id.as_deref(), &mut why);
-        let (mic, no_mic) = open_stream(cfg.mic, false, devs.mic_id.as_deref(), &mut why);
+        // `true` = asked for, but not there.
+        let mut slot = |wanted: bool, loopback: bool, id: &Option<String>| -> (Slot, bool) {
+            match wanted.then(|| open(loopback, id.as_deref())) {
+                None => (None, false),
+                Some(Ok(stream)) => (Some((stream, VecDeque::new())), false),
+                Some(Err(e)) => {
+                    why = e;
+                    (None, true)
+                }
+            }
+        };
+        let (sys, no_sys) = slot(cfg.system, true, &devs.system_id);
+        let (mic, no_mic) = slot(cfg.mic, false, &devs.mic_id);
         let sources = AudioConfig {
             system: no_sys,
             mic: no_mic,
@@ -277,15 +283,15 @@ mod tests {
 
     #[test]
     fn sound_that_does_not_open_is_told() {
-        // No COM on this thread, as on a PC where no source opens.
         let both = AudioConfig {
             system: true,
             mic: true,
         };
-        let open = move || AudioMixer::open(both, &AudioDeviceSelection::default()).1;
-        let lost = std::thread::spawn(open).join().expect("no panic");
+        let devs = AudioDeviceSelection::default();
+        let (mixer, lost) = AudioMixer::open_with(both, &devs, |_, _| Err("no device".into()));
+        assert!(mixer.is_none());
         let lost = lost.expect("both are missing");
         assert_eq!(lost.sources, both);
-        assert!(!lost.why.is_empty());
+        assert_eq!(lost.why, "no device");
     }
 }
