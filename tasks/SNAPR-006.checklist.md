@@ -9,9 +9,10 @@
       ตัดสินแล้ว (2026-12-19): เก็บประวัติไว้ตามเดิม ไม่ล้าง
 - [ ] 2. อ่านหน้าเว็บ `site/index.html`, `site/privacy.html`, `site/signing.html` (เปิดไฟล์ในเบราว์เซอร์ได้เลย)
       อ่านแล้วบอก Claude ให้เอาแถบ "ฉบับร่าง" ออก 🤖
-- [ ] 3. อนุมัติไฟล์ `.github/workflows/pages.yml` สำหรับเอา `site/` ขึ้นเว็บ 🤖
+- [x] 3. อนุมัติไฟล์ `.github/workflows/pages.yml` สำหรับเอา `site/` ขึ้นเว็บ 🤖
       GitHub Pages เลือกโฟลเดอร์ได้แค่ `/` กับ `/docs` โฟลเดอร์ `site/` จึงต้องใช้ workflow แบบเดียวกับ PhitPup
-- [ ] 4. รวม branch งานนี้เข้า `integrate/v0.2` แล้วเข้า `main` และ push 🤖
+      อนุมัติแล้ว (2026-12-19) ระหว่าง repo ยังเป็นส่วนตัว workflow จะข้ามตัวเอง ไม่มีอะไรขึ้นเว็บ
+- [x] 4. รวม branch งานนี้เข้า `integrate/v0.2` แล้วเข้า `main` และ push 🤖
 
 ## ข. GitHub
 
@@ -20,7 +21,7 @@
 - [ ] 6. เปิดสาธารณะ: Settings → General → Danger Zone → Change visibility → Public
 - [ ] 7. เปิดรับแจ้งช่องโหว่: Settings → Advanced Security → Private vulnerability reporting → Enable
       (`SECURITY.md` บอกให้คนแจ้งทางนี้)
-- [ ] 8. เปิดเว็บ: Settings → Pages → Source → **GitHub Actions** แล้วเช็กว่า
+- [ ] 8. เปิดเว็บ: Settings → Pages → Source → **GitHub Actions** จากนั้น Actions → **Website** → Run workflow แล้วเช็กว่า
       https://intity01.github.io/SnaprKaps/privacy.html เปิดได้ (Store ต้องใช้ลิงก์นี้)
 - [ ] 9. เช็กว่าบัญชี GitHub เปิดยืนยันตัวตนสองขั้นแล้ว (SignPath บังคับ)
 
