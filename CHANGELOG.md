@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **MP4 files follow the picture**: a screen that stands still takes a fraction of the space, small
+  text is sharper, and a very busy picture stays within the size limit of before. This needs a
+  graphics card with a video encoder; without one the files are as they were.
+- Colours in MP4 files match the screen: greens and reds used to come out slightly off in HD.
+- Recording, and GIF most of all, takes less processor time. Frames that did not change are no
+  longer converted again.
+
+### Fixed
+
+- A recording that fails half-way keeps what it had, and the bar says so. It also says when the PC
+  sound or the microphone could not be recorded; the clip used to be silent without a word.
+- The second click of a double click on **Stop** no longer presses a button of the bar that follows.
+- Buttons of the recording bar are not cut off while the bar grows from GIF to MP4.
+- Changing the Frame options in the editor no longer flashes white bands over the picture.
+- Cards in the library keep their tops level, and the cards stay in place when a message shows.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

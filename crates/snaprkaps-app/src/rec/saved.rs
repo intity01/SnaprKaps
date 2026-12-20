@@ -12,6 +12,8 @@ use super::RecordController;
 
 /// How long the news of a saved clip stays while the pointer is not on it.
 const STAY: Duration = Duration::from_secs(8);
+/// The bar appears where Stop was: the second half of a double click on Stop is not for it.
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// Longest error text shown on the bar; the log has all of it.
 const DETAIL_CHARS: usize = 120;
 
@@ -48,6 +50,7 @@ impl Clock {
 
 pub struct SavedBar {
     bar: RecBarWin,
+    since: Instant,
     /// The saved file.
     pub clip: Option<PathBuf>,
     clock: Clock,
@@ -59,6 +62,7 @@ impl SavedBar {
         let done = Done::Saved {
             length_ms: out.duration_ms,
             picture_opens,
+            trouble: trouble(out),
         };
         let mut this = Self::new(ctrl, done, Some(STAY));
         this.bar.set_picture(&out.thumbnail);
@@ -80,13 +84,12 @@ impl SavedBar {
         ctrl.frame_win.hide();
         (ctrl.view.phase, ctrl.view.done) = (BarPhase::Done, Some(done));
         ctrl.bar_win.update(ctrl.view);
+        let since = Instant::now();
         Self {
             bar: ctrl.bar_win,
+            since,
             clip: None,
-            clock: Clock {
-                left,
-                last: Instant::now(),
-            },
+            clock: Clock { left, last: since },
         }
     }
 
@@ -96,6 +99,9 @@ impl SavedBar {
             let up = self.clock.tick(pointed, Instant::now());
             return if up { After::Close } else { After::Stay };
         }
+        if meant_for_stop(self.since, Instant::now()) {
+            return After::Stay;
+        }
         match BarCmd::decode(raw) {
             Some(BarCmd::OpenFolder) => After::OpenFolder,
             Some(BarCmd::OpenClip) => After::OpenClip,
@@ -103,6 +109,23 @@ impl SavedBar {
             _ => After::Stay,
         }
     }
+}
+
+fn meant_for_stop(since: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(since) < DOUBLE_CLICK
+}
+
+/// What the bar says of a clip that is not all it should be.
+fn trouble(out: &RecordOutput) -> Option<&'static str> {
+    if out.cut_short.is_some() {
+        return Some("Ended early by an error");
+    }
+    let lost = out.lost_sound.as_ref()?.sources;
+    Some(match (lost.system, lost.mic) {
+        (true, true) => "No sound",
+        (true, false) => "No PC sound",
+        _ => "No microphone",
+    })
 }
 
 /// One line of at most [`DETAIL_CHARS`] characters.
@@ -132,6 +155,13 @@ mod tests {
         assert!(!clock.tick(true, at(17)));
         assert!(!clock.tick(false, at(17)));
         assert!(clock.tick(false, at(18)));
+    }
+
+    #[test]
+    fn saved_bar_ignores_the_second_click_on_stop() {
+        let t0 = Instant::now();
+        assert!(meant_for_stop(t0, t0 + Duration::from_millis(250)));
+        assert!(!meant_for_stop(t0, t0 + Duration::from_millis(700)));
     }
 
     #[test]

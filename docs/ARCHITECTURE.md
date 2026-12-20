@@ -277,6 +277,9 @@ zeroing RMS level `0..=1000`)—so audio packets never drift out of sync with th
 
 **Offline Media Foundation encoding.** `Mp4Encoder` initializes Media Foundation with
 `MFSTARTUP_NOSOCKET`, trying hardware transforms first and falling back to software MFTs cleanly.
+A hardware encoder with quality control runs at constant quality with a key picture every 2 s, so a
+still screen makes a small file; `mp4_rate.rs` lowers the quality while a busy picture stays above
+the bit rate limit. Other encoders keep a fixed bit rate.
 The GIF89a encoder is pure safe Rust with no external C dependencies.
 
 ## Crates

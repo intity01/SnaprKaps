@@ -1,14 +1,16 @@
 //! Fast 5-bit RGB histogram median-cut color quantizer and delta bbox extractor for GIF89a.
 
 const HIST_SIZE: usize = 32 * 32 * 32;
-pub const TRANSPARENT_INDEX: u8 = 255;
+/// Bucket of a pixel that did not change; beyond every real one.
+const UNCHANGED: u16 = u16::MAX;
 
 pub struct GifPatch {
     pub x: u16,
     pub y: u16,
     pub w: u16,
     pub h: u16,
-    pub palette: [[u8; 3]; 256],
+    /// Up to 255 colours. The index after the last one means "see-through".
+    pub palette: Vec<[u8; 3]>,
     pub indices: Vec<u8>,
 }
 
@@ -20,8 +22,8 @@ impl GifPatch {
             y: 0,
             w: 1,
             h: 1,
-            palette: [[0; 3]; 256],
-            indices: vec![TRANSPARENT_INDEX],
+            palette: Vec::new(),
+            indices: vec![0],
         }
     }
 }
@@ -36,34 +38,47 @@ fn key5(r: u8, g: u8, b: u8) -> usize {
     (usize::from(r >> 3) << 10) | (usize::from(g >> 3) << 5) | usize::from(b >> 3)
 }
 
-fn changed_bbox(prev: Option<&[u8]>, curr: &[u8], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
+/// True when two pixels look the same; alpha does not count.
+fn same_colour(a: &[u8], b: &[u8]) -> bool {
+    a[..3] == b[..3]
+}
+
+/// The smallest area (x, y, width, height) that holds every changed pixel.
+fn changed_bbox(
+    prev: Option<&[u8]>,
+    curr: &[u8],
+    w: usize,
+    h: usize,
+) -> Option<(usize, usize, usize, usize)> {
     let Some(prev) = prev else {
         return Some((0, 0, w, h));
     };
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0u32, 0u32);
-    for y in 0..h {
-        let row_off = (y * w) as usize * 4;
-        for x in 0..w {
-            let i = row_off + x as usize * 4;
-            if (curr[i] ^ prev[i]) | (curr[i + 1] ^ prev[i + 1]) | (curr[i + 2] ^ prev[i + 2]) != 0
-            {
-                min_x = min_x.min(x);
-                min_y = min_y.min(y);
-                max_x = max_x.max(x);
-                max_y = max_y.max(y);
-            }
+    let (mut left, mut right) = (w, 0);
+    let mut rows = None::<(usize, usize)>;
+    for (y, (a, b)) in curr
+        .chunks_exact(w * 4)
+        .zip(prev.chunks_exact(w * 4))
+        .enumerate()
+    {
+        // Comparing a whole row is many times faster than looking at its pixels.
+        if a == b {
+            continue;
         }
+        let differs = |x: &usize| !same_colour(&a[x * 4..], &b[x * 4..]);
+        let Some(first) = (0..w).find(differs) else {
+            continue;
+        };
+        left = left.min(first);
+        right = (right..w).rev().find(differs).map_or(right, |x| x + 1);
+        rows = Some((rows.map_or(y, |r| r.0), y));
     }
-    if max_x < min_x || max_y < min_y {
-        return None;
-    }
-    Some((min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
+    rows.map(|(top, bottom)| (left, top, right - left, bottom - top + 1))
 }
 
 /// `sums` holds the exact R, G, B totals of the pixels in each 5-bit bucket, so a palette entry is
 /// the true average colour of what it covers (flat colours and greys stay exact instead of being
 /// rounded to steps of 8).
-fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> [[u8; 3]; 256] {
+fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> Vec<[u8; 3]> {
     let mut entries: Vec<Entry> = hist
         .iter()
         .enumerate()
@@ -74,7 +89,7 @@ fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> [[u
         })
         .collect();
     if entries.is_empty() {
-        return [[0, 0, 0]; 256];
+        return Vec::new();
     }
     let mut boxes: Vec<std::ops::Range<usize>> = Vec::with_capacity(255);
     boxes.push(0..entries.len());
@@ -95,8 +110,8 @@ fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> [[u
         boxes.push(mid..range.end);
     }
 
-    let mut palette = [[0u8; 3]; 256];
-    for (color_idx, range) in boxes.into_iter().take(255).enumerate() {
+    let mut palette = Vec::with_capacity(boxes.len());
+    for (color_idx, range) in boxes.into_iter().enumerate() {
         let (mut sr, mut sg, mut sb, mut total) = (0u64, 0u64, 0u64, 0u64);
         for e in &entries[range] {
             let [r, g, b] = sums[e.idx as usize];
@@ -108,7 +123,7 @@ fn median_cut(hist: &[u32; HIST_SIZE], sums: &[[u64; 3]], lut: &mut [u8]) -> [[u
         }
         let d = total.max(1);
         let avg = |v: u64| ((v + d / 2) / d).min(255) as u8;
-        palette[color_idx] = [avg(sr), avg(sg), avg(sb)];
+        palette.push([avg(sr), avg(sg), avg(sb)]);
     }
     palette
 }
@@ -153,6 +168,8 @@ pub struct QuantScratch {
     hist: Vec<u32>,
     sums: Vec<[u64; 3]>,
     lut: Vec<u8>,
+    /// Colour bucket of each pixel of the patch, or [`UNCHANGED`].
+    buckets: Vec<u16>,
 }
 
 impl Default for QuantScratch {
@@ -161,11 +178,12 @@ impl Default for QuantScratch {
             hist: vec![0; HIST_SIZE],
             sums: vec![[0; 3]; HIST_SIZE],
             lut: vec![0; HIST_SIZE],
+            buckets: Vec::new(),
         }
     }
 }
 
-/// Builds an adaptive 255-color palette + transparent delta patch vs `prev`.
+/// Builds an adaptive palette of up to 255 colours + transparent delta patch vs `prev`.
 pub fn compute_patch(
     prev: Option<&[u8]>,
     curr: &[u8],
@@ -173,25 +191,32 @@ pub fn compute_patch(
     h: u32,
     scratch: &mut QuantScratch,
 ) -> Option<GifPatch> {
-    let (bx, by, bw, bh) = changed_bbox(prev, curr, w, h)?;
-    let QuantScratch { hist, sums, lut } = scratch;
-    let row_px = w as usize;
+    let w = w as usize;
+    let (bx, by, bw, bh) = changed_bbox(prev, curr, w, h as usize)?;
+    let QuantScratch {
+        hist,
+        sums,
+        lut,
+        buckets,
+    } = scratch;
 
+    buckets.clear();
+    buckets.reserve(bw * bh);
     for y in by..by + bh {
-        let base = y as usize * row_px * 4;
-        for x in bx..bx + bw {
-            let i = base + x as usize * 4;
-            let changed = prev.is_none_or(|p| {
-                (curr[i] ^ p[i]) | (curr[i + 1] ^ p[i + 1]) | (curr[i + 2] ^ p[i + 2]) != 0
-            });
-            if changed {
-                let k = key5(curr[i + 2], curr[i + 1], curr[i]);
-                hist[k] += 1;
-                let sum = &mut sums[k];
-                sum[0] += u64::from(curr[i + 2]);
-                sum[1] += u64::from(curr[i + 1]);
-                sum[2] += u64::from(curr[i]);
+        let row = (y * w + bx) * 4..(y * w + bx + bw) * 4;
+        let before = prev.map(|p| &p[row.clone()]);
+        for (x, px) in curr[row].chunks_exact(4).enumerate() {
+            if before.is_some_and(|p| same_colour(&p[x * 4..], px)) {
+                buckets.push(UNCHANGED);
+                continue;
             }
+            let (b, g, r) = (px[0], px[1], px[2]);
+            let k = key5(r, g, b);
+            hist[k] += 1;
+            for (sum, v) in sums[k].iter_mut().zip([r, g, b]) {
+                *sum += u64::from(v);
+            }
+            buckets.push(k as u16);
         }
     }
 
@@ -204,30 +229,16 @@ pub fn compute_patch(
             *sum = [0; 3];
         }
     }
-    let mut indices = Vec::with_capacity(bw as usize * bh as usize);
-
-    for y in by..by + bh {
-        let base = y as usize * row_px * 4;
-        for x in bx..bx + bw {
-            let i = base + x as usize * 4;
-            let same = prev.is_some_and(|p| {
-                curr[i] == p[i] && curr[i + 1] == p[i + 1] && curr[i + 2] == p[i + 2]
-            });
-            if same {
-                indices.push(TRANSPARENT_INDEX);
-            } else {
-                indices.push(lut[key5(curr[i + 2], curr[i + 1], curr[i])]);
-            }
-        }
-    }
+    let see_through = palette.len() as u8;
+    let index = |&k: &u16| lut.get(usize::from(k)).copied().unwrap_or(see_through);
 
     Some(GifPatch {
         x: bx as u16,
         y: by as u16,
         w: bw as u16,
         h: bh as u16,
+        indices: buckets.iter().map(index).collect(),
         palette,
-        indices,
     })
 }
 

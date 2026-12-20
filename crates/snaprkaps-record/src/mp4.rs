@@ -3,17 +3,12 @@
 use std::path::Path;
 
 use windows::Win32::Media::MediaFoundation::{
-    IMFAttributes, IMFByteStream, IMFDXGIDeviceManager, IMFSinkWriter, MFCreateAttributes,
-    MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFShutdown, MFStartup,
-    MFTranscodeContainerType_MPEG4, MFSTARTUP_NOSOCKET, MF_LOW_LATENCY,
-    MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER,
-    MF_TRANSCODE_CONTAINERTYPE, MF_VERSION,
+    IMFSinkWriter, MFCreateMemoryBuffer, MFCreateSample, MFShutdown, MFStartup, MFSTARTUP_NOSOCKET,
+    MF_VERSION,
 };
-use windows_core::{HSTRING, PCWSTR};
 
-use crate::mp4_d3d::device_manager;
-use crate::mp4_hw::writer_uses_hardware;
-use crate::mp4_types::{audio_in_type, audio_out_type, video_in_type, video_out_type, ComGuard};
+use crate::mp4_open::{open_file, Opened};
+use crate::mp4_types::ComGuard;
 use crate::nv12::bgra_to_nv12;
 
 struct MfGuard;
@@ -35,14 +30,12 @@ impl Drop for MfGuard {
 }
 
 pub struct Mp4Encoder {
-    writer: IMFSinkWriter,
-    video_stream: u32,
-    audio_stream: Option<u32>,
+    file: Opened,
     width: u32,
     height: u32,
     nv12_buf: Vec<u8>,
-    hardware: bool,
-    // Drop order is declaration order: writer -> _mf -> _com.
+    sound_buf: Vec<u8>,
+    // Drop order is declaration order: file -> _mf -> _com.
     _mf: MfGuard,
     _com: Option<ComGuard>,
 }
@@ -68,27 +61,12 @@ impl Mp4Encoder {
         com: Option<ComGuard>,
     ) -> Result<Self, String> {
         let mf = MfGuard::startup()?;
-        let open = |hw, gpu: Option<IMFDXGIDeviceManager>| {
-            open_writer(path, width, height, fps, with_audio, hw, gpu.as_ref())
-        };
-        // With our own graphics device first (opens fast), kept only if that really gives a
-        // hardware encoder; else Windows looks for one by itself.
-        let fast = device_manager()
-            .and_then(|m| open(true, Some(m)).ok())
-            .filter(|(w, stream, _)| writer_uses_hardware(w, *stream));
-        let (writer, video_stream, audio_stream) = match fast {
-            Some(opened) => opened,
-            None => open(true, None).or_else(|_| open(false, None))?,
-        };
-        let hardware = writer_uses_hardware(&writer, video_stream);
         Ok(Self {
-            writer,
-            video_stream,
-            audio_stream,
+            file: open_file(path, (width, height, fps), with_audio)?,
             width,
             height,
             nv12_buf: Vec::new(),
-            hardware,
+            sound_buf: Vec::new(),
             _mf: mf,
             _com: com,
         })
@@ -96,7 +74,7 @@ impl Mp4Encoder {
 
     /// True when Windows picked a hardware (GPU) H.264 encoder for this file.
     pub fn uses_hardware(&self) -> bool {
-        self.hardware
+        self.file.hardware
     }
 
     pub fn write_bgra(
@@ -106,13 +84,21 @@ impl Mp4Encoder {
         dur_100ns: i64,
     ) -> Result<(), String> {
         bgra_to_nv12(bgra, self.width, self.height, &mut self.nv12_buf);
-        write_bytes_sample(
-            &self.writer,
-            self.video_stream,
-            &self.nv12_buf,
-            pts_100ns,
-            dur_100ns,
-        )
+        self.write_same(pts_100ns, dur_100ns)
+    }
+
+    /// Writes the last picture once more, without converting it again.
+    pub fn write_same(&mut self, pts_100ns: i64, dur_100ns: i64) -> Result<(), String> {
+        let Opened {
+            writer,
+            video,
+            limit,
+            ..
+        } = &mut self.file;
+        if let Some(limit) = limit {
+            limit.update(writer, *video);
+        }
+        write_bytes_sample(writer, *video, &self.nv12_buf, pts_100ns, dur_100ns)
     }
 
     pub fn write_pcm_i16(
@@ -121,19 +107,24 @@ impl Mp4Encoder {
         pts_100ns: i64,
         dur_100ns: i64,
     ) -> Result<(), String> {
-        let Some(stream) = self.audio_stream else {
+        let Some(stream) = self.file.audio else {
             return Ok(());
         };
-        let mut bytes = Vec::with_capacity(samples.len() * 2);
-        for s in samples {
-            bytes.extend_from_slice(&s.to_le_bytes());
-        }
-        write_bytes_sample(&self.writer, stream, &bytes, pts_100ns, dur_100ns)
+        self.sound_buf.clear();
+        self.sound_buf
+            .extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+        write_bytes_sample(
+            &self.file.writer,
+            stream,
+            &self.sound_buf,
+            pts_100ns,
+            dur_100ns,
+        )
     }
 
     pub fn finish(self) -> Result<(), String> {
         // SAFETY: finalizes container atoms (ftyp/moov) before writer drops.
-        unsafe { self.writer.Finalize() }.map_err(|e| format!("MF Finalize: {e}"))
+        unsafe { self.file.writer.Finalize() }.map_err(|e| format!("MF Finalize: {e}"))
     }
 }
 
@@ -173,70 +164,6 @@ fn write_bytes_sample(
         writer
             .WriteSample(stream, &sample)
             .map_err(|e| format!("MF WriteSample: {e}"))
-    }
-}
-
-fn open_writer(
-    path: &Path,
-    width: u32,
-    height: u32,
-    fps: u32,
-    with_audio: bool,
-    hw: bool,
-    gpu: Option<&IMFDXGIDeviceManager>,
-) -> Result<(IMFSinkWriter, u32, Option<u32>), String> {
-    let url = HSTRING::from(path.as_os_str());
-    let mut attrs: Option<IMFAttributes> = None;
-    // SAFETY: MF calls on live local COM/MF session.
-    unsafe {
-        MFCreateAttributes(&mut attrs, 4).map_err(|e| format!("MFCreateAttributes: {e}"))?;
-        let attrs = attrs.ok_or_else(|| "MFCreateAttributes returned null".to_string())?;
-        attrs
-            .SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)
-            .map_err(|e| format!("MF container: {e}"))?;
-        attrs
-            .SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, u32::from(hw))
-            .map_err(|e| format!("MF hw attr: {e}"))?;
-        attrs
-            .SetUINT32(&MF_LOW_LATENCY, 1)
-            .map_err(|e| format!("MF latency attr: {e}"))?;
-        if let Some(gpu) = gpu {
-            attrs
-                .SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, gpu)
-                .map_err(|e| format!("MF device attr: {e}"))?;
-        }
-
-        let writer =
-            MFCreateSinkWriterFromURL(PCWSTR(url.as_ptr()), None::<&IMFByteStream>, &attrs)
-                .map_err(|e| format!("MFCreateSinkWriterFromURL: {e}"))?;
-
-        let out_v = video_out_type(width, height, fps)?;
-        let video_stream = writer
-            .AddStream(&out_v)
-            .map_err(|e| format!("MF AddStream video: {e}"))?;
-        let in_v = video_in_type(width, height, fps)?;
-        writer
-            .SetInputMediaType(video_stream, &in_v, None::<&IMFAttributes>)
-            .map_err(|e| format!("MF SetInputMediaType video: {e}"))?;
-
-        let audio_stream = if with_audio {
-            let out_a = audio_out_type()?;
-            let s = writer
-                .AddStream(&out_a)
-                .map_err(|e| format!("MF AddStream audio: {e}"))?;
-            let in_a = audio_in_type()?;
-            writer
-                .SetInputMediaType(s, &in_a, None::<&IMFAttributes>)
-                .map_err(|e| format!("MF SetInputMediaType audio: {e}"))?;
-            Some(s)
-        } else {
-            None
-        };
-
-        writer
-            .BeginWriting()
-            .map_err(|e| format!("MF BeginWriting: {e}"))?;
-        Ok((writer, video_stream, audio_stream))
     }
 }
 

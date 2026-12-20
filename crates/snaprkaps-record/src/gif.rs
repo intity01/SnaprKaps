@@ -4,8 +4,8 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
-use crate::gif_lzw::encode_image_data;
-use crate::gif_quant::{compute_patch, GifPatch, QuantScratch, TRANSPARENT_INDEX};
+use crate::gif_lzw::Lzw;
+use crate::gif_quant::{compute_patch, GifPatch, QuantScratch};
 use crate::gif_scale::{gif_delay_cs, AreaScaler};
 
 const MAX_GIF_WIDTH: u32 = 1280;
@@ -21,6 +21,7 @@ pub struct GifEncoder {
     scaled_buf: Vec<u8>,
     scaler: Option<AreaScaler>,
     quant: QuantScratch,
+    lzw: Lzw,
     pending_patch: Option<GifPatch>,
     /// Grid slot where the pending frame starts showing.
     pending_start: u64,
@@ -48,6 +49,7 @@ impl GifEncoder {
             scaled_buf: Vec::new(),
             scaler: None,
             quant: QuantScratch::default(),
+            lzw: Lzw::default(),
             pending_patch: None,
             pending_start: 0,
             next_slot: 0,
@@ -90,6 +92,7 @@ impl GifEncoder {
         ) {
             flush(
                 &mut self.out,
+                &mut self.lzw,
                 &mut self.pending_patch,
                 self.pending_start,
                 slot,
@@ -106,6 +109,11 @@ impl GifEncoder {
         Ok(())
     }
 
+    /// The picture on screen stays through grid slot `slot`.
+    pub fn hold(&mut self, slot: u64) {
+        self.next_slot = self.next_slot.max(slot + 1);
+    }
+
     pub fn finish(self) -> Result<(), String> {
         let end = self.next_slot;
         self.finish_at(end)
@@ -116,6 +124,7 @@ impl GifEncoder {
         let end = end_slot.max(self.next_slot);
         flush(
             &mut self.out,
+            &mut self.lzw,
             &mut self.pending_patch,
             self.pending_start,
             end,
@@ -132,6 +141,7 @@ impl GifEncoder {
 /// real time: past the longest delay one frame can hold, empty frames carry the rest.
 fn flush(
     out: &mut BufWriter<File>,
+    lzw: &mut Lzw,
     pending: &mut Option<GifPatch>,
     start: u64,
     end: u64,
@@ -149,7 +159,7 @@ fn flush(
         } else {
             left
         };
-        write_frame(out, &frame, now as u16).map_err(|e| format!("write gif frame: {e}"))?;
+        write_frame(out, lzw, &frame, now as u16).map_err(|e| format!("write gif frame: {e}"))?;
         left -= now;
         if left == 0 {
             return Ok(());
@@ -180,24 +190,32 @@ fn write_header(out: &mut impl Write, w: u16, h: u16) -> std::io::Result<()> {
     ])
 }
 
-fn write_frame(out: &mut impl Write, p: &GifPatch, delay_cs: u16) -> std::io::Result<()> {
-    // Graphic Control Extension: disposal = 1 (leave in place), transparent index = 255.
+fn write_frame(
+    out: &mut impl Write,
+    lzw: &mut Lzw,
+    p: &GifPatch,
+    delay_cs: u16,
+) -> std::io::Result<()> {
+    // Room for the colours and the see-through one, in a table of 2, 4, 8 ... 256.
+    let see_through = p.palette.len();
+    let bits = (see_through.max(1).ilog2() + 1) as u8;
+
+    // Graphic Control Extension: disposal = 1 (leave in place), has a see-through index.
     out.write_all(&[0x21, 0xF9, 0x04, 0x05])?;
     out.write_all(&delay_cs.to_le_bytes())?;
-    out.write_all(&[TRANSPARENT_INDEX, 0x00])?;
+    out.write_all(&[see_through as u8, 0x00])?;
 
-    // Image Descriptor with 256-entry Local Color Table (0x87 = LCT present, 2^(7+1)=256).
+    // Image Descriptor with a local colour table of 2^bits entries.
     out.write_all(&[0x2C])?;
-    out.write_all(&p.x.to_le_bytes())?;
-    out.write_all(&p.y.to_le_bytes())?;
-    out.write_all(&p.w.to_le_bytes())?;
-    out.write_all(&p.h.to_le_bytes())?;
-    out.write_all(&[0x87])?;
-
-    for rgb in &p.palette {
-        out.write_all(rgb)?;
+    for v in [p.x, p.y, p.w, p.h] {
+        out.write_all(&v.to_le_bytes())?;
     }
-    encode_image_data(out, &p.indices)
+    out.write_all(&[0x80 | (bits - 1)])?;
+    out.write_all(p.palette.as_flattened())?;
+    for _ in see_through..1 << bits {
+        out.write_all(&[0; 3])?;
+    }
+    lzw.write(out, &p.indices, bits.max(2))
 }
 
 #[cfg(test)]
@@ -242,9 +260,10 @@ mod tests {
         let mut enc = GifEncoder::create(&path, 8, 8, fps).expect("create");
         let mut frame = vec![255u8; 8 * 8 * 4];
         enc.write_bgra_at(&frame, 8, 8, 0).expect("first");
-        // The recorder keeps sending the same picture while nothing moves.
+        // While nothing moves the recorder says so; a picture may also come again unchanged.
         for slot in (1..still).step_by(7) {
-            enc.write_bgra_at(&frame, 8, 8, slot).expect("still");
+            enc.hold(slot);
+            enc.write_bgra_at(&frame, 8, 8, slot + 1).expect("still");
         }
         frame[..4].copy_from_slice(&[0, 0, 0, 255]);
         enc.write_bgra_at(&frame, 8, 8, still).expect("changed");

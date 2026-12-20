@@ -61,9 +61,20 @@ impl Output {
         })
     }
 
-    /// Write a full-size BGRA frame that starts showing at grid slot `slot`.
-    pub fn write_video(&mut self, bgra: &[u8], slot: u64) -> Result<(), String> {
+    /// Write a full-size BGRA frame that starts showing at grid slot `slot`; `None` = the picture
+    /// is still the one before.
+    pub fn write_video(&mut self, bgra: Option<&[u8]>, slot: u64) -> Result<(), String> {
         let (w, h) = self.src;
+        let Some(bgra) = bgra else {
+            match &mut self.enc {
+                Encoder::Mp4(m) => {
+                    let at = slot_pts_100ns(slot, self.fps);
+                    return m.write_same(at, slot_pts_100ns(1, self.fps));
+                }
+                Encoder::Gif(g) => g.hold(slot),
+            }
+            return Ok(());
+        };
         match &mut self.enc {
             Encoder::Mp4(m) => {
                 let frame = match &mut self.scaler {

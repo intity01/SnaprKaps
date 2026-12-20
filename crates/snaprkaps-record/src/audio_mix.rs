@@ -85,6 +85,32 @@ pub fn mix_to_i16(sys: &[f32], mic: &[f32], out: &mut Vec<i16>) {
     }
 }
 
+/// Computes normalized RMS activity (mic or desktop audio) in `0..=1000`.
+pub fn mic_rms_milli(samples: &[f32]) -> u16 {
+    if samples.is_empty() {
+        return 0;
+    }
+    let sum_sq: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    let rms = (sum_sq / samples.len() as f64).sqrt();
+    (rms * 1000.0).round().clamp(0.0, 1000.0) as u16
+}
+
+pub(crate) fn mix_chunk_samples(
+    sys: &[f32],
+    mic: &mut [f32],
+    mic_muted: bool,
+    pcm: &mut Vec<i16>,
+) -> u16 {
+    let level = if mic_muted {
+        mic.fill(0.0);
+        0
+    } else {
+        mic_rms_milli(mic)
+    };
+    mix_to_i16(sys, mic, pcm);
+    level
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +143,23 @@ mod tests {
         let mut out = Vec::new();
         mix_to_i16(&sys, &mic, &mut out);
         assert_eq!(out, vec![32767, -32767]);
+    }
+
+    #[test]
+    fn rms_and_muted_silence_work_cleanly() {
+        assert_eq!(mic_rms_milli(&[]), 0);
+        assert_eq!(mic_rms_milli(&[0.0; 8]), 0);
+        assert_eq!(mic_rms_milli(&[0.5, -0.5, 0.5, -0.5]), 500);
+        assert_eq!(mic_rms_milli(&[1.5, -1.5]), 1000);
+
+        let sys = [0.25f32, -0.25, 0.25, -0.25];
+        let mut mic = [0.5f32, -0.5, 0.5, -0.5];
+        let mut pcm = Vec::new();
+        let lvl = mix_chunk_samples(&sys, &mut mic, true, &mut pcm);
+        assert_eq!(lvl, 0);
+        assert_eq!(mic, [0.0; 4]);
+        let mut expected = Vec::new();
+        mix_to_i16(&sys, &[0.0; 4], &mut expected);
+        assert_eq!(pcm, expected);
     }
 }

@@ -39,10 +39,22 @@ pub fn sheet(p: &Painter<'_>, s: &Sheet, dx: f32, f: &Frame, extras: &Extras) {
         let pointed = f.pointed == Some(i) && part.cmd.is_some();
         let area = at(part.area);
         let held = f.held.filter(|(h, _)| *h == i).map_or(1.0, |(_, z)| z);
-        p.zoomed(area.centre(), held, |p| {
-            one(p, part, area, pointed, extras);
+        p.faded(room_for(part, s.w, f.width), |p| {
+            p.zoomed(area.centre(), held, |p| {
+                one(p, part, area, pointed, extras);
+            });
         });
     }
+}
+
+/// Strength of a part while the glass is still `now` wide on its way to `full`: what has no room
+/// yet comes in when it fits, instead of being cut by the edge.
+fn room_for(part: &Part, full: f32, now: f32) -> f32 {
+    if now >= full {
+        return 1.0;
+    }
+    let right = part.area.x + part.area.w;
+    ((now - right) / (glass::PAD / 2.0)).clamp(0.0, 1.0)
 }
 
 fn one(p: &Painter<'_>, part: &Part, area: Area, pointed: bool, extras: &Extras) {
@@ -155,6 +167,24 @@ fn one(p: &Painter<'_>, part: &Part, area: Area, pointed: bool, extras: &Extras)
                 p.frame(area.middle(26.0, 26.0), 13.0, 2.0, ring);
             }
             p.dot(middle, 9.0, c);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::steps::{bar, tests::ready_view};
+    use super::*;
+
+    #[test]
+    fn bar_never_shows_a_cut_button_while_it_grows() {
+        let s = bar(&ready_view(), &|s, _| s.chars().count() as f32 * 7.0);
+        for part in &s.parts {
+            let right = part.area.x + part.area.w;
+            assert_eq!(room_for(part, s.w, right - 1.0), 0.0, "cut: not there");
+            assert_eq!(room_for(part, s.w, s.w), 1.0, "at rest: all there");
+            // The spring dips a little under its end; that must not flicker.
+            assert_eq!(room_for(part, s.w, s.w - 2.0), 1.0);
         }
     }
 }

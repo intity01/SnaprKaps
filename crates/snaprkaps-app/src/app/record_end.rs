@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use snaprkaps_record::RecordOutput;
+use snaprkaps_record::{AudioConfig, RecordOutput};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 
@@ -163,6 +163,16 @@ fn log_recording(out: &RecordOutput) {
         out.dropped_frames,
         out.duration_ms
     ));
+    if let Some(lost) = &out.lost_sound {
+        let AudioConfig { system, mic } = lost.sources;
+        crate::applog::error(&format!(
+            "sound asked for but not recorded (PC {system}, microphone {mic}): {}",
+            lost.why
+        ));
+    }
+    if let Some(why) = &out.cut_short {
+        crate::applog::error(&format!("recording ended early: {why}"));
+    }
 }
 
 #[cfg(test)]

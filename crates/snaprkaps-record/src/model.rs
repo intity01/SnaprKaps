@@ -101,6 +101,18 @@ pub struct RecordOutput {
     /// `Some(true)` hardware H.264 encoder, `Some(false)` software, `None` for GIF.
     pub hardware_encoder: Option<bool>,
     pub format: RecordFormat,
+    /// Sound that was asked for but is not in the file.
+    pub lost_sound: Option<LostSound>,
+    /// The error that ended the recording before it was stopped.
+    pub cut_short: Option<String>,
+}
+
+/// Sound sources that could not be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LostSound {
+    pub sources: AudioConfig,
+    /// What Windows said, without device names.
+    pub why: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

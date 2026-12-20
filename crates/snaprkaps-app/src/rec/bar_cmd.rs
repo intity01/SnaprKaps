@@ -149,6 +149,8 @@ pub enum Done {
         length_ms: u64,
         /// A click on the picture plays the clip; otherwise it shows the clip in its folder.
         picture_opens: bool,
+        /// What is wrong with the clip, in a few words.
+        trouble: Option<&'static str>,
     },
     /// What to do next, and what Windows said.
     Failed { next_step: String, detail: String },
