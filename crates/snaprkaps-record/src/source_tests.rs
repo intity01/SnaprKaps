@@ -87,6 +87,17 @@ fn sharp(bgra: &[u8], w: u32) -> bool {
 }
 
 #[test]
+fn a_new_frame_pool_never_shrinks_a_side() {
+    let size = |w, h| SizeInt32 {
+        Width: w,
+        Height: h,
+    };
+    // Wider on a larger screen, but lower than the first screen.
+    let grown = larger(size(1920, 1080), size(2000, 800));
+    assert_eq!((grown.Width, grown.Height), (2000, 1080));
+}
+
+#[test]
 fn a_window_stays_sharp_whatever_its_size() {
     // Held as the recorder does: another test ending its own COM would pull it from under us.
     let _com = ComGuard::init().expect("com");

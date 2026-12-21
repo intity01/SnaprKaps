@@ -187,17 +187,22 @@ impl CaptureSource {
         }
         let copy_res = self.copy_frame_to_buf(&frame, content, out_bgra);
         let _ = frame.Close();
-        // Only a window that moved to a larger screen gets here.
-        if self.window_hwnd.is_some()
-            && (content.Width > self.pool_size.Width || content.Height > self.pool_size.Height)
-        {
-            let _ = self.pool.Recreate(
+        // Only a window that moved to a larger screen gets here. Neither side may shrink, and the
+        // new screen leaves room to grow as the first one did.
+        let outgrown =
+            content.Width > self.pool_size.Width || content.Height > self.pool_size.Height;
+        if let Some(hwnd) = self.window_hwnd.filter(|_| outgrown) {
+            let size = d3d::room_to_grow(hwnd, larger(self.pool_size, content));
+            let made = self.pool.Recreate(
                 &self.gpu.winrt,
                 DirectXPixelFormat::B8G8R8A8UIntNormalized,
                 POOL_BUFFERS,
-                content,
+                size,
             );
-            self.pool_size = content;
+            // After a failure the next frame that does not fit tries again.
+            if made.is_ok() {
+                self.pool_size = size;
+            }
         }
         copy_res?;
         Ok(PollStatus::NewFrame)
@@ -212,6 +217,14 @@ impl CaptureSource {
         for frame in all {
             let _ = frame.Close();
         }
+    }
+}
+
+/// The larger of `a` and `b` on each side.
+fn larger(a: SizeInt32, b: SizeInt32) -> SizeInt32 {
+    SizeInt32 {
+        Width: a.Width.max(b.Width),
+        Height: a.Height.max(b.Height),
     }
 }
 

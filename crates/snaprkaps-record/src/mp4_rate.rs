@@ -16,6 +16,9 @@ const WORST: u32 = 30;
 const FREE_SECS: f64 = 1.0;
 /// Quality lost for each further second of bits beyond the limit.
 const DROP_PER_SEC: f64 = 20.0;
+/// The most the debt grows: one second past the worst quality. Beyond that the picture would stay
+/// at the worst long after the screen calms down.
+const MOST_SECS: f64 = FREE_SECS + (QUALITY - WORST) as f64 / DROP_PER_SEC + 1.0;
 
 /// Seconds of bits beyond the limit, in and out of which the recording flows.
 #[derive(Default)]
@@ -24,7 +27,7 @@ struct Debt(f64);
 impl Debt {
     /// Adds `bytes` written over `secs`, then says which quality the next pictures get.
     fn after(&mut self, bytes: u64, secs: f64, limit_bps: u32) -> u32 {
-        self.0 = (self.0 + bytes as f64 * 8.0 / f64::from(limit_bps) - secs).max(0.0);
+        self.0 = (self.0 + bytes as f64 * 8.0 / f64::from(limit_bps) - secs).clamp(0.0, MOST_SECS);
         let drop = (self.0 - FREE_SECS).max(0.0) * DROP_PER_SEC;
         (f64::from(QUALITY) - drop).max(f64::from(WORST)) as u32
     }
@@ -133,6 +136,21 @@ mod tests {
         let mbps = last as f64 * 8.0 / 10.0 / 1e6;
         assert!((15.0..17.0).contains(&mbps), "{mbps} Mbps");
         for _ in 0..240 {
+            quality = debt.after(picture(0.1), 1.0 / 60.0, LIMIT);
+        }
+        assert_eq!(quality, QUALITY);
+    }
+
+    #[test]
+    fn rate_limit_recovers_soon_after_a_long_overrun() {
+        let mut debt = Debt::default();
+        // A minute far over the limit, even at the worst quality.
+        for _ in 0..3600 {
+            debt.after(picture(10.0), 1.0 / 60.0, LIMIT);
+        }
+        // Five calm seconds later the picture is sharp again.
+        let mut quality = WORST;
+        for _ in 0..300 {
             quality = debt.after(picture(0.1), 1.0 / 60.0, LIMIT);
         }
         assert_eq!(quality, QUALITY);
