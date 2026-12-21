@@ -13,7 +13,7 @@ pub fn gif_delay_cs(start: u64, end: u64, fps: u32) -> u64 {
     slot_cs(end, fps).saturating_sub(slot_cs(start, fps))
 }
 
-/// One output pixel's share of the source pixels on one axis, in 1/65536 units: source pixels
+/// One output pixel's share of the source pixels on one axis, in 1/256 units: source pixels
 /// `first..first + len`, weights at `weights[at..at + len]`.
 #[derive(Clone, Copy)]
 struct Tap {
@@ -24,7 +24,7 @@ struct Tap {
 
 struct Axis {
     taps: Vec<Tap>,
-    weights: Vec<u32>,
+    weights: Vec<u16>,
 }
 
 fn axis_taps(src: u32, dst: u32) -> Axis {
@@ -38,9 +38,13 @@ fn axis_taps(src: u32, dst: u32) -> Axis {
         let (lo, hi) = (d * src, (d + 1) * src);
         let (first, last) = (lo / dst, (hi - 1) / dst);
         let at = axis.weights.len();
+        // Rounded on the running total, so each output pixel's weights add up to exactly 256.
+        let mut covered = 0;
+        let part = |covered: u64| (covered * 256 + src / 2) / src;
         for s in first..=last {
-            let cover = hi.min((s + 1) * dst) - lo.max(s * dst);
-            axis.weights.push(((cover << 16) / src) as u32);
+            let before = part(covered);
+            covered += hi.min((s + 1) * dst) - lo.max(s * dst);
+            axis.weights.push((part(covered) - before) as u16);
         }
         axis.taps.push(Tap {
             first: first as usize,
@@ -59,7 +63,7 @@ pub struct AreaScaler {
     dst: (usize, usize),
     xs: Axis,
     ys: Axis,
-    row: Vec<u32>,
+    row: Vec<u16>,
 }
 
 impl AreaScaler {
@@ -87,20 +91,16 @@ impl AreaScaler {
         }
         self.row.resize(sw * 4, 0);
         for (y, ty) in self.ys.taps.iter().enumerate() {
-            // Vertical pass into one row; exact in u32 (255 * 65536 fits, weights sum to 65536).
+            // Vertical pass into one row, with 8 fraction bits (255 * 256 fits).
             self.row.fill(0);
             let wy = &self.ys.weights[ty.at..ty.at + ty.len];
             for (i, &w) in wy.iter().enumerate() {
                 let line = &src[(ty.first + i) * sw * 4..(ty.first + i + 1) * sw * 4];
                 for (acc, &p) in self.row.iter_mut().zip(line) {
-                    *acc += u32::from(p) * w;
+                    *acc += u16::from(p) * w;
                 }
             }
-            // Keep 8 fraction bits so the horizontal pass stays in u32: 65280 * 65536 fits.
-            for v in self.row.iter_mut() {
-                *v >>= 8;
-            }
-            // Horizontal pass: 8 + 16 fraction bits, so round and drop 24 bits.
+            // Horizontal pass: 8 more fraction bits, so round and drop 16.
             let out = &mut dst[y * dw * 4..(y + 1) * dw * 4];
             for (px, tx) in out.chunks_exact_mut(4).zip(&self.xs.taps) {
                 let wx = &self.xs.weights[tx.at..tx.at + tx.len];
@@ -108,11 +108,11 @@ impl AreaScaler {
                 let mut acc = [0u32; 4];
                 for (cell, &w) in cells.chunks_exact(4).zip(wx) {
                     for c in 0..4 {
-                        acc[c] += cell[c] * w;
+                        acc[c] += u32::from(cell[c]) * u32::from(w);
                     }
                 }
                 for c in 0..4 {
-                    px[c] = ((acc[c] as u64 + (1 << 23)) >> 24).min(255) as u8;
+                    px[c] = ((acc[c] + (1 << 15)) >> 16) as u8;
                 }
             }
         }

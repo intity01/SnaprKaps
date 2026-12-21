@@ -70,7 +70,8 @@ pub(crate) fn draw_grid(
     let cols = ((avail + gap) / 236.0).floor().clamp(1.0, 4.0) as usize;
     let card_w = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).max(180.0);
     for row in visible.chunks(cols) {
-        ui.horizontal(|ui| {
+        // Cards of one row differ in height while a name is edited: keep their tops in line.
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
             for &idx in row {
                 let item = &items[idx];

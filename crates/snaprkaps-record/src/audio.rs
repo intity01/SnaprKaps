@@ -12,10 +12,10 @@ use windows::Win32::Media::MediaFoundation::MFAudioFormat_Float;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
 
 use crate::audio_mix::{
-    decode_to_stereo_f32, mix_to_i16, resample_stereo, SampleFmt, CHUNK_FRAMES, MAX_RING_SAMPLES,
-    TARGET_RATE,
+    decode_to_stereo_f32, mic_rms_milli, mix_chunk_samples, resample_stereo, SampleFmt,
+    CHUNK_FRAMES, MAX_RING_SAMPLES, TARGET_RATE,
 };
-use crate::model::{AudioConfig, AudioDeviceSelection};
+use crate::model::{AudioConfig, AudioDeviceSelection, LostSound};
 
 const WAVE_FORMAT_IEEE_FLOAT_TAG: u16 = 3;
 const WAVE_FORMAT_EXTENSIBLE_TAG: u16 = 0xFFFE;
@@ -166,38 +166,57 @@ unsafe fn detect_sample_fmt(raw_fmt: *const WAVEFORMATEX, wf: &WAVEFORMATEX) -> 
 }
 
 pub struct AudioMixer {
-    sys: Option<(WasapiStream, VecDeque<f32>)>,
-    mic: Option<(WasapiStream, VecDeque<f32>)>,
+    sys: Slot,
+    mic: Slot,
     emitted_frames: u64,
     scratch_sys: Vec<f32>,
     scratch_mic: Vec<f32>,
 }
 
-fn open_stream(
-    enabled: bool,
-    loopback: bool,
-    id: Option<&str>,
-) -> Option<(WasapiStream, VecDeque<f32>)> {
-    enabled
-        .then(|| WasapiStream::open(loopback, id).ok())
-        .flatten()
-        .map(|s| (s, VecDeque::new()))
-}
+type Slot = Option<(WasapiStream, VecDeque<f32>)>;
 
 impl AudioMixer {
-    pub fn open(cfg: AudioConfig, devs: &AudioDeviceSelection) -> Option<Self> {
-        let sys = open_stream(cfg.system, true, devs.system_id.as_deref());
-        let mic = open_stream(cfg.mic, false, devs.mic_id.as_deref());
-        if sys.is_none() && mic.is_none() {
-            return None;
-        }
-        Some(Self {
+    /// The sources that open, and those that do not.
+    pub fn open(
+        cfg: AudioConfig,
+        devs: &AudioDeviceSelection,
+    ) -> (Option<Self>, Option<LostSound>) {
+        Self::open_with(cfg, devs, WasapiStream::open)
+    }
+
+    /// `open` opens one source: the sound of the PC (`true`) or the microphone.
+    fn open_with(
+        cfg: AudioConfig,
+        devs: &AudioDeviceSelection,
+        open: impl Fn(bool, Option<&str>) -> Result<WasapiStream, String>,
+    ) -> (Option<Self>, Option<LostSound>) {
+        let mut why = String::new();
+        // `true` = asked for, but not there.
+        let mut slot = |wanted: bool, loopback: bool, id: &Option<String>| -> (Slot, bool) {
+            match wanted.then(|| open(loopback, id.as_deref())) {
+                None => (None, false),
+                Some(Ok(stream)) => (Some((stream, VecDeque::new())), false),
+                Some(Err(e)) => {
+                    why = e;
+                    (None, true)
+                }
+            }
+        };
+        let (sys, no_sys) = slot(cfg.system, true, &devs.system_id);
+        let (mic, no_mic) = slot(cfg.mic, false, &devs.mic_id);
+        let sources = AudioConfig {
+            system: no_sys,
+            mic: no_mic,
+        };
+        let lost = sources.any().then_some(LostSound { sources, why });
+        let mixer = (sys.is_some() || mic.is_some()).then(|| Self {
             sys,
             mic,
             emitted_frames: 0,
             scratch_sys: Vec::new(),
             scratch_mic: Vec::new(),
-        })
+        });
+        (mixer, lost)
     }
 
     pub fn discard(&mut self) {
@@ -241,28 +260,7 @@ impl AudioMixer {
 /// One encoded-ready PCM chunk: interleaved stereo samples, pts and duration (100 ns units).
 pub type PcmChunk = (Vec<i16>, i64, i64);
 
-/// Computes normalized RMS activity (mic or desktop audio) in `0..=1000`.
-pub fn mic_rms_milli(samples: &[f32]) -> u16 {
-    if samples.is_empty() {
-        return 0;
-    }
-    let sum_sq: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
-    let rms = (sum_sq / samples.len() as f64).sqrt();
-    (rms * 1000.0).round().clamp(0.0, 1000.0) as u16
-}
-
-fn mix_chunk_samples(sys: &[f32], mic: &mut [f32], mic_muted: bool, pcm: &mut Vec<i16>) -> u16 {
-    let level = if mic_muted {
-        mic.fill(0.0);
-        0
-    } else {
-        mic_rms_milli(mic)
-    };
-    mix_to_i16(sys, mic, pcm);
-    level
-}
-
-fn pop_padded(slot: &mut Option<(WasapiStream, VecDeque<f32>)>, count: usize, dst: &mut Vec<f32>) {
+fn pop_padded(slot: &mut Slot, count: usize, dst: &mut Vec<f32>) {
     dst.clear();
     let Some((_, q)) = slot else { return };
     let take = q.len().min(count);
@@ -277,20 +275,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rms_and_muted_silence_work_cleanly() {
-        assert_eq!(mic_rms_milli(&[]), 0);
-        assert_eq!(mic_rms_milli(&[0.0; 8]), 0);
-        assert_eq!(mic_rms_milli(&[0.5, -0.5, 0.5, -0.5]), 500);
-        assert_eq!(mic_rms_milli(&[1.5, -1.5]), 1000);
+    fn sound_that_was_not_asked_for_is_not_lost() {
+        let (mixer, lost) =
+            AudioMixer::open(AudioConfig::default(), &AudioDeviceSelection::default());
+        assert!(mixer.is_none() && lost.is_none());
+    }
 
-        let sys = [0.25f32, -0.25, 0.25, -0.25];
-        let mut mic = [0.5f32, -0.5, 0.5, -0.5];
-        let mut pcm = Vec::new();
-        let lvl = mix_chunk_samples(&sys, &mut mic, true, &mut pcm);
-        assert_eq!(lvl, 0);
-        assert_eq!(mic, [0.0; 4]);
-        let mut expected = Vec::new();
-        mix_to_i16(&sys, &[0.0; 4], &mut expected);
-        assert_eq!(pcm, expected);
+    #[test]
+    fn sound_that_does_not_open_is_told() {
+        let both = AudioConfig {
+            system: true,
+            mic: true,
+        };
+        let devs = AudioDeviceSelection::default();
+        let (mixer, lost) = AudioMixer::open_with(both, &devs, |_, _| Err("no device".into()));
+        assert!(mixer.is_none());
+        let lost = lost.expect("both are missing");
+        assert_eq!(lost.sources, both);
+        assert_eq!(lost.why, "no device");
     }
 }

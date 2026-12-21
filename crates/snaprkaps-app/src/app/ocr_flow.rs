@@ -9,6 +9,7 @@ use snaprkaps_core::{Desktop, Rect};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use super::app_capture::live_gpu;
 use super::bar_flow::rebuild_and_draw;
 use super::deliver::Copied;
 use super::{trim_memory, App, CAPTURE_TIMEOUT};
@@ -88,15 +89,12 @@ impl App {
         desktop: &Desktop,
     ) {
         let Some(r) = region else { return };
-        let gpu = match self.gpu.take() {
-            Some(g) if !g.is_lost() => g,
-            _ => match Gpu::new() {
-                Ok(g) => g,
-                Err(e) => {
-                    self.show_ocr_notice(host::pick("OCR ล้มเหลว", "OCR failed"), &e.message());
-                    return;
-                }
-            },
+        let gpu = match live_gpu(&mut self.gpu) {
+            Ok(g) => g,
+            Err(e) => {
+                self.show_ocr_notice(host::pick("OCR ล้มเหลว", "OCR failed"), &e.message());
+                return;
+            }
         };
         let mapped = picked_hwnd
             .and_then(|hwnd| capture_clean_window_mapped(&gpu, hwnd))
@@ -123,15 +121,12 @@ impl App {
         self.overlay.hide();
         let _ = self.session.take();
         self.overlay.reset();
-        let gpu = match self.gpu.take() {
-            Some(g) if !g.is_lost() => g,
-            _ => match Gpu::new() {
-                Ok(g) => g,
-                Err(e) => {
-                    self.show_ocr_notice(host::pick("OCR ล้มเหลว", "OCR failed"), &e.message());
-                    return;
-                }
-            },
+        let gpu = match live_gpu(&mut self.gpu) {
+            Ok(g) => g,
+            Err(e) => {
+                self.show_ocr_notice(host::pick("OCR ล้มเหลว", "OCR failed"), &e.message());
+                return;
+            }
         };
         let res = window_capture::capture_window(&gpu, hwnd, Duration::from_secs(1));
         match res {

@@ -8,13 +8,16 @@ use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem,
 };
+use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11Texture2D, D3D11_BOX, D3D11_CPU_ACCESS_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ,
     D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Gdi::HMONITOR;
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
 
@@ -88,6 +91,28 @@ pub(super) fn open_capture_item(target: RecordTarget) -> Result<OpenedItem, Stri
                 window_hwnd: Some(hwnd),
             })
         }
+    }
+}
+
+/// The size of the textures a window is captured into: as large as its screen. After a window
+/// grows, Windows sends one picture cut to the old texture and then nothing until the window
+/// changes again, so there has to be room for it from the start.
+pub(super) fn room_to_grow(hwnd: HWND, now: SizeInt32) -> SizeInt32 {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a live out-parameter with its size filled in; a window that is gone only
+    // gets the nearest screen.
+    let known =
+        unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info) };
+    if !known.as_bool() {
+        return now;
+    }
+    let screen = info.rcMonitor;
+    SizeInt32 {
+        Width: now.Width.max(screen.right - screen.left),
+        Height: now.Height.max(screen.bottom - screen.top),
     }
 }
 

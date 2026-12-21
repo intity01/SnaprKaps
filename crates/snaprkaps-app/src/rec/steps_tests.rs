@@ -49,6 +49,7 @@ pub fn saved_view() -> BarViewState {
         done: Some(Done::Saved {
             length_ms: 12_400,
             picture_opens: true,
+            trouble: None,
         }),
         ..in_phase(BarPhase::Done)
     }

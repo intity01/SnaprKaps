@@ -10,6 +10,7 @@ use snaprkaps_settings::{FileFingerprint, Settings, WriteOutcome};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
+use super::app_capture::live_gpu;
 use super::deliver::Copied;
 use super::{bar_view, trim_memory, App, CAPTURE_TIMEOUT};
 use crate::trace::ms;
@@ -202,15 +203,12 @@ impl App {
         r: Rect,
         repeatable: bool,
     ) {
-        let gpu = match self.gpu.take() {
-            Some(g) if !g.is_lost() => g,
-            _ => match Gpu::new() {
-                Ok(g) => g,
-                Err(e) => {
-                    host::capture_failed(&e);
-                    return;
-                }
-            },
+        let gpu = match live_gpu(&mut self.gpu) {
+            Ok(g) => g,
+            Err(e) => {
+                host::capture_failed(&e);
+                return;
+            }
         };
         let wake = host::frame_waker(self.owner);
         let res = CaptureJob::start(&gpu, desktop, handles, wake)

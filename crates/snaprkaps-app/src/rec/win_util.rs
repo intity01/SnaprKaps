@@ -16,8 +16,23 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_TRANSPARENT,
 };
+
+/// Lets the mouse through our own window `hwnd` to what is below it, or stops it there.
+pub(super) fn set_click_through(hwnd: HWND, through: bool) {
+    let bit = WS_EX_TRANSPARENT.0 as isize;
+    // SAFETY: toggling WS_EX_TRANSPARENT on our own window.
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next = if through { ex | bit } else { ex & !bit };
+        let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+    }
+}
 
 pub fn window_rect(hwnd_raw: isize) -> Option<Rect> {
     let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);

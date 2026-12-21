@@ -68,15 +68,6 @@ pub fn open_app_windows(skip_pid: u32) -> (Vec<OpenApp>, Vec<AppWindow>) {
     (apps, wins)
 }
 
-pub fn sort_apps(apps: &mut [OpenApp]) {
-    apps.sort_by(|a, b| {
-        a.display_name
-            .to_ascii_lowercase()
-            .cmp(&b.display_name.to_ascii_lowercase())
-            .then_with(|| a.title.cmp(&b.title))
-    });
-}
-
 pub fn display_name_from_exe(exe: &str) -> String {
     let stem = Path::new(exe)
         .file_stem()

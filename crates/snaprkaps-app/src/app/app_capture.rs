@@ -20,6 +20,15 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostMessageW};
 use super::bar_flow::redraw_active;
 use super::{trim_memory, App, CAPTURE_TIMEOUT};
 
+/// Takes the kept graphics device out of `slot`, or makes a new one when there is none or Windows
+/// has reset it.
+pub(super) fn live_gpu(slot: &mut Option<Gpu>) -> windows_core::Result<Gpu> {
+    match slot.take() {
+        Some(g) if !g.is_lost() => Ok(g),
+        _ => Gpu::new(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn start_overlay_capture(
     #[cfg_attr(feature = "record-demo", allow(unused_variables))] owner: HWND,
@@ -31,10 +40,7 @@ pub fn start_overlay_capture(
     layout: &BarLayout,
     animate: bool,
 ) -> windows_core::Result<(Instant, Option<CaptureJob>, Option<Canvas>)> {
-    let active_gpu = match gpu.take() {
-        Some(g) if !g.is_lost() => g,
-        _ => Gpu::new()?,
-    };
+    let active_gpu = live_gpu(gpu)?;
     if overlay.is_visible() {
         overlay.hide();
         overlay.reset();
@@ -233,15 +239,12 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
     let _ = app.session.take();
     app.overlay.reset();
 
-    let gpu = match app.gpu.take() {
-        Some(g) if !g.is_lost() => g,
-        _ => match Gpu::new() {
-            Ok(g) => g,
-            Err(e) => {
-                notice(app, WindowCaptureError::Os(e.message()));
-                return;
-            }
-        },
+    let gpu = match live_gpu(&mut app.gpu) {
+        Ok(g) => g,
+        Err(e) => {
+            notice(app, WindowCaptureError::Os(e.message()));
+            return;
+        }
     };
 
     let res = window_capture::capture_window(&gpu, hwnd, Duration::from_secs(1));

@@ -32,6 +32,7 @@ pub fn bar(view: &BarViewState, measure: Measure<'_>) -> Sheet {
             Some(Done::Saved {
                 length_ms,
                 picture_opens,
+                trouble,
             }),
         ) => {
             let picture = row.add(60.0, What::Picture);
@@ -41,10 +42,11 @@ pub fn bar(view: &BarViewState, measure: Measure<'_>) -> Sheet {
                 ("Show in folder".into(), Some(BarCmd::OpenFolder))
             };
             let kind = view.format.label();
-            row.say(
-                "Clip saved",
-                &format!("{} · {kind}", format_elapsed(*length_ms)),
-            );
+            let mut note = format!("{} · {kind}", format_elapsed(*length_ms));
+            if let Some(trouble) = trouble {
+                note = format!("{note} · {trouble}");
+            }
+            row.say("Clip saved", &note);
             row.separator();
             let folder = BarCmd::OpenFolder;
             row.icon(Icon::Folder, Tone::Plain, "Open folder", folder);

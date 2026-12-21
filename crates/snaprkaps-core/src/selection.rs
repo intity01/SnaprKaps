@@ -119,10 +119,6 @@ impl Selection {
 
     /// What a click at `p` would capture: the topmost window there (clipped to the desktop),
     /// else the monitor under `p`.
-    pub fn target_at(&self, p: Point) -> Option<Rect> {
-        self.target_with_kind(p).map(|(r, _)| r)
-    }
-
     fn target_with_kind(&self, p: Point) -> Option<(Rect, PickKind)> {
         if self.mode == CaptureMode::Fullscreen {
             return self

@@ -16,6 +16,7 @@ mod proc;
 use proc::wndproc;
 
 use super::layered::upload_bgra;
+use super::win_util::set_click_through;
 
 const LASER_TIMER: usize = 2;
 const LASER_POLL_MS: u32 = 33;
@@ -107,25 +108,7 @@ impl RecInkWin {
     }
 
     pub fn set_draw_mode(&self, on: bool) {
-        // SAFETY: toggling WS_EX_TRANSPARENT on our own window.
-        unsafe {
-            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
-            let next = if on {
-                ex & !(WS_EX_TRANSPARENT.0 as isize)
-            } else {
-                ex | (WS_EX_TRANSPARENT.0 as isize)
-            };
-            let _ = SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, next);
-            let _ = SetWindowPos(
-                self.hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            );
-        }
+        set_click_through(self.hwnd, !on);
         INK.with(|s| {
             if let Some(st) = s.borrow_mut().as_mut() {
                 st.capture_input = on;

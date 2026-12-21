@@ -17,13 +17,17 @@ pub mod model;
 pub mod mp4;
 mod mp4_d3d;
 mod mp4_hw;
+mod mp4_open;
+mod mp4_rate;
 mod mp4_types;
 pub mod nv12;
+mod nv12_gpu;
 mod priority;
 mod record_size;
 pub mod scale;
 pub mod session;
 mod session_out;
+mod session_run;
 mod session_spawn;
 mod source;
 
@@ -35,8 +39,8 @@ pub use disk::{
 pub use ink::{InkBoard, InkTool, INK_COLORS, LASER_TTL_MS};
 pub use model::{
     even_dimensions, format_elapsed, h264_bitrate, next_output_path, AudioConfig,
-    AudioDeviceSelection, RecordConfig, RecordFormat, RecordOutput, RecordSize, RecordStats,
-    RecordTarget,
+    AudioDeviceSelection, LostSound, RecordConfig, RecordFormat, RecordOutput, RecordSize,
+    RecordStats, RecordTarget,
 };
 pub use mp4_hw::hardware_h264_available;
 pub use session::Recorder;
