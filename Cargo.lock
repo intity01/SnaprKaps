@@ -504,7 +504,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "snaprkaps-annotate"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ab_glyph",
  "image",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
  "snaprkaps-annotate",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-bench"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
  "snaprkaps-settings",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-capture"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "snaprkaps-core",
  "windows 0.62.2",
@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-clipboard"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "snaprkaps-core",
  "windows 0.62.2",
@@ -561,11 +561,11 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-core"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "snaprkaps-editor"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "egui",
  "egui-directx11",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-overlay"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "snaprkaps-capture",
  "snaprkaps-core",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-record"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "snaprkaps-annotate",
  "snaprkaps-capture",
@@ -603,7 +603,7 @@ dependencies = [
 
 [[package]]
 name = "snaprkaps-settings"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "snaprkaps-annotate",
  "toml",
