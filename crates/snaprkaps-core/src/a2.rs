@@ -1,4 +1,4 @@
-//! Direction A2 colours (`tasks/SNAPR-005.tokens.json`) as RGB, the one place every window
+//! Direction A2 colours (`docs/design/tokens.json`) as RGB, the one place every window
 //! and the overlay take them from.
 
 pub type Rgb = [u8; 3];

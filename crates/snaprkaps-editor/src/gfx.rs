@@ -51,7 +51,7 @@ impl Gpu {
 ///
 /// Not flip model: during a real mouse drag, DWM kept moving a flip-model editor window
 /// between composition and independent flip / overlay planes, and Present blocked for 2-5
-/// refreshes at each switch (SNAPR-004 R10, tasks/SNAPR-004.log.md). A blt-model window is
+/// refreshes at each switch (seen in an ETW trace). A blt-model window is
 /// always composed, at the cost of one copy per frame.
 pub struct Surface {
     swap: IDXGISwapChain1,

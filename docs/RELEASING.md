@@ -1,8 +1,8 @@
 # Releasing SnaprKaps
 
-How a version becomes an installer, a single exe and a Microsoft Store package. The steps only the
-owner can do are in [tasks/SNAPR-006.checklist.md](../tasks/SNAPR-006.checklist.md) (Thai). Version
-numbers are explained in [VERSIONING.md](VERSIONING.md).
+How a version becomes an installer, a single exe and a Microsoft Store package. Version
+numbers are explained in [VERSIONING.md](VERSIONING.md). What has to happen once, before the first
+public release, is [at the end](#before-the-first-public-release).
 
 ## What gets built
 
@@ -62,3 +62,23 @@ Get-AppxPackage SnaprKaps.Test | Remove-AppxPackage
 - `msix/AppxManifest.xml`: the Store package. `msix/Assets/` comes from `msix/build_assets.py`.
 - `tools/third_party.py`: the licence texts shipped with both.
 - `tasks/check_package.py`: checks both files without installing them.
+
+## Before the first public release
+
+In this order. Most steps need the owner's accounts.
+
+1. Read `site/index.html`, `site/privacy.html` and `site/signing.html`, then remove the draft banner.
+2. Rename the GitHub repository to `SnaprKaps`. The app, the site and the installer already link to
+   that name. Do it before Pages is on: a Pages address does not redirect after a rename.
+3. Make the repository public.
+4. Turn on private vulnerability reporting. `SECURITY.md` sends people there.
+5. Set Pages to deploy from **GitHub Actions**, run the **Website** workflow, and check that
+   https://intity01.github.io/SnaprKaps/privacy.html opens. The Store needs that address.
+6. Reserve the name in Partner Center and set the three `SNAPRKAPS_STORE_*` repository variables
+   (as variables, not secrets).
+7. Try the Store version with Developer Mode, as above: a capture, hiding the yellow border, the
+   microphone, starting with Windows, and the settings file in the place that About shows.
+8. Release 1.0.0 (`python tools/version.py bump major`). The first number of a Store package cannot
+   be 0. Add download links to the README and `site/site.js`.
+9. Submit to the Store with the text in [store-listing.md](store-listing.md).
+   `python tasks/check_listing.py` checks its lengths.

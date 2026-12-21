@@ -8,7 +8,7 @@ import re
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
-TEXT = (pathlib.Path(__file__).parent / "SNAPR-006.store.md").read_text("utf-8")
+TEXT = (pathlib.Path(__file__).parent.parent / "docs/store-listing.md").read_text("utf-8")
 LIMITS = {"Product name": 256, "Description": 10_000, "What's new in this version": 1_500, "Short description": 1_000}
 bad = 0
 for language in ("ไทย (th-TH)", "English (en-US)"):

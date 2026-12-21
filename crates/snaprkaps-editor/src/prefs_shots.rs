@@ -118,7 +118,7 @@ fn settings_pictures() {
                     );
                 });
             });
-            picture = Some(render(&gpu, &mut renderer, &ctx, out));
+            picture = Some(render(&gpu, &mut renderer, &ctx, out, (width, height)));
         }
         let img = picture.expect("two frames were drawn");
         let png = snaprkaps_annotate::png::encode(&img).expect("png");
@@ -126,13 +126,14 @@ fn settings_pictures() {
     }
 }
 
-fn render(
+/// Draws one egui frame into a picture.
+pub(crate) fn render(
     gpu: &Gpu,
     renderer: &mut egui_directx11::Renderer,
     ctx: &egui::Context,
     out: egui::FullOutput,
+    (width, height): (u32, u32),
 ) -> Image {
-    let (width, height) = size();
     let mut desc = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,

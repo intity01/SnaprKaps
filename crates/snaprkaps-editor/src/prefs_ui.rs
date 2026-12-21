@@ -29,7 +29,7 @@ pub mod record;
 pub mod rows;
 #[cfg(test)]
 #[path = "prefs_shots.rs"]
-mod shots;
+pub(crate) mod shots;
 #[path = "prefs_titlebar.rs"]
 pub mod titlebar;
 #[path = "prefs_toolbar.rs"]

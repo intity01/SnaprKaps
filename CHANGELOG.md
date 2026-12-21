@@ -264,7 +264,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   earlier (passed). Stage timers showed the spread is in the wait for the compositor.
 - In an earlier 2026-11-24 benchmark run, 3 of 20 toast clicks opened no editor; 0 of 20 failed in
   the next 30 rounds and in the 2026-11-29 run, and the earlier cause is not found.
-- In the 2026-11-29 five-pair overlay A/B run (`tasks/SNAPR-004.evidence/overlay-ab-docs.json`),
+- In the 2026-11-29 five-pair overlay A/B run,
   medians exceeded the `+0.3 ms` assert margin (`+0.345 ms` visible, `+0.483 ms` composited)
   amid run-to-run variance.
 
@@ -273,7 +273,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The editor's swap chain is blt model (`DXGI_SWAP_EFFECT_DISCARD`) instead of flip model.
   During a real mouse drag, Windows switched the flip-model window between composition and
   overlay planes, and each switch stalled `Present` (35 ms strokes before; proven with an
-  ETW trace, `tasks/SNAPR-004.log.md`). A blt window is always composed. Cost: one copy of the
+  ETW trace). A blt window is always composed. Cost: one copy of the
   back buffer per frame.
 - The window title bar follows the dark theme; an image that fits the work area opens at 100%
   with the window fitted to it, and a larger one opens fitted to the window.

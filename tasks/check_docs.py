@@ -1,4 +1,4 @@
-"""SNAPR-004 DoD (R9, R13): every number in the README result tables matches its evidence file.
+"""SNAPR-004 DoD (R9, R13): every number in the docs/benchmarks tables matches its JSON file.
 
 A table is wrapped as `<!-- results: PATH -->` ... `<!-- /results -->`. A row ends with a comment
 listing the keys its numbers come from, in the order they appear in the row:
@@ -40,10 +40,10 @@ def matches(shown, value):
 
 
 errors = []
-readme = (ROOT / "README.md").read_text(encoding="utf-8")
+readme = (ROOT / "docs/benchmarks/README.md").read_text(encoding="utf-8")
 blocks = BLOCK.findall(readme)
 if not blocks:
-    errors.append("README has no results table")
+    errors.append("docs/benchmarks/README.md has no results table")
 for rel, body in blocks:
     evidence = ROOT / rel
     if not evidence.is_file():
@@ -66,7 +66,7 @@ for rel, body in blocks:
                 errors.append(f"{rel}: {m.group(1)} = {v} is not in row: {cells.strip()}")
         for s in shown:
             if not any(matches(s, v) for v in values):
-                errors.append(f"{rel}: README shows {s}, evidence has none like it: {cells.strip()}")
+                errors.append(f"{rel}: the table shows {s}, evidence has none like it: {cells.strip()}")
 
 if errors:
     print("\n".join(errors))

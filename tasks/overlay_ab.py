@@ -13,7 +13,7 @@ is at most the base's + 0.3 ms, and the median of
 is at most the base's + 0.3 ms (owner, 2026-11-24). SNAPR-003 R12 runs it against
 snapr-004-done and also needs the bar in every first frame of this build.
 Moves the real mouse and keyboard (the bench's synthetic hotkey and drags). snapr.exe must not
-be running. Writes --out (default tasks/SNAPR-004.evidence/overlay-ab.json).
+be running. Writes --out (default target/overlay-ab.json).
 """
 import argparse
 import json
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OLD = "f15969b"
 TOOLCHAIN = "+1.100.0"
-DEFAULT_OUT = ROOT / "tasks" / "SNAPR-004.evidence" / "overlay-ab.json"
+DEFAULT_OUT = ROOT / "target" / "overlay-ab.json"
 KEYS = ("key_to_visible_median_ms", "internal_overlay_median_ms")
 
 

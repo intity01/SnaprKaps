@@ -1,0 +1,78 @@
+{
+  "old": "snapr-004-done",
+  "pairs": [
+    {
+      "old": {
+        "key_to_visible_median_ms": 4.386,
+        "internal_overlay_median_ms": 9.991,
+        "bar_in_first_frame": false
+      },
+      "new": {
+        "key_to_visible_median_ms": 4.551,
+        "internal_overlay_median_ms": 9.456,
+        "bar_in_first_frame": true
+      }
+    },
+    {
+      "new": {
+        "key_to_visible_median_ms": 4.399,
+        "internal_overlay_median_ms": 9.471,
+        "bar_in_first_frame": true
+      },
+      "old": {
+        "key_to_visible_median_ms": 4.431,
+        "internal_overlay_median_ms": 9.793,
+        "bar_in_first_frame": false
+      }
+    },
+    {
+      "old": {
+        "key_to_visible_median_ms": 4.343,
+        "internal_overlay_median_ms": 9.145,
+        "bar_in_first_frame": false
+      },
+      "new": {
+        "key_to_visible_median_ms": 4.475,
+        "internal_overlay_median_ms": 9.254,
+        "bar_in_first_frame": true
+      }
+    },
+    {
+      "new": {
+        "key_to_visible_median_ms": 4.398,
+        "internal_overlay_median_ms": 9.282,
+        "bar_in_first_frame": true
+      },
+      "old": {
+        "key_to_visible_median_ms": 4.442,
+        "internal_overlay_median_ms": 9.254,
+        "bar_in_first_frame": false
+      }
+    },
+    {
+      "old": {
+        "key_to_visible_median_ms": 4.443,
+        "internal_overlay_median_ms": 9.773,
+        "bar_in_first_frame": false
+      },
+      "new": {
+        "key_to_visible_median_ms": 4.473,
+        "internal_overlay_median_ms": 9.229,
+        "bar_in_first_frame": true
+      }
+    }
+  ],
+  "median": {
+    "old": {
+      "key_to_visible_median_ms": 4.431,
+      "internal_overlay_median_ms": 9.773
+    },
+    "new": {
+      "key_to_visible_median_ms": 4.473,
+      "internal_overlay_median_ms": 9.282
+    }
+  },
+  "visible_ok": true,
+  "composited_ok": true,
+  "bar_in_first_frame": true
+}
