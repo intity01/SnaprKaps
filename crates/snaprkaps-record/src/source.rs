@@ -4,6 +4,8 @@
 mod copy;
 #[path = "source_d3d.rs"]
 mod d3d;
+#[path = "source_window.rs"]
+mod window;
 
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
@@ -24,6 +26,7 @@ use crate::model::RecordTarget;
 use crate::nv12_gpu::Nv12Gpu;
 pub use d3d::qpc_now_100ns;
 use d3d::{create_staging, open_capture_item};
+use window::{PointerState, SizeGate};
 
 /// Capture buffers: the frames kept plus one free for Windows to draw into.
 const POOL_BUFFERS: i32 = KEPT_FRAMES as i32 + 1;
@@ -67,6 +70,12 @@ pub struct CaptureSource {
     pub width: u32,
     pub height: u32,
     window_hwnd: Option<HWND>,
+    /// A window's picture before the pointer is drawn over it.
+    clean: Vec<u8>,
+    /// The size of the window in the picture shown last.
+    shown_content: (u32, u32),
+    size_gate: SizeGate,
+    pointer: PointerState,
 }
 
 impl CaptureSource {
@@ -95,7 +104,8 @@ impl CaptureSource {
         let session = pool
             .CreateCaptureSession(&item)
             .map_err(|e| format!("CaptureSession: {e}"))?;
-        let _ = session.SetIsCursorCaptureEnabled(true);
+        // A window's pointer is drawn here instead, see source_window.rs.
+        let _ = session.SetIsCursorCaptureEnabled(window_hwnd.is_none());
         let _ = session.SetIsBorderRequired(false);
         // Windows spaces capture frames at least ~16.7 ms apart by default, which on a 144 Hz
         // screen means every 3rd refresh (48 Hz) and uneven 30/60 fps video. Ask for every
@@ -124,6 +134,10 @@ impl CaptureSource {
             width: w,
             height: h,
             window_hwnd,
+            clean: Vec::new(),
+            shown_content: (w, h),
+            size_gate: SizeGate::default(),
+            pointer: PointerState::default(),
         })
     }
 
@@ -175,15 +189,42 @@ impl CaptureSource {
         for old in older {
             let _ = old.Close();
         }
-        let Some((frame, _)) = picked else {
+        let mut fresh = false;
+        if let Some((frame, at)) = picked {
+            fresh = self.take(frame, at, out_bgra)?;
+        }
+        if self.window_hwnd.is_none() {
+            return Ok(if fresh {
+                PollStatus::NewFrame
+            } else {
+                PollStatus::Unchanged
+            });
+        }
+        fresh |= self.size_gate.idle(qpc_now_100ns());
+        // While a new size settles, the old picture stays.
+        if self.size_gate.waiting() && !fresh {
             return Ok(PollStatus::Unchanged);
-        };
+        }
+        if !self.pointer_moved() && !fresh {
+            return Ok(PollStatus::Unchanged);
+        }
+        self.show_pointer(out_bgra);
+        Ok(PollStatus::NewFrame)
+    }
+
+    /// Copies `frame`, drawn at `at`, and closes it. `true` = it is to be shown.
+    fn take(
+        &mut self,
+        frame: Direct3D11CaptureFrame,
+        at: i64,
+        out_bgra: &mut [u8],
+    ) -> Result<bool, String> {
         let content = frame
             .ContentSize()
             .map_err(|e| format!("ContentSize: {e}"))?;
         if content.Width <= 0 || content.Height <= 0 {
             let _ = frame.Close();
-            return Ok(PollStatus::Unchanged);
+            return Ok(false);
         }
         let copy_res = self.copy_frame_to_buf(&frame, content, out_bgra);
         let _ = frame.Close();
@@ -205,7 +246,8 @@ impl CaptureSource {
             }
         }
         copy_res?;
-        Ok(PollStatus::NewFrame)
+        Ok(self.window_hwnd.is_none()
+            || self.size_gate.arrived((content.Width, content.Height), at))
     }
 
     fn close_all(&self) {

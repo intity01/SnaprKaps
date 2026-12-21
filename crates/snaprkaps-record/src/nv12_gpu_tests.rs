@@ -68,3 +68,48 @@ fn the_card_keeps_only_the_chosen_part() {
     card.convert(&mut there).expect("convert");
     assert!(here == there);
 }
+
+#[test]
+fn the_card_draws_the_pointer_as_the_processor_does() {
+    use crate::pointer::{paint, Shot};
+    let gpu = Gpu::new().expect("gpu");
+    let (w, h) = (64u32, 48u32);
+    let bgra = sample(w, h);
+    // Solid, half-covered and see-through rows, and one that turns the picture over.
+    let rows: [[u8; 4]; 4] = [
+        [255, 255, 255, 255],
+        [0, 0, 128, 128],
+        [0, 0, 0, 0],
+        [255, 255, 255, 0],
+    ];
+    let shot = Shot {
+        shape: 7,
+        width: 8,
+        height: 8,
+        hot_x: 1,
+        hot_y: 2,
+        bgra: (0..64).flat_map(|i| rows[i / 16]).collect(),
+    };
+    // Over the edge too: the card must cut it off where the processor does.
+    for (x, y) in [(20, 10), (60, 44), (0, 0)] {
+        let mut card = Nv12Gpu::new(&gpu, w, h).expect("converter");
+        card.keep(&upload(&gpu, &bgra, w, h), 0, 0);
+        card.point(Some((&shot, x - 1, y - 2))).expect("pointer");
+        let mut drawn = bgra.clone();
+        paint(&mut drawn, w, h, &shot, f64::from(x), f64::from(y), 1.0);
+        let (mut here, mut there) = (Vec::new(), Vec::new());
+        bgra_to_nv12(&drawn, w, h, &mut here);
+        card.convert(&mut there).expect("convert");
+        let off = here
+            .iter()
+            .zip(&there)
+            .filter(|(a, b)| a.abs_diff(**b) > 1)
+            .count();
+        assert_eq!(off, 0, "pointer at {x},{y}");
+        // Taking the pointer away leaves the kept picture as it was.
+        card.point(None).expect("no pointer");
+        bgra_to_nv12(&bgra, w, h, &mut here);
+        card.convert(&mut there).expect("convert");
+        assert!(here == there);
+    }
+}

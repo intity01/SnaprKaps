@@ -87,6 +87,29 @@ fn sharp(bgra: &[u8], w: u32) -> bool {
 }
 
 #[test]
+fn a_new_window_size_is_shown_once_it_holds() {
+    let ms = |n: i64| n * 10_000;
+    let mut gate = SizeGate::default();
+    assert!(gate.arrived((800, 600), ms(0)), "the first picture");
+    assert!(gate.arrived((800, 600), ms(16)));
+    // Maximised: the first pictures at the new size are kept back.
+    assert!(!gate.arrived((1920, 1032), ms(33)));
+    assert!(!gate.arrived((1920, 1032), ms(50)));
+    assert!(gate.waiting());
+    assert!(gate.arrived((1920, 1032), ms(113)), "80 ms later");
+    assert!(gate.arrived((1920, 1032), ms(130)));
+    // A size that keeps changing waits from its last change; no newer picture shows the held one.
+    assert!(!gate.arrived((1000, 700), ms(200)));
+    assert!(!gate.arrived((1100, 700), ms(250)));
+    assert!(!gate.idle(ms(300)));
+    assert!(gate.idle(ms(330)));
+    // Going back to the size shown is at once.
+    assert!(!gate.arrived((900, 700), ms(400)));
+    assert!(gate.arrived((1100, 700), ms(410)));
+    assert!(!gate.waiting());
+}
+
+#[test]
 fn a_new_frame_pool_never_shrinks_a_side() {
     let size = |w, h| SizeInt32 {
         Width: w,

@@ -49,6 +49,9 @@ impl CaptureSource {
             h,
             out_bgra,
         )?;
+        if self.window_hwnd.is_some() {
+            self.paint_pointer(out_bgra);
+        }
         self.held = Held::Both;
         Ok(())
     }
@@ -98,10 +101,18 @@ impl CaptureSource {
             // Videos have even sizes: an odd window loses its last row or column. Scaling it to
             // fit instead would blur all of it.
             let same = (valid_w & !1, valid_h & !1) == (self.width, self.height);
+            self.shown_content = if same {
+                (self.width, self.height)
+            } else {
+                (valid_w, valid_h)
+            };
             if same && self.keep_on_card(&src_tex) {
                 return Ok(());
             }
             self.ensure_staging(valid_w, valid_h)?;
+            // The pointer goes over a copy of this, see source_window.rs.
+            self.clean
+                .resize(self.width as usize * self.height as usize * 4, 0);
             if same {
                 return readback_box(
                     &self.gpu,
@@ -113,7 +124,7 @@ impl CaptureSource {
                     self.height,
                     self.width,
                     self.height,
-                    out_bgra,
+                    &mut self.clean,
                 );
             }
             let need = valid_w as usize * valid_h as usize * 4;
@@ -136,7 +147,7 @@ impl CaptureSource {
                 &self.src_scratch,
                 valid_w,
                 valid_h,
-                out_bgra,
+                &mut self.clean,
                 self.width,
                 self.height,
             );
