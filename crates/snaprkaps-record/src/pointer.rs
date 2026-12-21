@@ -9,7 +9,8 @@ use windows::Win32::Graphics::Gdi::{
     SelectObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING, DI_NORMAL, HICON, ICONINFO,
+    DrawIconEx, GetCursorInfo, GetGUIThreadInfo, GetIconInfo, GetWindowThreadProcessId, CURSORINFO,
+    CURSOR_SHOWING, DI_NORMAL, GUITHREADINFO, GUI_INMOVESIZE, HICON, ICONINFO,
 };
 
 /// Where the pointer is, in pixels from the window's top-left corner, and which one it is.
@@ -62,6 +63,21 @@ pub(crate) fn pointer_over(hwnd: HWND, width: u32, height: u32) -> Option<Pointe
         y,
         shape: info.hCursor.0 as isize,
     })
+}
+
+/// `true` while `hwnd` is being moved or sized with the mouse.
+pub(crate) fn moving(hwnd: HWND) -> bool {
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a local out-struct of the size given; a closed window gives thread 0.
+    unsafe {
+        let thread = GetWindowThreadProcessId(hwnd, None);
+        thread != 0
+            && GetGUIThreadInfo(thread, &mut info).is_ok()
+            && info.flags.0 & GUI_INMOVESIZE.0 != 0
+    }
 }
 
 /// The picture of pointer `shape`, drawn by Windows once on black and once on white: what differs

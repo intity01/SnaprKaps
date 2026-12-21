@@ -6,8 +6,8 @@ use crate::scale::letterbox_place;
 
 /// How long a new window size must hold before it is shown, in 100 ns. Windows reports the new
 /// size before the window has been drawn at it, so the first pictures still hold parts of the old
-/// window.
-const SETTLE: i64 = 800_000;
+/// window: for about 250 ms after a window is maximised.
+const SETTLE: i64 = 3_000_000;
 
 #[derive(Default)]
 pub(super) struct SizeGate {
@@ -54,9 +54,37 @@ impl SizeGate {
 pub(super) struct PointerState {
     at: Option<Pointer>,
     shot: Option<Shot>,
+    /// Where the pointer took hold of a window being dragged, and the window's size then.
+    grip: Option<(Pointer, (u32, u32))>,
 }
 
 impl PointerState {
+    /// Where to draw the pointer read at `live`. A window dragged by its title bar follows the
+    /// pointer a little late, so the pointer is kept where it took hold until the drag ends.
+    pub(super) fn follow(
+        &mut self,
+        live: Option<Pointer>,
+        moving: bool,
+        size: (u32, u32),
+    ) -> Option<Pointer> {
+        if !moving {
+            self.grip = None;
+            return live;
+        }
+        match self.grip {
+            Some((grip, held)) if held == size => Some(Pointer {
+                shape: live.map_or(grip.shape, |p| p.shape),
+                ..grip
+            }),
+            // Sizing by an edge: the pointer is where it is.
+            Some(_) => live,
+            None => {
+                self.grip = live.map(|p| (p, size));
+                live
+            }
+        }
+    }
+
     /// The pointer's picture and its top-left corner on a picture the size of the window.
     fn on_window(&self) -> Option<(&Shot, i32, i32)> {
         let (p, shot) = (self.at?, self.shot.as_ref()?);
@@ -71,7 +99,8 @@ impl CaptureSource {
             return false;
         };
         let (w, h) = self.shown_content;
-        let now = pointer::pointer_over(hwnd, w, h);
+        let live = pointer::pointer_over(hwnd, w, h);
+        let now = self.pointer.follow(live, pointer::moving(hwnd), (w, h));
         let moved = now != self.pointer.at;
         self.pointer.at = now;
         if let Some(p) = now {

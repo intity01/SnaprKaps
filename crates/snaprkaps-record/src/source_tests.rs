@@ -87,25 +87,44 @@ fn sharp(bgra: &[u8], w: u32) -> bool {
 }
 
 #[test]
+fn the_pointer_keeps_its_hold_on_a_dragged_window() {
+    use crate::pointer::Pointer;
+    let at = |x, y| Some(Pointer { x, y, shape: 9 });
+    let mut state = PointerState::default();
+    let size = (800, 600);
+    assert_eq!(state.follow(at(100, 12), false, size), at(100, 12));
+    // The drag starts where the pointer took hold; the window lags behind the pointer after.
+    assert_eq!(state.follow(at(100, 12), true, size), at(100, 12));
+    for late in [at(140, 12), at(97, 30), None] {
+        assert_eq!(state.follow(late, true, size), at(100, 12));
+    }
+    // Sizing by an edge follows the pointer, and so does everything after the drag.
+    assert_eq!(state.follow(at(640, 300), true, (820, 600)), at(640, 300));
+    assert_eq!(state.follow(at(5, 6), false, size), at(5, 6));
+    assert_eq!(state.follow(at(7, 8), true, size), at(7, 8));
+}
+
+#[test]
 fn a_new_window_size_is_shown_once_it_holds() {
     let ms = |n: i64| n * 10_000;
     let mut gate = SizeGate::default();
     assert!(gate.arrived((800, 600), ms(0)), "the first picture");
     assert!(gate.arrived((800, 600), ms(16)));
-    // Maximised: the first pictures at the new size are kept back.
+    // Maximised: the pictures of the first 300 ms at the new size are kept back. In a test clip
+    // they still showed the old window 250 ms after the size changed.
     assert!(!gate.arrived((1920, 1032), ms(33)));
-    assert!(!gate.arrived((1920, 1032), ms(50)));
+    assert!(!gate.arrived((1920, 1032), ms(283)));
     assert!(gate.waiting());
-    assert!(gate.arrived((1920, 1032), ms(113)), "80 ms later");
-    assert!(gate.arrived((1920, 1032), ms(130)));
+    assert!(gate.arrived((1920, 1032), ms(333)), "300 ms later");
+    assert!(gate.arrived((1920, 1032), ms(350)));
     // A size that keeps changing waits from its last change; no newer picture shows the held one.
-    assert!(!gate.arrived((1000, 700), ms(200)));
-    assert!(!gate.arrived((1100, 700), ms(250)));
-    assert!(!gate.idle(ms(300)));
-    assert!(gate.idle(ms(330)));
+    assert!(!gate.arrived((1000, 700), ms(400)));
+    assert!(!gate.arrived((1100, 700), ms(450)));
+    assert!(!gate.idle(ms(700)));
+    assert!(gate.idle(ms(750)));
     // Going back to the size shown is at once.
-    assert!(!gate.arrived((900, 700), ms(400)));
-    assert!(gate.arrived((1100, 700), ms(410)));
+    assert!(!gate.arrived((900, 700), ms(800)));
+    assert!(gate.arrived((1100, 700), ms(810)));
     assert!(!gate.waiting());
 }
 
