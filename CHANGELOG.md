@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
+### Fixed
+
+- In a window recording the mouse pointer stays still on a window being dragged; it used to shake.
+- Maximising or resizing a recorded window no longer shows a picture or two with part of the old
+  window in it.
+
 ## [0.4.1] - 2026-12-21
 
 ### Changed
@@ -20,9 +28,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- In a window recording the mouse pointer stays still on a window being dragged; it used to shake.
-- Maximising or resizing a recorded window no longer shows a picture or two with part of the old
-  window in it.
 - A recording that fails half-way keeps what it had, and the bar says so. It also says when the PC
   sound or the microphone could not be recorded; the clip used to be silent without a word.
 - The second click of a double click on **Stop** no longer presses a button of the bar that follows.
