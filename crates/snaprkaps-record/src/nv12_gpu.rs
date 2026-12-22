@@ -14,6 +14,11 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows_core::Result;
 
 use crate::nv12::matrix_for;
+use crate::pointer::Shot;
+use pointer::PointerOnCard;
+
+#[path = "nv12_gpu_pointer.rs"]
+mod pointer;
 
 /// One plane of the result: the shader that draws it and where it goes.
 struct Plane {
@@ -33,6 +38,7 @@ pub(crate) struct Nv12Gpu {
     picture: ID3D11Texture2D,
     view: ID3D11ShaderResourceView,
     planes: [Plane; 2],
+    pointer: PointerOnCard,
     width: u32,
     height: u32,
 }
@@ -77,6 +83,7 @@ impl Nv12Gpu {
                 Plane::new(gpu, bright, DXGI_FORMAT_R8_UINT, (width, height))?,
                 Plane::new(gpu, colour, DXGI_FORMAT_R8G8_UINT, (width / 2, height / 2))?,
             ],
+            pointer: PointerOnCard::new(gpu)?,
             width,
             height,
         })
@@ -99,6 +106,12 @@ impl Nv12Gpu {
         }
     }
 
+    /// Draws `shot` with its top-left corner at (`left`, `top`) over the picture in every
+    /// conversion from now on; `None` leaves the pointer out. The kept picture is not changed.
+    pub fn point(&mut self, at: Option<(&Shot, i32, i32)>) -> Result<()> {
+        self.pointer.set(&self.context, at)
+    }
+
     /// The kept picture, unchanged.
     pub fn picture(&self) -> &ID3D11Texture2D {
         &self.picture
@@ -111,8 +124,9 @@ impl Nv12Gpu {
         unsafe {
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             c.VSSetShader(&self.whole, None);
-            c.PSSetConstantBuffers(0, Some(&[Some(self.matrix.clone())]));
-            c.PSSetShaderResources(0, Some(&[Some(self.view.clone())]));
+            let place = self.pointer.place().clone();
+            c.PSSetConstantBuffers(0, Some(&[Some(self.matrix.clone()), Some(place)]));
+            c.PSSetShaderResources(0, Some(&[Some(self.view.clone()), self.pointer.view()]));
             for p in &self.planes {
                 c.RSSetViewports(Some(&[D3D11_VIEWPORT {
                     Width: p.width as f32,
@@ -126,7 +140,7 @@ impl Nv12Gpu {
                 c.CopyResource(&p.staging, &p.drawn);
             }
             // `keep` writes to the picture next, so it must not stay bound for reading.
-            c.PSSetShaderResources(0, Some(&[None]));
+            c.PSSetShaderResources(0, Some(&[None, None]));
             c.OMSetRenderTargets(None, None);
         }
         let row = self.width as usize;

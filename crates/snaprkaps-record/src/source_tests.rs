@@ -86,6 +86,85 @@ fn sharp(bgra: &[u8], w: u32) -> bool {
     })
 }
 
+/// Feeds reads of (place on the window, place on the screen) and returns where each is drawn.
+fn followed(state: &mut PointerState, moving: bool, w: u32, reads: &[(i32, i32)]) -> Vec<i32> {
+    let read = |x, screen| {
+        Some(crate::pointer::Pointer {
+            x,
+            y: 12,
+            shape: 9,
+            screen: (screen, 12),
+        })
+    };
+    let drawn = |(x, screen): &(i32, i32)| state.follow(read(*x, *screen), moving, (w, 600));
+    reads
+        .iter()
+        .map(drawn)
+        .map(|p| p.expect("over the window").x)
+        .collect()
+}
+
+#[test]
+fn the_pointer_keeps_its_hold_on_a_dragged_window() {
+    let mut state = PointerState::default();
+    let still = [(90, 390), (100, 400), (100, 400)];
+    assert_eq!(followed(&mut state, false, 800, &still), [90, 100, 100]);
+    // The first read of the drag is late already, and so are those at a steady speed.
+    let dragged = [(104, 404), (140, 480), (140, 556), (140, 632), (97, 600)];
+    assert_eq!(followed(&mut state, true, 800, &dragged), [100; 5]);
+    assert_eq!(state.follow(None, true, (800, 600)).map(|p| p.x), Some(100));
+    assert_eq!(followed(&mut state, false, 800, &[(5, 700)]), [5], "let go");
+}
+
+#[test]
+fn the_pointer_takes_hold_again_when_a_maximised_window_is_dragged() {
+    let mut state = PointerState::default();
+    followed(&mut state, false, 1920, &[(900, 900), (900, 900)]);
+    assert_eq!(followed(&mut state, true, 1920, &[(900, 903)]), [900]);
+    // The old size is back in full flight: slower reads are nearer the truth, faster ones not.
+    let reads = [
+        (430, 960),
+        (380, 970),
+        (377, 974),
+        (455, 1060),
+        (375, 1060),
+        (375, 1060),
+    ];
+    assert_eq!(
+        followed(&mut state, true, 800, &reads),
+        [430, 430, 377, 377, 377, 375]
+    );
+    assert_eq!(
+        followed(&mut state, true, 800, &[(460, 1150)]),
+        [375],
+        "still held"
+    );
+}
+
+#[test]
+fn a_new_window_size_is_shown_once_it_holds() {
+    let ms = |n: i64| n * 10_000;
+    let mut gate = SizeGate::default();
+    assert!(gate.arrived((800, 600), ms(0)), "the first picture");
+    assert!(gate.arrived((800, 600), ms(16)));
+    // Maximised: the pictures of the first 300 ms at the new size are kept back. In a test clip
+    // they still showed the old window 250 ms after the size changed.
+    assert!(!gate.arrived((1920, 1032), ms(33)));
+    assert!(!gate.arrived((1920, 1032), ms(283)));
+    assert!(gate.waiting());
+    assert!(gate.arrived((1920, 1032), ms(333)), "300 ms later");
+    assert!(gate.arrived((1920, 1032), ms(350)));
+    // A size that keeps changing waits from its last change; no newer picture shows the held one.
+    assert!(!gate.arrived((1000, 700), ms(400)));
+    assert!(!gate.arrived((1100, 700), ms(450)));
+    assert!(!gate.idle(ms(700)));
+    assert!(gate.idle(ms(750)));
+    // Going back to the size shown is at once.
+    assert!(!gate.arrived((900, 700), ms(800)));
+    assert!(gate.arrived((1100, 700), ms(810)));
+    assert!(!gate.waiting());
+}
+
 #[test]
 fn a_new_frame_pool_never_shrinks_a_side() {
     let size = |w, h| SizeInt32 {

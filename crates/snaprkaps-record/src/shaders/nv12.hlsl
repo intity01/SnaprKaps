@@ -5,6 +5,8 @@
 //   fxc /nologo /O3 /Qstrip_debug /Qstrip_reflect /T ps_5_0 /E colour  /Fo nv12_colour.bin nv12.hlsl
 
 Texture2D<float4> picture : register(t0);
+// The mouse pointer, premultiplied, and where it lies on the picture: left, top, right, bottom.
+Texture2D<float4> pointer : register(t1);
 
 // How much red, green and blue go into each value, in 1/256.
 cbuffer Matrix : register(b0) {
@@ -13,13 +15,23 @@ cbuffer Matrix : register(b0) {
     int4 to_cr;
 };
 
+cbuffer Place : register(b1) {
+    int4 place;
+};
+
 // One triangle that covers the whole target.
 float4 whole(uint id : SV_VertexID) : SV_Position {
     return float4(id == 1 ? 3 : -1, id == 2 ? -3 : 1, 0, 1);
 }
 
 int3 pixel(int2 at) {
-    return (int3)(picture.Load(int3(at, 0)).rgb * 255.0 + 0.5);
+    float3 c = picture.Load(int3(at, 0)).rgb;
+    if (all(at >= place.xy) && all(at < place.zw)) {
+        // The same sums as `over` in pointer.rs. Colour without cover turns the picture over.
+        float4 p = pointer.Load(int3(at - place.xy, 0));
+        c = (p.a == 0 && any(p.rgb > 0)) ? 1 - c : p.rgb + c * (1 - p.a);
+    }
+    return (int3)(c * 255.0 + 0.5);
 }
 
 uint bright(float4 pos : SV_Position) : SV_Target {

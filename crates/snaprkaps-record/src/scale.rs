@@ -2,6 +2,28 @@
 
 const LETTERBOX_BGRA: [u8; 4] = [0x1B, 0x18, 0x18, 0xFF]; // #18181B quiet graphite
 
+/// Where [`fit_bgra_letterbox`] puts a `src_w` x `src_h` picture in a `dst_w` x `dst_h` one:
+/// the times it is made larger, and its left and top edges.
+pub fn letterbox_place(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> (f64, f64, f64) {
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 || (src_w, src_h) == (dst_w, dst_h) {
+        return (1.0, 0.0, 0.0);
+    }
+    let (fit_w, _, off_x, off_y) = fit_box(src_w, src_h, dst_w, dst_h);
+    (
+        f64::from(fit_w) / f64::from(src_w),
+        f64::from(off_x),
+        f64::from(off_y),
+    )
+}
+
+/// Size and top-left corner of the fitted picture.
+fn fit_box(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> (u32, u32, u32, u32) {
+    let scale = (f64::from(dst_w) / f64::from(src_w)).min(f64::from(dst_h) / f64::from(src_h));
+    let fit_w = ((f64::from(src_w) * scale).round() as u32).clamp(1, dst_w);
+    let fit_h = ((f64::from(src_h) * scale).round() as u32).clamp(1, dst_h);
+    (fit_w, fit_h, (dst_w - fit_w) / 2, (dst_h - fit_h) / 2)
+}
+
 /// Scales `src` (`src_w x src_h`) into `dst` (`dst_w x dst_h`) preserving aspect ratio with letterboxing.
 pub fn fit_bgra_letterbox(
     src: &[u8],
@@ -28,11 +50,7 @@ pub fn fit_bgra_letterbox(
         px.copy_from_slice(&LETTERBOX_BGRA);
     }
 
-    let scale = (f64::from(dst_w) / f64::from(src_w)).min(f64::from(dst_h) / f64::from(src_h));
-    let fit_w = ((f64::from(src_w) * scale).round() as u32).clamp(1, dst_w);
-    let fit_h = ((f64::from(src_h) * scale).round() as u32).clamp(1, dst_h);
-    let off_x = (dst_w - fit_w) / 2;
-    let off_y = (dst_h - fit_h) / 2;
+    let (fit_w, fit_h, off_x, off_y) = fit_box(src_w, src_h, dst_w, dst_h);
 
     let mut x_lut = Vec::with_capacity(fit_w as usize);
     let x_step = if fit_w > 1 && src_w > 1 {
