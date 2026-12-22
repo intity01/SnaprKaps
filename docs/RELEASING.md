@@ -67,7 +67,7 @@ Get-AppxPackage SnaprKaps.Test | Remove-AppxPackage
 
 In this order. Most steps need the owner's accounts.
 
-1. Read `site/index.html`, `site/privacy.html` and `site/signing.html`, then remove the draft banner.
+1. Read `site/index.html`, `site/privacy.html` and `site/signing.html`. The owner did this on 2026-12-22.
 2. Rename the GitHub repository to `SnaprKaps`. The app, the site and the installer already link to
    that name. Do it before Pages is on: a Pages address does not redirect after a rename.
 3. Make the repository public.
@@ -79,6 +79,6 @@ In this order. Most steps need the owner's accounts.
 7. Try the Store version with Developer Mode, as above: a capture, hiding the yellow border, the
    microphone, starting with Windows, and the settings file in the place that About shows.
 8. Release 1.0.0 (`python tools/version.py bump major`). The first number of a Store package cannot
-   be 0. Add download links to the README and `site/site.js`.
+   be 0. Add download links to the README, and the Store link to `site/site.js`.
 9. Submit to the Store with the text in [store-listing.md](store-listing.md).
    `python tasks/check_listing.py` checks its lengths.
