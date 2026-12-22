@@ -45,44 +45,70 @@ impl SizeGate {
         }
     }
 
+    /// `true` once a picture was shown.
+    pub fn started(&self) -> bool {
+        self.shown.is_some()
+    }
+
     pub fn waiting(&self) -> bool {
         self.new.is_some()
     }
 }
 
+/// The pointer's place on a window being dragged.
+struct Grip {
+    at: Pointer,
+    size: (u32, u32),
+    /// How fast the pointer went when it was read there, in pixels a read; 0 = the true place.
+    speed: i32,
+}
+
 #[derive(Default)]
 pub(super) struct PointerState {
-    at: Option<Pointer>,
+    pub(super) at: Option<Pointer>,
     shot: Option<Shot>,
-    /// Where the pointer took hold of a window being dragged, and the window's size then.
-    grip: Option<(Pointer, (u32, u32))>,
+    /// The last read, and how far the pointer went before it.
+    last: (Option<Pointer>, i32),
+    grip: Option<Grip>,
 }
 
 impl PointerState {
-    /// Where to draw the pointer read at `live`. A window dragged by its title bar follows the
-    /// pointer a little late, so the pointer is kept where it took hold until the drag ends.
+    /// Where to draw the pointer read at `live`. A window being dragged follows the pointer a
+    /// little late, so a read is off by as much as the pointer is fast. The pointer is kept where
+    /// it was read at its slowest. A maximised window that is dragged gets its old size back in
+    /// the middle of the drag: with a new size the pointer takes hold again.
     pub(super) fn follow(
         &mut self,
         live: Option<Pointer>,
         moving: bool,
         size: (u32, u32),
     ) -> Option<Pointer> {
+        let step = match (self.last.0, live) {
+            (Some(a), Some(b)) => (a.screen.0 - b.screen.0).abs() + (a.screen.1 - b.screen.1).abs(),
+            _ => i32::MAX,
+        };
+        // Two reads, as the window may be late by more than one.
+        let speed = step.max(self.last.1);
+        let before = std::mem::replace(&mut self.last, (live, step));
         if !moving {
             self.grip = None;
             return live;
         }
-        match self.grip {
-            Some((grip, held)) if held == size => Some(Pointer {
-                shape: live.map_or(grip.shape, |p| p.shape),
-                ..grip
-            }),
-            // Sizing by an edge: the pointer is where it is.
-            Some(_) => live,
-            None => {
-                self.grip = live.map(|p| (p, size));
-                live
+        match (&mut self.grip, live) {
+            (Some(grip), Some(p)) if grip.size == size => {
+                if speed == 0 || speed < grip.speed {
+                    (grip.at, grip.speed) = (p, speed);
+                }
+                grip.at.shape = p.shape;
             }
+            (Some(grip), None) if grip.size == size => {}
+            (None, Some(_)) if before.1 == 0 => {
+                // It stood still until now, when the window was not late yet.
+                self.grip = before.0.map(|at| Grip { at, size, speed: 0 });
+            }
+            _ => self.grip = live.map(|at| Grip { at, size, speed }),
         }
+        self.grip.as_ref().map(|g| g.at)
     }
 
     /// The pointer's picture and its top-left corner on a picture the size of the window.
@@ -93,6 +119,25 @@ impl PointerState {
 }
 
 impl CaptureSource {
+    /// Copies the picture that was kept back. `false` = there is none.
+    pub(super) fn show_kept_back(&mut self, out_bgra: &mut [u8]) -> Result<bool, String> {
+        let Some(frame) = self.kept_back.take() else {
+            return Ok(false);
+        };
+        let copied = frame
+            .ContentSize()
+            .map_err(|e| format!("ContentSize: {e}"))
+            .and_then(|size| self.copy_frame_to_buf(&frame, size, out_bgra));
+        let _ = frame.Close();
+        copied.map(|()| true)
+    }
+
+    pub(super) fn drop_kept_back(&mut self) {
+        if let Some(frame) = self.kept_back.take() {
+            let _ = frame.Close();
+        }
+    }
+
     /// Reads the pointer. `true` when it moved or changed since it was last read.
     pub(super) fn pointer_moved(&mut self) -> bool {
         let Some(hwnd) = self.window_hwnd else {
@@ -101,7 +146,8 @@ impl CaptureSource {
         let (w, h) = self.shown_content;
         let live = pointer::pointer_over(hwnd, w, h);
         let now = self.pointer.follow(live, pointer::moving(hwnd), (w, h));
-        let moved = now != self.pointer.at;
+        let spot = |p: Option<Pointer>| p.map(|p| (p.x, p.y, p.shape));
+        let moved = spot(now) != spot(self.pointer.at);
         self.pointer.at = now;
         if let Some(p) = now {
             if self.pointer.shot.as_ref().map(|s| s.shape) != Some(p.shape) {

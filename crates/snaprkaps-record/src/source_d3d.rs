@@ -235,3 +235,11 @@ pub(super) fn collect_frames(
     .map_err(|e| format!("FrameArrived: {e}"))?;
     Ok((frames, arrived))
 }
+
+/// The larger of `a` and `b` on each side.
+pub(super) fn larger(a: SizeInt32, b: SizeInt32) -> SizeInt32 {
+    SizeInt32 {
+        Width: a.Width.max(b.Width),
+        Height: a.Height.max(b.Height),
+    }
+}

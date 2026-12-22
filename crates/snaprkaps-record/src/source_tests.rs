@@ -86,22 +86,59 @@ fn sharp(bgra: &[u8], w: u32) -> bool {
     })
 }
 
+/// Feeds reads of (place on the window, place on the screen) and returns where each is drawn.
+fn followed(state: &mut PointerState, moving: bool, w: u32, reads: &[(i32, i32)]) -> Vec<i32> {
+    let read = |x, screen| {
+        Some(crate::pointer::Pointer {
+            x,
+            y: 12,
+            shape: 9,
+            screen: (screen, 12),
+        })
+    };
+    let drawn = |(x, screen): &(i32, i32)| state.follow(read(*x, *screen), moving, (w, 600));
+    reads
+        .iter()
+        .map(drawn)
+        .map(|p| p.expect("over the window").x)
+        .collect()
+}
+
 #[test]
 fn the_pointer_keeps_its_hold_on_a_dragged_window() {
-    use crate::pointer::Pointer;
-    let at = |x, y| Some(Pointer { x, y, shape: 9 });
     let mut state = PointerState::default();
-    let size = (800, 600);
-    assert_eq!(state.follow(at(100, 12), false, size), at(100, 12));
-    // The drag starts where the pointer took hold; the window lags behind the pointer after.
-    assert_eq!(state.follow(at(100, 12), true, size), at(100, 12));
-    for late in [at(140, 12), at(97, 30), None] {
-        assert_eq!(state.follow(late, true, size), at(100, 12));
-    }
-    // Sizing by an edge follows the pointer, and so does everything after the drag.
-    assert_eq!(state.follow(at(640, 300), true, (820, 600)), at(640, 300));
-    assert_eq!(state.follow(at(5, 6), false, size), at(5, 6));
-    assert_eq!(state.follow(at(7, 8), true, size), at(7, 8));
+    let still = [(90, 390), (100, 400), (100, 400)];
+    assert_eq!(followed(&mut state, false, 800, &still), [90, 100, 100]);
+    // The first read of the drag is late already, and so are those at a steady speed.
+    let dragged = [(104, 404), (140, 480), (140, 556), (140, 632), (97, 600)];
+    assert_eq!(followed(&mut state, true, 800, &dragged), [100; 5]);
+    assert_eq!(state.follow(None, true, (800, 600)).map(|p| p.x), Some(100));
+    assert_eq!(followed(&mut state, false, 800, &[(5, 700)]), [5], "let go");
+}
+
+#[test]
+fn the_pointer_takes_hold_again_when_a_maximised_window_is_dragged() {
+    let mut state = PointerState::default();
+    followed(&mut state, false, 1920, &[(900, 900), (900, 900)]);
+    assert_eq!(followed(&mut state, true, 1920, &[(900, 903)]), [900]);
+    // The old size is back in full flight: slower reads are nearer the truth, faster ones not.
+    let reads = [
+        (430, 960),
+        (380, 970),
+        (377, 974),
+        (455, 1060),
+        (375, 1060),
+        (375, 1060),
+    ];
+    assert_eq!(
+        followed(&mut state, true, 800, &reads),
+        [430, 430, 377, 377, 377, 375]
+    );
+    assert_eq!(
+        followed(&mut state, true, 800, &[(460, 1150)]),
+        [375],
+        "still held"
+    );
 }
 
 #[test]

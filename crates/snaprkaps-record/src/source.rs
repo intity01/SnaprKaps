@@ -25,11 +25,11 @@ use crate::frame_store::{FrameStore, KEPT_FRAMES};
 use crate::model::RecordTarget;
 use crate::nv12_gpu::Nv12Gpu;
 pub use d3d::qpc_now_100ns;
-use d3d::{create_staging, open_capture_item};
+use d3d::{create_staging, larger, open_capture_item};
 use window::{PointerState, SizeGate};
 
 /// Capture buffers: the frames kept plus one free for Windows to draw into.
-const POOL_BUFFERS: i32 = KEPT_FRAMES as i32 + 1;
+const POOL_BUFFERS: i32 = KEPT_FRAMES as i32 + 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollStatus {
@@ -75,6 +75,8 @@ pub struct CaptureSource {
     /// The size of the window in the picture shown last.
     shown_content: (u32, u32),
     size_gate: SizeGate,
+    /// The newest picture of a new size, not shown yet.
+    kept_back: Option<Direct3D11CaptureFrame>,
     pointer: PointerState,
 }
 
@@ -137,6 +139,7 @@ impl CaptureSource {
             clean: Vec::new(),
             shown_content: (w, h),
             size_gate: SizeGate::default(),
+            kept_back: None,
             pointer: PointerState::default(),
         })
     }
@@ -176,6 +179,7 @@ impl CaptureSource {
                 }
                 if IsIconic(hwnd).as_bool() {
                     while self.arrived.try_recv().is_ok() {}
+                    self.drop_kept_back();
                     self.close_all();
                     return Ok(PollStatus::Unchanged);
                 }
@@ -200,9 +204,12 @@ impl CaptureSource {
                 PollStatus::Unchanged
             });
         }
-        fresh |= self.size_gate.idle(qpc_now_100ns());
-        // While a new size settles, the old picture stays.
-        if self.size_gate.waiting() && !fresh {
+        if self.size_gate.idle(qpc_now_100ns()) {
+            fresh |= self.show_kept_back(out_bgra)?;
+        }
+        // Before the first picture there is nothing to draw the pointer over; while a new size
+        // settles, the old picture stays.
+        if !fresh && (self.size_gate.waiting() || !self.size_gate.started()) {
             return Ok(PollStatus::Unchanged);
         }
         if !self.pointer_moved() && !fresh {
@@ -212,7 +219,8 @@ impl CaptureSource {
         Ok(PollStatus::NewFrame)
     }
 
-    /// Copies `frame`, drawn at `at`, and closes it. `true` = it is to be shown.
+    /// Copies `frame`, drawn at `at`, and closes it; one of a new size is kept back instead, so the
+    /// picture shown stays whole. `true` = there is a new picture to show.
     fn take(
         &mut self,
         frame: Direct3D11CaptureFrame,
@@ -226,8 +234,17 @@ impl CaptureSource {
             let _ = frame.Close();
             return Ok(false);
         }
-        let copy_res = self.copy_frame_to_buf(&frame, content, out_bgra);
-        let _ = frame.Close();
+        self.drop_kept_back();
+        let show = self.window_hwnd.is_none()
+            || self.size_gate.arrived((content.Width, content.Height), at);
+        let copy_res = if show {
+            let copied = self.copy_frame_to_buf(&frame, content, out_bgra);
+            let _ = frame.Close();
+            copied
+        } else {
+            self.kept_back = Some(frame);
+            Ok(())
+        };
         // Only a window that moved to a larger screen gets here. Neither side may shrink, and the
         // new screen leaves room to grow as the first one did.
         let outgrown =
@@ -246,8 +263,7 @@ impl CaptureSource {
             }
         }
         copy_res?;
-        Ok(self.window_hwnd.is_none()
-            || self.size_gate.arrived((content.Width, content.Height), at))
+        Ok(show)
     }
 
     fn close_all(&self) {
@@ -262,17 +278,10 @@ impl CaptureSource {
     }
 }
 
-/// The larger of `a` and `b` on each side.
-fn larger(a: SizeInt32, b: SizeInt32) -> SizeInt32 {
-    SizeInt32 {
-        Width: a.Width.max(b.Width),
-        Height: a.Height.max(b.Height),
-    }
-}
-
 impl Drop for CaptureSource {
     fn drop(&mut self) {
         let _ = self.session.Close();
+        self.drop_kept_back();
         self.close_all();
         let _ = self.pool.Close();
     }
@@ -281,3 +290,7 @@ impl Drop for CaptureSource {
 #[cfg(test)]
 #[path = "source_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_live_tests.rs"]
+mod live_tests;

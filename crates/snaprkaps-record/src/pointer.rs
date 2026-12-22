@@ -19,6 +19,8 @@ pub(crate) struct Pointer {
     pub x: i32,
     pub y: i32,
     pub shape: isize,
+    /// Its place on the screen.
+    pub screen: (i32, i32),
 }
 
 /// A pointer's picture: premultiplied BGRA. A pixel with colour but no cover turns the picture
@@ -62,6 +64,7 @@ pub(crate) fn pointer_over(hwnd: HWND, width: u32, height: u32) -> Option<Pointe
         x,
         y,
         shape: info.hCursor.0 as isize,
+        screen: (info.ptScreenPos.x, info.ptScreenPos.y),
     })
 }
 
