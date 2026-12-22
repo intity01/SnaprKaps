@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-22
+
 ### Security
 
 - SnaprKaps no longer starts a `SnaprKaps-update.exe` that lies beside it. It never checked who made
