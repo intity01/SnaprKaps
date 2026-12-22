@@ -1,7 +1,7 @@
-//! Win32 runtime backends for Start-with-Windows (Inno `HKCU Run` vs Store `StartupTask`),
-//! updater discovery (`R3`) and settings folder reveal.
+//! Win32 runtime backends for Start-with-Windows (Inno `HKCU Run` vs Store `StartupTask`)
+//! and settings folder reveal.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use snaprkaps_settings::{
     choose_kind, StartupKind, StartupState, RUN_REG_PATH, RUN_VALUE_NAME, STARTUP_TASK_ID,
@@ -259,31 +259,6 @@ pub fn open_settings_location(path: &Path) {
             let _ = ShellExecuteW(None, w!("open"), &target, None, None, SW_SHOWNORMAL);
         }
     }
-}
-
-pub fn updater_exe() -> Option<PathBuf> {
-    if has_package_identity() {
-        return None;
-    }
-    let exe = std::env::current_exe().ok()?;
-    let candidate = exe.parent()?.join("SnaprKaps-update.exe");
-    candidate.is_file().then_some(candidate)
-}
-
-pub fn launch_updater() -> Result<(), String> {
-    let exe = updater_exe().ok_or_else(|| {
-        pick(
-            "ไม่พบ SnaprKaps-update.exe",
-            "SnaprKaps-update.exe is not present",
-        )
-    })?;
-    std::process::Command::new(exe)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| {
-            let what = pick("เปิดตัวอัปเดตไม่ได้", "Failed to start the updater");
-            format!("{what}: {e}")
-        })
 }
 
 fn registry_error(what: &str, code: u32) -> String {

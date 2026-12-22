@@ -50,8 +50,6 @@ foreach ($p in $running) {
 
 New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 Copy-Item -LiteralPath $built -Destination $dest -Force
-$updater = Join-Path $repo 'target\release\SnaprKaps-update.exe'
-if (Test-Path $updater) { Copy-Item -LiteralPath $updater -Destination $destDir -Force }
 
 Write-Host "Installed: $dest"
 Start-Process -FilePath $dest

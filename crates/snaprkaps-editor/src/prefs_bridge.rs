@@ -56,7 +56,6 @@ pub struct PrefsHost {
     pub version: &'static str,
     pub build: &'static str,
     pub is_store: bool,
-    pub updater_present: bool,
     pub open_apps: Arc<dyn Fn() -> Vec<AppCandidate> + Send + Sync>,
     /// One program's name and icon, from its path or just its file name.
     pub describe_app: Arc<dyn Fn(&Path) -> AppCandidate + Send + Sync>,
@@ -70,7 +69,6 @@ pub struct PrefsHost {
     pub open_windows_startup: Arc<dyn Fn() + Send + Sync>,
     pub open_settings_folder: Arc<dyn Fn() + Send + Sync>,
     pub open_url: Arc<dyn Fn(&str) + Send + Sync>,
-    pub launch_updater: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
     pub request_borderless: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
     /// Size and frame rates the recording bar opens with (shared with the bar).
     pub record_picks: Arc<dyn Fn() -> RecordPicks + Send + Sync>,

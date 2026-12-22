@@ -40,7 +40,6 @@ pub mod tests {
             version: "test",
             build: "test",
             is_store: false,
-            updater_present: false,
             open_apps: Arc::new(Vec::new),
             describe_app: Arc::new(|path| AppCandidate {
                 exe_name: String::new(),
@@ -56,7 +55,6 @@ pub mod tests {
             open_windows_startup: Arc::new(|| {}),
             open_settings_folder: Arc::new(|| {}),
             open_url: Arc::new(|_| {}),
-            launch_updater: Arc::new(|| Ok(())),
             request_borderless: Arc::new(|| Ok(())),
             record_picks: Arc::new(Default::default),
             set_record_picks: Arc::new(|_| {}),

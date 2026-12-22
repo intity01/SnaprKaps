@@ -207,18 +207,6 @@ fn tools_card(ui: &mut egui::Ui, st: &mut SettingsState, host: &PrefsHost, thai:
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if host.updater_present {
-                let upd_lbl = if thai {
-                    "ตรวจสอบอัปเดต"
-                } else {
-                    "Check for updates"
-                };
-                if ui.button(upd_lbl).clicked() {
-                    if let Err(e) = (host.launch_updater)() {
-                        st.status = Some(Err(e));
-                    }
-                }
-            }
             let setup_lbl = if thai {
                 "เริ่มตัวช่วยตั้งค่าใหม่อีกครั้ง"
             } else {
