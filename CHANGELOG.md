@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- SnaprKaps no longer starts a `SnaprKaps-update.exe` that lies beside it. It never checked who made
+  that file, and no release came with one. The **Check for updates** button, which showed only when
+  the file was there, is gone too.
+
 ## [0.4.2] - 2026-12-22
 
 ### Fixed
