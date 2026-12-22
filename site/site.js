@@ -1,7 +1,10 @@
 // Language switch and download links. No analytics, no cookies.
 
-// Fill these in when a release exists; while empty, the buttons say "coming soon".
-const DOWNLOADS = { store: "", setup: "" };
+// While a link is empty, its button says "coming soon".
+const DOWNLOADS = {
+  store: "",
+  setup: "https://github.com/intity01/SnaprKaps/releases/latest",
+};
 
 const root = document.documentElement;
 const buttons = document.querySelectorAll("[data-set-lang]");
@@ -32,5 +35,5 @@ document.querySelectorAll("[data-download]").forEach((link) => {
   link.removeAttribute("aria-disabled");
   link.innerHTML = link.dataset.download === "store"
     ? '<span lang="en">Get it from Microsoft Store</span><span lang="th">ดาวน์โหลดจาก Microsoft Store</span>'
-    : "Setup.exe";
+    : '<span lang="en">Setup.exe on GitHub</span><span lang="th">Setup.exe บน GitHub</span>';
 });

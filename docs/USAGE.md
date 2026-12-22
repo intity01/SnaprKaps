@@ -155,8 +155,9 @@ click an existing shape with any tool to select and move or resize it, or drag o
 draw a new shape. Zooming never changes the exported image. Saving remembers the last chosen
 format while SnaprKaps is running; on a successful save the editor window closes and a toast shows
 the thumbnail, file name and folder (click to open Explorer with the file selected). Failed saves
-keep the window open and show the reason. Blur and pixelate are baked into the exported pixels,
-so the hidden content cannot be recovered from the file.
+keep the window open and show the reason. Blur and pixelate are saved into the exported
+picture and cannot be taken off. Short text under them can sometimes be guessed, so crop a password
+out instead of blurring it.
 
 Text annotations use `rustybuzz` OpenType shaping (with `ab_glyph` rasterization across the system
 font fallback chain), so stacked Thai vowels, tone marks, and combining characters align cleanly
