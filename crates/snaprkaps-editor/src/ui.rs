@@ -62,7 +62,13 @@ pub fn frame(v: &mut View, ctx: &egui::Context) {
         });
     if let Some(plan) = plan {
         frame_panel::show(v, ctx, &plan);
+        let before = v.ed.revision;
         deck_bars::show(v, ctx, &plan);
+        // The picture was painted before the bars: a button that changed it needs another frame.
+        if v.ed.revision != before {
+            v.follow_turns();
+            ctx.request_repaint();
+        }
     }
 }
 

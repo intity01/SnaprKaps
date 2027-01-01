@@ -4,7 +4,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use snaprkaps_annotate::{Cut, Image};
+use snaprkaps_annotate::{mask::on_checks, Cut, Image};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
@@ -66,7 +66,7 @@ impl App {
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
             let click = self.settings.record.notice_click;
-            self.toast.show_saved(img, path, at, click);
+            self.toast.show_saved(on_checks(img), path, at, click);
         }
     }
 }
