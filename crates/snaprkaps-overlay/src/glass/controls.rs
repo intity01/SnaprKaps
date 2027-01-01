@@ -194,6 +194,12 @@ impl Painter<'_> {
         self.text(&n.to_string(), Face::Number, Align::Centre, area, c);
     }
 
+    /// A short word in place of an icon.
+    pub fn word(&self, button: Area, word: &str, c: Rgba) {
+        let area = Area::new(button.x, button.y - 0.5, button.w, button.h);
+        self.text(word, Face::Cap, Align::Centre, area, c);
+    }
+
     /// A name with its key, on an opaque dark plate.
     pub fn tip(&self, area: Area, name: &str, key: &str) {
         self.ring_shadow(area.inset(-1.0), 10.0, 5.0, 6.0, 0.4);

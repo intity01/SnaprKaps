@@ -263,3 +263,5 @@ impl Overlay {
 mod bar_preview_tests;
 #[cfg(test)]
 mod bar_toggle_tests;
+#[cfg(test)]
+mod shape_tests;

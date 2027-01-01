@@ -1,7 +1,7 @@
 //! What the user reads for each setting, so messages never show a key from the file.
 
 /// `(field, English, Thai)`.
-const LABELS: [(&str, &str, &str); 48] = [
+const LABELS: [(&str, &str, &str); 50] = [
     (
         "replace_windows_keys",
         "Print Screen also opens the capture bar",
@@ -30,6 +30,8 @@ const LABELS: [(&str, &str, &str); 48] = [
     ("bar_keys.screen_3", "Screen 3", "จอ 3"),
     ("bar_keys.screen_4", "Screen 4", "จอ 4"),
     ("bar_keys.all_screens", "All screens", "ทุกจอ"),
+    ("bar_keys.shape", "Shape", "เปลี่ยนรูปทรง"),
+    ("bar_keys.ratio", "Ratio", "ล็อกสัดส่วน"),
     ("bar_keys.cancel", "Cancel", "ยกเลิกการจับภาพ"),
     ("bar_keys.hide", "Hide or show", "ซ่อน / แสดงแถบ"),
     ("editor_keys.select", "Select", "เลือก"),

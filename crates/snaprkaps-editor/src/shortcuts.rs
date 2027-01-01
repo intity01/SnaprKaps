@@ -17,6 +17,8 @@ pub enum Command {
     ZoomOut,
     Delete,
     Deselect,
+    /// A quarter turn; true is clockwise.
+    Turn(bool),
 }
 
 /// The shortcut that selects `tool`.
@@ -83,6 +85,8 @@ pub fn bindings(keys: &EditorShortcuts) -> Vec<(Modifiers, Key, Command)> {
         (ctrl, Key::Plus, Command::ZoomIn),
         (ctrl | Modifiers::SHIFT, Key::Plus, Command::ZoomIn),
         (ctrl, Key::Minus, Command::ZoomOut),
+        (ctrl, Key::R, Command::Turn(true)),
+        (ctrl | Modifiers::SHIFT, Key::R, Command::Turn(false)),
     ];
     if keys.redo == EditorShortcuts::default().redo {
         aliases.push((ctrl | Modifiers::SHIFT, Key::Z, Command::Redo));

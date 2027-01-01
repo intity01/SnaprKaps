@@ -25,6 +25,8 @@ pub const BAR_ROWS: &[KeySlot] = &[
     KeySlot::BarScreen3,
     KeySlot::BarScreen4,
     KeySlot::BarAllScreens,
+    KeySlot::BarShape,
+    KeySlot::BarRatio,
     KeySlot::BarCancel,
     KeySlot::BarHide,
 ];

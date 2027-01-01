@@ -64,6 +64,13 @@ hover:
 - **App buttons** (keys 4–9), off by default (turn them on in **Settings → Capture**): pinned apps first, then the others from the front window back. A click captures
   that app's window even when other windows cover it. Right click an app with several windows
   to pick one; apps that do not fit are in the **more** list.
+- **Shape** (key S): the next drag is cut to a rectangle, rounded corners, an ellipse or a circle.
+  What is outside the shape is see-through in PNG and WebP, and white where that is not possible
+  (JPG, PDF and apps that paste a plain bitmap). The editor still has the whole rectangle, so the
+  shape can be changed there.
+- **Ratio** (key R): holds the drag to 1:1 or 16:9. Holding **Shift** while dragging gives 1:1.
+  Both keys can be changed or cleared in **Settings → Shortcuts**, and both choices start again
+  as a plain rectangle with the next capture.
 - **Record MP4 / GIF** (`Ctrl+Alt+V`) and **Copy text (OCR)**: toggle screen recording mode or
   1-step offline OCR straight to the clipboard from any selected region, window, or app button.
 - **Close**.
@@ -135,7 +142,8 @@ at the top right.
 | N | Numbered step (counts up by itself) |
 | B | Blur |
 | M | Pixelate |
-| C | Crop |
+| C | Crop: pick its shape and ratio on the bar, or **Spotlight** to keep the whole picture and darken the rest |
+| Ctrl+R, Ctrl+Shift+R | Turn the picture 90° right or left |
 
 | Key | Action |
 | --- | --- |

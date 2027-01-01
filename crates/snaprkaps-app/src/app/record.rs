@@ -44,6 +44,7 @@ impl App {
         if let Some(s) = self.session.as_mut() {
             s.record_mode = !s.record_mode;
             if s.record_mode {
+                s.selection.set_cut(snaprkaps_core::Cut::Rect);
                 s.ocr_mode = false;
             }
             s.bar_popup = None;

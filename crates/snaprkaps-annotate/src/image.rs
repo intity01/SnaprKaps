@@ -40,6 +40,31 @@ impl Image {
         ]
     }
 
+    /// Whether no pixel lets anything show through.
+    pub fn is_opaque(&self) -> bool {
+        self.data.chunks_exact(4).all(|px| px[3] == 0xFF)
+    }
+
+    /// The pixels as RGBA with their alpha.
+    pub fn to_rgba_alpha(&self) -> Vec<u8> {
+        let mut out = self.data.clone();
+        out.chunks_exact_mut(4).for_each(|px| px.swap(0, 2));
+        out
+    }
+
+    /// The picture on a white page, for places that cannot show transparency.
+    pub fn on_white(&self) -> Image {
+        let mut out = self.clone();
+        for px in out.data.chunks_exact_mut(4).filter(|px| px[3] != 0xFF) {
+            let a = u32::from(px[3]);
+            for c in &mut px[..3] {
+                *c = ((u32::from(*c) * a + 255 * (255 - a) + 127) / 255) as u8;
+            }
+            px[3] = 0xFF;
+        }
+        out
+    }
+
     /// Same pixels as RGBA, alpha forced to 255.
     pub fn to_rgba(&self) -> Vec<u8> {
         let mut out = self.data.clone();

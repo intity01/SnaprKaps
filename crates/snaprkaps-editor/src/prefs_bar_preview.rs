@@ -5,7 +5,7 @@ use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense,
 use snaprkaps_core::apps_list::{AppGroup, AppWindow};
 use snaprkaps_core::bar::{self, BarAction, BarIcon, BarInput, BarItem, BarKeyText, BarLayout};
 use snaprkaps_core::glass_icon::Icon;
-use snaprkaps_core::{glass as look, CaptureMode, Monitor};
+use snaprkaps_core::{glass as look, CaptureMode, Cut, Monitor, Ratio};
 use snaprkaps_settings::BarOptions;
 
 use crate::prefs_bridge::AppCandidate;
@@ -60,7 +60,12 @@ fn layout(options: &BarOptions) -> BarLayout {
             at: None,
         },
         keys: &keys,
-        extra_items: &[extra(BarIcon::Record), extra(BarIcon::Ocr)],
+        extra_items: &[
+            extra(BarIcon::Shape(Cut::Rect)),
+            extra(BarIcon::Ratio(Ratio::Free)),
+            extra(BarIcon::Record),
+            extra(BarIcon::Ocr),
+        ],
     };
     bar::build_bar(&input, None)
 }
@@ -195,6 +200,8 @@ fn picture(icon: BarIcon) -> Icon {
         BarIcon::Close => Icon::Close,
         BarIcon::Record => Icon::Video,
         BarIcon::Ocr => Icon::Ocr,
+        BarIcon::Shape(_) => Icon::Rect,
+        BarIcon::Ratio(_) => Icon::Ratio,
     }
 }
 

@@ -10,6 +10,7 @@ pub mod a2;
 pub mod apps_list;
 pub mod bar;
 pub mod capture_keys;
+pub mod cut;
 pub mod dib;
 pub mod geometry;
 pub mod glass;
@@ -23,6 +24,7 @@ mod ocr_text;
 pub mod selection;
 pub mod window_filter;
 
+pub use cut::{Cut, Ratio};
 pub use geometry::{Point, Rect};
 pub use monitor::{Desktop, Monitor};
 pub use ocr_layout::{layout_ocr, OcrWord};

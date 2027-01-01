@@ -2,7 +2,7 @@
 //! glass bars what is behind them.
 
 use snaprkaps_annotate::canvas::{Canvas, Dirty};
-use snaprkaps_annotate::Shape;
+use snaprkaps_annotate::{export, Cut, Image, Shape, Zoom};
 
 use super::View;
 use crate::deck_plate::{Scene, Wanted};
@@ -11,6 +11,30 @@ use crate::tiles::Tiles;
 use crate::ui::DESK;
 
 impl View {
+    /// Turns the picture to match the document after a turn, or after one was undone.
+    pub fn follow_turns(&mut self) {
+        let quarters = (4 + self.ed.doc.turns - self.base_turns) % 4;
+        if quarters == 0 {
+            return;
+        }
+        self.base = self.base.turned(quarters);
+        self.base_turns = self.ed.doc.turns;
+        (self.cpu, self.canvas, self.rendered) = (None, None, None);
+        self.zoom = Zoom::new((self.base.width, self.base.height));
+        self.pan = None;
+    }
+
+    /// The image as it would be exported now, framed if this window's frame is on.
+    pub fn exported(&mut self) -> Image {
+        self.follow_turns();
+        let picture = export::export(&self.base, &self.ed.doc, self.fonts.as_deref());
+        let (framed, warning) = self.framing.apply(picture);
+        if let Some(message) = warning {
+            self.warn(message);
+        }
+        framed
+    }
+
     /// Draws the canvas into `rect` at `scale`, rendering it again first if the document
     /// changed. A text shape being edited is hidden: the text box shows it instead.
     pub fn paint_canvas(&mut self, painter: &egui::Painter, rect: egui::Rect, scale: f32) {
@@ -62,6 +86,7 @@ impl View {
                 preview: true,
                 picture: map.rect * ppp,
                 crop: None,
+                cut: Cut::Rect,
             };
         }
         let map = nav::map(self, ppp);
@@ -71,6 +96,7 @@ impl View {
             preview: false,
             picture: map.rect * ppp,
             crop: crop.map(|c| map.rect(c) * ppp),
+            cut: self.ed.doc.mask.cut,
         }
     }
 
@@ -97,8 +123,13 @@ impl View {
         let c = part(cpu.pixel(cell(along.x, w) as u32, cell(along.y, h) as u32));
         // Outside the crop the picture is dimmed.
         match scene.crop {
-            Some(crop) if !crop.contains(at) => c.map(|v| v * 0.66),
+            Some(crop) if outside(scene.cut, crop, at) => c.map(|v| v * 0.66),
             _ => c,
         }
     }
+}
+
+fn outside(cut: Cut, crop: egui::Rect, at: egui::Pos2) -> bool {
+    let p = at - crop.min;
+    !crop.contains(at) || cut.coverage(p.x, p.y, crop.width(), crop.height()) < 0.5
 }

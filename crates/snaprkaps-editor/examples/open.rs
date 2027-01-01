@@ -46,7 +46,7 @@ fn main() {
         ..Default::default()
     };
     let editors = Editors::start(config).expect("starting the editor thread");
-    editors.open(image, Instant::now());
+    editors.open(image, snaprkaps_annotate::Cut::Rect, Instant::now());
     while let Ok(r) = rx.recv() {
         if r == Report::AllClosed {
             break;

@@ -2,9 +2,10 @@
 
 use std::time::Instant;
 
+use snaprkaps_annotate::Image;
 use snaprkaps_capture::readback;
 use snaprkaps_capture::{monitors, Canvas, CaptureJob, Gpu};
-use snaprkaps_core::{Desktop, Point, Rect};
+use snaprkaps_core::{Cut, Desktop, Point, Rect};
 use snaprkaps_editor::{PrefsPage, SaveOutcome};
 use snaprkaps_settings::{FileFingerprint, Settings, WriteOutcome};
 use windows::Win32::Foundation::POINT;
@@ -142,13 +143,13 @@ impl App {
         gpu: &Gpu,
         canvas: &Canvas,
         desktop: &Desktop,
-        r: Rect,
+        (r, cut): (Rect, Cut),
     ) -> windows_core::Result<Option<Copied>> {
         let Some(on_canvas) = desktop.to_canvas(r) else {
             return Ok(None);
         };
         let mapped = readback::read_region(gpu, canvas, on_canvas)?;
-        self.put_on_clipboard(mapped).map(Some)
+        self.put_on_clipboard(mapped, cut).map(Some)
     }
 
     pub fn begin_fullscreen(&mut self) {
@@ -170,14 +171,14 @@ impl App {
                     .map(|m| m.rect)
             });
         let Some(r) = rect else { return };
-        self.capture_direct(&desktop, &handles, r, true);
+        self.capture_direct(&desktop, &handles, (r, Cut::Rect), true);
     }
 
     pub fn begin_repeat(&mut self) {
         if self.session.is_some() || self.record.is_some() {
             return;
         }
-        let Some(r) = self.last_region else {
+        let Some((r, cut)) = self.last_region else {
             self.begin();
             return;
         };
@@ -186,12 +187,13 @@ impl App {
             self.begin();
             return;
         }
-        self.capture_direct(&desktop, &handles, r, true);
+        self.capture_direct(&desktop, &handles, (r, cut), true);
     }
 
     pub fn open_last_in_editor(&mut self) {
-        if let Some(img) = self.last_image.as_deref().cloned() {
-            self.open_image_in_editor(img, Instant::now());
+        if let Some((img, cut)) = &self.last_image {
+            let shot = (Image::clone(img), *cut);
+            self.open_image_in_editor(shot, Instant::now());
         }
     }
 
@@ -200,7 +202,7 @@ impl App {
         &mut self,
         desktop: &snaprkaps_core::Desktop,
         handles: &[snaprkaps_capture::monitors::MonitorHandle],
-        r: Rect,
+        area: (Rect, Cut),
         repeatable: bool,
     ) {
         let gpu = match live_gpu(&mut self.gpu) {
@@ -213,10 +215,10 @@ impl App {
         let wake = host::frame_waker(self.owner);
         let res = CaptureJob::start(&gpu, desktop, handles, wake)
             .and_then(|job| job.finish(CAPTURE_TIMEOUT))
-            .and_then(|c| self.copy(&gpu, &c, desktop, r));
+            .and_then(|c| self.copy(&gpu, &c, desktop, area));
         self.gpu = Some(gpu);
         match res {
-            Ok(Some(copied)) => self.after_copy(copied, repeatable.then_some(r)),
+            Ok(Some(copied)) => self.after_copy(copied, repeatable.then_some(area.0)),
             Ok(None) => {}
             Err(e) => host::capture_failed(&e),
         }

@@ -56,7 +56,7 @@ impl Format {
     }
 }
 
-/// The pixels as packed RGB (screenshots are opaque, so alpha is dropped).
+/// The pixels as packed RGB, without their alpha: see [`Image::on_white`] for a cut picture.
 pub fn rgb(img: &Image) -> Vec<u8> {
     let mut out = Vec::with_capacity(img.width as usize * img.height as usize * 3);
     for px in img.data.chunks_exact(4) {
@@ -67,8 +67,23 @@ pub fn rgb(img: &Image) -> Vec<u8> {
 
 pub fn encode(img: &Image, f: Format) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
+    let opaque = img.is_opaque();
+    let white;
+    // JPG and PDF have no transparency: a cut picture lies on white there.
+    let img = if opaque || matches!(f, Format::Png | Format::Webp) {
+        img
+    } else {
+        white = img.on_white();
+        &white
+    };
     match f {
         Format::Png => return crate::png::encode(img).map_err(|e| e.to_string()),
+        Format::Webp if !opaque => WebPEncoder::new_lossless(&mut out).encode(
+            &img.to_rgba_alpha(),
+            img.width,
+            img.height,
+            ExtendedColorType::Rgba8,
+        ),
         Format::Pdf => return Ok(crate::pdf::encode(img)),
         Format::Jpg => JpegEncoder::new_with_quality(&mut out, JPG_QUALITY).encode(
             &rgb(img),

@@ -29,6 +29,8 @@ pub const SCHEMA_KEYS: &[&str] = &[
     "bar_keys.screen_3",
     "bar_keys.screen_4",
     "bar_keys.all_screens",
+    "bar_keys.shape",
+    "bar_keys.ratio",
     "bar_keys.cancel",
     "bar_keys.hide",
     "bar.hint",
@@ -80,6 +82,9 @@ pub struct BarShortcuts {
     /// Capture one monitor, or all of them; none has a key unless the user sets one.
     pub screens: [Option<Hotkey>; 4],
     pub all_screens: Option<Hotkey>,
+    /// The next shape, and the next ratio, for the region about to be dragged.
+    pub shape: Option<Hotkey>,
+    pub ratio: Option<Hotkey>,
     pub cancel: Hotkey,
     /// Hides or shows the bar during one capture.
     pub hide: Hotkey,
@@ -101,6 +106,8 @@ impl Default for BarShortcuts {
             ],
             screens: [None; 4],
             all_screens: None,
+            shape: Some(Hotkey::plain(b'S' as u32)),
+            ratio: Some(Hotkey::plain(b'R' as u32)),
             cancel: Hotkey::plain(VK_ESCAPE),
             hide: Hotkey::plain(VK_TAB),
         }
@@ -127,7 +134,7 @@ impl BarShortcuts {
 
 impl BarShortcuts {
     /// The keys that may be left empty.
-    pub fn optional_entries(&self) -> [(&'static str, Option<Hotkey>); 5] {
+    pub fn optional_entries(&self) -> [(&'static str, Option<Hotkey>); 7] {
         let [a, b, c, d] = self.screens;
         [
             ("bar_keys.screen_1", a),
@@ -135,6 +142,8 @@ impl BarShortcuts {
             ("bar_keys.screen_3", c),
             ("bar_keys.screen_4", d),
             ("bar_keys.all_screens", self.all_screens),
+            ("bar_keys.shape", self.shape),
+            ("bar_keys.ratio", self.ratio),
         ]
     }
 

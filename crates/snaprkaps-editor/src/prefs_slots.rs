@@ -25,6 +25,8 @@ pub enum KeySlot {
     BarScreen3,
     BarScreen4,
     BarAllScreens,
+    BarShape,
+    BarRatio,
     BarCancel,
     BarHide,
     EdSelect,
@@ -69,6 +71,8 @@ impl KeySlot {
             Self::BarScreen3 => "bar_keys.screen_3",
             Self::BarScreen4 => "bar_keys.screen_4",
             Self::BarAllScreens => "bar_keys.all_screens",
+            Self::BarShape => "bar_keys.shape",
+            Self::BarRatio => "bar_keys.ratio",
             Self::BarCancel => "bar_keys.cancel",
             Self::BarHide => "bar_keys.hide",
             Self::EdSelect => "editor_keys.select",
@@ -113,6 +117,8 @@ impl KeySlot {
             | Self::BarScreen3
             | Self::BarScreen4
             | Self::BarAllScreens
+            | Self::BarShape
+            | Self::BarRatio
             | Self::BarCancel
             | Self::BarHide => KeyScope::CaptureBar,
             _ => KeyScope::Editor,
@@ -131,6 +137,8 @@ impl KeySlot {
                 | Self::BarScreen3
                 | Self::BarScreen4
                 | Self::BarAllScreens
+                | Self::BarShape
+                | Self::BarRatio
         )
     }
 }
@@ -156,6 +164,8 @@ pub fn get_slot(s: &Settings, slot: KeySlot) -> Option<Hotkey> {
         KeySlot::BarScreen3 => s.bar_keys.screens[2],
         KeySlot::BarScreen4 => s.bar_keys.screens[3],
         KeySlot::BarAllScreens => s.bar_keys.all_screens,
+        KeySlot::BarShape => s.bar_keys.shape,
+        KeySlot::BarRatio => s.bar_keys.ratio,
         KeySlot::BarCancel => Some(s.bar_keys.cancel),
         KeySlot::BarHide => Some(s.bar_keys.hide),
         KeySlot::EdSelect => Some(s.editor_keys.select),
@@ -200,6 +210,8 @@ pub fn set_slot(s: &mut Settings, slot: KeySlot, hk: Hotkey) {
         KeySlot::BarScreen3 => s.bar_keys.screens[2] = Some(hk),
         KeySlot::BarScreen4 => s.bar_keys.screens[3] = Some(hk),
         KeySlot::BarAllScreens => s.bar_keys.all_screens = Some(hk),
+        KeySlot::BarShape => s.bar_keys.shape = Some(hk),
+        KeySlot::BarRatio => s.bar_keys.ratio = Some(hk),
         KeySlot::BarCancel => s.bar_keys.cancel = hk,
         KeySlot::BarHide => s.bar_keys.hide = hk,
         KeySlot::EdSelect => s.editor_keys.select = hk,
@@ -234,6 +246,8 @@ pub fn clear_slot(s: &mut Settings, slot: KeySlot) {
         KeySlot::BarScreen3 => s.bar_keys.screens[2] = None,
         KeySlot::BarScreen4 => s.bar_keys.screens[3] = None,
         KeySlot::BarAllScreens => s.bar_keys.all_screens = None,
+        KeySlot::BarShape => s.bar_keys.shape = None,
+        KeySlot::BarRatio => s.bar_keys.ratio = None,
         _ => {}
     }
 }

@@ -35,6 +35,7 @@ pub const WIDTHS: [f32; 3] = [2.0, 4.0, 8.0];
 pub const DESK: Color32 = Color32::from_rgb(0x15, 0x15, 0x18);
 
 pub fn frame(v: &mut View, ctx: &egui::Context) {
+    v.follow_turns();
     shortcuts(v, ctx);
     let mut plan = None;
     egui::CentralPanel::default()
@@ -72,6 +73,7 @@ fn shortcuts(v: &mut View, ctx: &egui::Context) {
     for (modifiers, key, command) in shortcuts::bindings(&v.keys) {
         if ctx.input_mut(|i| i.consume_key(modifiers, key)) {
             run(v, command);
+            v.follow_turns();
         }
     }
 }
@@ -95,6 +97,10 @@ fn run(v: &mut View, command: Command) {
         Command::ZoomActual => output_preview::active_zoom_mut(v).actual(vp),
         Command::ZoomIn => output_preview::active_zoom_mut(v).step(vp, true),
         Command::ZoomOut => output_preview::active_zoom_mut(v).step(vp, false),
+        Command::Turn(clockwise) => {
+            crate::canvas::commit_text(v);
+            v.ed.turn(clockwise);
+        }
         Command::Delete => {
             v.ed.delete_selected();
         }

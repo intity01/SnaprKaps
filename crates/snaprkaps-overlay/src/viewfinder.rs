@@ -1,7 +1,7 @@
 //! Viewfinder drawing (solid `2 DIP` warm white line + outer dark hairline, `3 DIP` `#FFC93C`
 //! corner marks, and a top-left graphite dimension pill badge).
 
-use snaprkaps_core::{a2, Rect};
+use snaprkaps_core::{a2, Cut, Rect};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
@@ -21,6 +21,8 @@ pub struct SelectionView<'a> {
     /// A click would take the whole monitor (the pointer is over the desktop background).
     /// The dim stays on, so passing a gap between windows does not flash the screen bright.
     pub whole_screen: bool,
+    /// The outline the region will be cut to.
+    pub cut: Cut,
 }
 
 pub struct ViewfinderBrushes {
@@ -75,10 +77,14 @@ pub unsafe fn draw_viewfinder(
         return;
     }
     let scale = sel.dpi.max(96) as f32 / 96.0;
-    let radius = if sel.dragging {
+    let corner = if sel.dragging {
         0.0
     } else {
         (6.0 * scale).min(w * 0.25).min(h * 0.25)
+    };
+    let radius = match sel.cut {
+        Cut::Rect => (corner, corner),
+        cut => radii(cut, w, h),
     };
     let stroke_w = 2.0 * scale;
     let halo_w = 1.0 * scale;
@@ -103,7 +109,8 @@ pub unsafe fn draw_viewfinder(
         brushes.accent.SetOpacity(alpha);
         dc.DrawRoundedRectangle(&rounded(halo_rect, radius), &brushes.halo, halo_w, None);
         dc.DrawRoundedRectangle(&rounded(frame, radius), &brushes.line, stroke_w, None);
-        draw_corners(dc, &frame, radius, scale, w.min(h), &brushes.accent);
+        // Around a cut shape they mark the rectangle it sits in.
+        draw_corners(dc, &frame, corner, scale, w.min(h), &brushes.accent);
         // A whole screen needs no size badge: it would only sit in the screen corner.
         if sel.exact.width() > 0 && sel.exact.height() > 0 && !sel.whole_screen {
             draw_pill(
@@ -159,11 +166,23 @@ unsafe fn draw_corners(
     }
 }
 
-fn rounded(rect: D2D_RECT_F, radius: f32) -> D2D1_ROUNDED_RECT {
+/// The corner radii that turn a `w` x `h` rounded rectangle into `cut`.
+pub fn radii(cut: Cut, w: f32, h: f32) -> (f32, f32) {
+    match cut {
+        Cut::Rect => (0.0, 0.0),
+        Cut::Rounded => {
+            let r = Cut::corner_radius(w, h);
+            (r, r)
+        }
+        Cut::Ellipse | Cut::Circle => (w / 2.0, h / 2.0),
+    }
+}
+
+pub fn rounded(rect: D2D_RECT_F, (rx, ry): (f32, f32)) -> D2D1_ROUNDED_RECT {
     D2D1_ROUNDED_RECT {
         rect,
-        radiusX: radius,
-        radiusY: radius,
+        radiusX: rx,
+        radiusY: ry,
     }
 }
 
@@ -183,7 +202,7 @@ unsafe fn draw_pill(
     let utf16: Vec<u16> = text.encode_utf16().collect();
     let pill_w = labels.measure(&utf16, &format).ceil() + 20.0 * scale;
     let rect = place_badge(sel.rect, pill_w, 24.0 * scale, scale, screen);
-    let rr = rounded(rect, 6.0 * scale);
+    let rr = rounded(rect, (6.0 * scale, 6.0 * scale));
     // SAFETY: live Direct2D draw calls inside caller's BeginDraw block.
     unsafe {
         brushes.pill_bg.SetOpacity(alpha);

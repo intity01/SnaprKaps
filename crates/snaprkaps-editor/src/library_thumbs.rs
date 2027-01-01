@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use egui::{ColorImage, TextureHandle, TextureOptions};
 use snaprkaps_annotate::frame::load_thumbnail;
+use snaprkaps_annotate::mask::on_checks;
 
 use crate::frame_preview::shrunk;
 use crate::library_data::{LibraryItem, MediaKind};
@@ -38,7 +39,7 @@ impl ThumbPool {
             .spawn(move || {
                 while let Ok(key) = job_rx.recv() {
                     let image = load_thumbnail(&key.0, THUMB_MAX_DIM)
-                        .map(|img| shrunk(&img, THUMB_MAX_DIM));
+                        .map(|img| shrunk(&on_checks(img), THUMB_MAX_DIM));
                     if done_tx.send(Done { key, image }).is_err() {
                         break;
                     }

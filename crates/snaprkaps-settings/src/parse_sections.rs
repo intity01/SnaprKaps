@@ -27,6 +27,8 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
         "screen_3",
         "screen_4",
         "all_screens",
+        "shape",
+        "ratio",
         "cancel",
         "hide",
     ];
@@ -40,6 +42,8 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
         ("screen_3", s3),
         ("screen_4", s4),
         ("all_screens", &mut out.all_screens),
+        ("shape", &mut out.shape),
+        ("ratio", &mut out.ratio),
     ];
     for (name, slot) in optional {
         let Some(v) = table.get(name) else { continue };
@@ -79,6 +83,23 @@ pub fn parse_bar_keys(table: &Table, out: &mut BarShortcuts, problems: &mut Vec<
                 Err(e) => problems.push(format!("bar_keys.{name}: {e}; using the default")),
             }
         }
+    }
+    // These two came later: their defaults give way to a key the user already uses.
+    let (shape, ratio) = (out.shape, out.ratio);
+    if !table.contains_key("shape") {
+        out.shape = None;
+    }
+    if !table.contains_key("ratio") {
+        out.ratio = None;
+    }
+    let free = |key: Option<Hotkey>, out: &BarShortcuts| {
+        key.filter(|k| out.assigned().iter().all(|(_, used)| used != k))
+    };
+    if out.shape.is_none() && !table.contains_key("shape") {
+        out.shape = free(shape, out);
+    }
+    if out.ratio.is_none() && !table.contains_key("ratio") {
+        out.ratio = free(ratio, out);
     }
 }
 

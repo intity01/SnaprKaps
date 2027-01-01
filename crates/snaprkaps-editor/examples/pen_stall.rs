@@ -172,7 +172,7 @@ fn main() {
     };
     let editors = Editors::start(config).expect("starting the editor thread");
     std::thread::sleep(Duration::from_secs(1));
-    editors.open(image, Instant::now());
+    editors.open(image, snaprkaps_annotate::Cut::Rect, Instant::now());
     let wait = |want: fn(&Report) -> bool| loop {
         match rx.recv_timeout(Duration::from_secs(5)) {
             Ok(r) if want(&r) => return Some(r),

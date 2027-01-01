@@ -42,8 +42,8 @@ pub fn finish_bar_setup(
         &groups,
         None,
         &app.settings,
-        record_mode,
-        false,
+        (record_mode, false),
+        (selection.cut(), selection.ratio()),
         None,
     );
     let bar_animate = app.settings.bar.animation && crate::host::system_animations();
@@ -107,8 +107,8 @@ pub fn rebuild_and_draw(app: &mut App) {
             &s.groups,
             s.bar_popup.as_ref(),
             &app.settings,
-            s.record_mode,
-            s.ocr_mode,
+            (s.record_mode, s.ocr_mode),
+            (s.selection.cut(), s.selection.ratio()),
             s.bar_at,
         );
     }
@@ -193,6 +193,8 @@ pub(super) fn exec_action(app: &mut App, action: BarAction) {
         BarAction::Close => app.finish(None),
         BarAction::Custom(id) if id == super::bar_view::RECORD_BTN_ID => app.toggle_record_mode(),
         BarAction::Custom(id) if id == super::bar_view::OCR_BTN_ID => app.toggle_ocr_mode(),
+        BarAction::Custom(super::shape_flow::SHAPE_BTN_ID) => super::shape_flow::next_shape(app),
+        BarAction::Custom(super::shape_flow::RATIO_BTN_ID) => super::shape_flow::next_ratio(app),
         BarAction::Custom(_) => {}
     }
 }

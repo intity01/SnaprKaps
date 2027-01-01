@@ -42,10 +42,17 @@ pub enum Icon {
     Copy,
     Minus,
     Plus,
+    Rounded,
+    Ellipse,
+    Circle,
+    Spotlight,
+    TurnLeft,
+    TurnRight,
+    Ratio,
 }
 
 impl Icon {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 46] = [
         Self::Region,
         Self::Window,
         Self::FullScreen,
@@ -85,6 +92,13 @@ impl Icon {
         Self::Copy,
         Self::Minus,
         Self::Plus,
+        Self::Rounded,
+        Self::Ellipse,
+        Self::Circle,
+        Self::Spotlight,
+        Self::TurnLeft,
+        Self::TurnRight,
+        Self::Ratio,
     ];
 
     fn path(self) -> &'static str {
@@ -128,6 +142,13 @@ impl Icon {
             Self::Copy => "M7 7h9.5v9.5H7zM13 4V3.5H3.5V13H4",
             Self::Minus => "M5 10h10",
             Self::Plus => "M5 10h10M10 5v10",
+            Self::Rounded => "M7 4.5h6a3.5 3.5 0 0 1 3.5 3.5v4a3.5 3.5 0 0 1-3.5 3.5h-6a3.5 3.5 0 0 1-3.5-3.5v-4a3.5 3.5 0 0 1 3.5-3.5z",
+            Self::Ellipse => "M3.29 7.33a10.81 10.81 0 0 1 13.42 0a3.4 3.4 0 0 1 0 5.34a10.81 10.81 0 0 1-13.42 0a3.4 3.4 0 0 1 0-5.34z",
+            Self::Circle => "M10 3a7 7 0 1 0 0 14a7 7 0 0 0 0-14z",
+            Self::Spotlight => "M2.5 3.5h15v13h-15zM10 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z",
+            Self::TurnLeft => "M5.76 5.76a6 6 0 1 1-1.67 5.28M5.5 2.5v3.5h3.5",
+            Self::Ratio => "M2.5 5h15v10h-15zM5.5 10v-2h2M14.5 10v2h-2",
+            Self::TurnRight => "M14.24 5.76a6 6 0 1 0 1.67 5.28M14.5 2.5v3.5h-3.5",
         }
     }
 

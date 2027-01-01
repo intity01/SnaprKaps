@@ -2,6 +2,7 @@
 //! uncrop, undo and redo) and what the UI asks it (handles, hover, previews).
 
 use crate::handles::{self, Handle};
+use crate::mask::Mask;
 use crate::shape::{Pt, RectF, Rgba, Shape};
 use crate::tool::{Drag, Editor, Hover, Tool};
 
@@ -69,10 +70,12 @@ impl Editor {
         }
     }
 
+    /// Shows the whole picture again, with straight edges.
     pub fn clear_crop(&mut self) {
-        if self.doc.crop.is_some() {
+        if self.doc.crop.is_some() || self.doc.mask != Mask::default() {
             self.record();
             self.doc.crop = None;
+            self.doc.mask = Mask::default();
             self.changed();
         }
     }
@@ -127,7 +130,7 @@ impl Editor {
     /// The crop rectangle being dragged right now.
     pub fn crop_preview(&self) -> Option<RectF> {
         match self.drag {
-            Some(Drag::Crop { start, now }) => Some(RectF::from_points(start, now)),
+            Some(Drag::Crop { start, now }) => Some(self.dragged_crop(start, now)),
             _ => None,
         }
     }

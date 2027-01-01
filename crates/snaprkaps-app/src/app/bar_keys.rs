@@ -6,6 +6,7 @@ use snaprkaps_settings::Hotkey;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
 use super::bar_flow::{exec_action, rebuild_and_draw};
+use super::shape_flow::{next_ratio, next_shape};
 use super::App;
 
 fn key_matches(hk: Hotkey, vk: u32, ctrl: bool, alt: bool, shift: bool, win: bool) -> bool {
@@ -46,6 +47,10 @@ pub(super) fn handle_key(app: &mut App, vk: u32, ctrl: bool, alt: bool, shift: b
         if app.session.as_ref().is_some_and(connected) {
             exec_action(app, BarAction::CaptureMonitor(idx));
         }
+    } else if bk.shape.is_some_and(pressed) {
+        next_shape(app);
+    } else if bk.ratio.is_some_and(pressed) {
+        next_ratio(app);
     } else {
         for (idx, key) in bk.apps.iter().enumerate() {
             if key_matches(*key, vk, ctrl, alt, shift, win) {

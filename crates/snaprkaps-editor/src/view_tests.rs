@@ -68,6 +68,12 @@ fn editor_picture() {
     ];
     v.ed.revision += 1;
 
+    let png = snaprkaps_annotate::png::encode(&drawn(&gpu, &mut v)).expect("png");
+    std::fs::write(format!("{dir}/editor.png"), png).expect("write the picture");
+}
+
+/// The window as the user sees it, a few frames in.
+fn drawn(gpu: &Gpu, v: &mut View) -> Image {
     let size = (1280u32, 800u32);
     let mut picture = None;
     // The first frames measure and prepare the glass.
@@ -79,10 +85,59 @@ fn editor_picture() {
             ..Default::default()
         };
         let ctx = v.ctx.clone();
-        let out = ctx.run(raw, |ctx| ui::frame(&mut v, ctx));
+        let out = ctx.run(raw, |ctx| ui::frame(v, ctx));
         let render = crate::prefs_ui::shots::render;
-        picture = Some(render(&gpu, &mut v.renderer, &ctx, out, size));
+        picture = Some(render(gpu, &mut v.renderer, &ctx, out, size));
     }
-    let png = snaprkaps_annotate::png::encode(&picture.expect("drawn")).expect("png");
-    std::fs::write(format!("{dir}/editor.png"), png).expect("write the picture");
+    picture.expect("drawn")
+}
+
+/// The crop tool with each shape, the spotlight and a turned picture:
+/// `SNAPR_SHOT_DIR=... cargo test -p snaprkaps-editor -- --ignored editor_shapes`.
+#[test]
+#[ignore = "writes pictures to SNAPR_SHOT_DIR"]
+fn editor_shapes() {
+    use snaprkaps_annotate::{Cut, Pt, Tool};
+    let Ok(dir) = std::env::var("SNAPR_SHOT_DIR") else {
+        return;
+    };
+    let (w, h) = (1200u32, 700u32);
+    let pixels = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .flat_map(|(x, y)| match (x / 70 + y / 50) % 3 {
+            0 => [120, 200, 250, 255],
+            1 => [160, 90, 40, 255],
+            _ => [240, 235, 230, 255],
+        })
+        .collect();
+    let base = Image::from_bgra(w, h, pixels).expect("sized to match");
+    let gpu = Gpu::new().expect("a Direct3D device");
+    let fonts = Fonts::system().map(std::rc::Rc::new);
+    for (name, cut, spotlight, turned, tool) in [
+        ("rounded", Cut::Rounded, false, false, Tool::Crop),
+        ("ellipse", Cut::Ellipse, false, false, Tool::Crop),
+        ("circle-done", Cut::Circle, false, false, Tool::Arrow),
+        ("spotlight", Cut::Ellipse, true, false, Tool::Crop),
+        ("turned", Cut::Ellipse, false, true, Tool::Crop),
+    ] {
+        let (outer, opened) = (place::centered(400.0, 300.0), (Instant::now(), false));
+        let (base, fonts) = (base.clone(), fonts.clone());
+        let mut v =
+            View::open(&gpu, base, fonts, &Config::default(), outer, opened).expect("window");
+        v.ed.tool = tool;
+        v.ed.doc.crop = Some(RectF::from_points(
+            Pt::new(300.0, 120.0),
+            Pt::new(if cut == Cut::Circle { 760.0 } else { 1000.0 }, 580.0),
+        ));
+        v.ed.doc.mask.cut = cut;
+        v.ed.doc.mask.spotlight = spotlight;
+        v.ed.revision += 1;
+        if turned {
+            v.ed.turn(true);
+        }
+        let png = snaprkaps_annotate::png::encode(&drawn(&gpu, &mut v)).expect("png");
+        std::fs::write(format!("{dir}/crop-{name}.png"), png).expect("write the picture");
+        let out = snaprkaps_annotate::png::encode(&v.exported()).expect("png");
+        std::fs::write(format!("{dir}/out-{name}.png"), out).expect("write the result");
+    }
 }

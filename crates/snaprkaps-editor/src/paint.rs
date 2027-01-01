@@ -3,7 +3,7 @@
 
 use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind};
 use snaprkaps_annotate::shape::{Pt, RectF};
-use snaprkaps_annotate::{Rgba, Shape};
+use snaprkaps_annotate::{Cut, Mask, Rgba, Shape};
 
 /// Image pixels → screen points for a canvas drawn in `rect`.
 #[derive(Clone, Copy)]
@@ -102,21 +102,91 @@ pub fn selection(p: &Painter, m: Map, s: &Shape) {
     dashed_rect(p, r, crate::tokens::ACCENT);
 }
 
-/// Dims everything outside `crop`, and outlines it.
-pub fn crop(p: &Painter, m: Map, crop: RectF) {
+/// The outline of `cut` in `r`, clockwise from the top left, and how many points each corner has.
+fn outline(cut: Cut, r: Rect, scale: f32) -> (Vec<Pos2>, usize) {
+    let radius = match cut {
+        Cut::Rect => {
+            return (
+                vec![
+                    r.left_top(),
+                    r.right_top(),
+                    r.right_bottom(),
+                    r.left_bottom(),
+                ],
+                1,
+            )
+        }
+        Cut::Rounded => {
+            let radius = Cut::corner_radius(r.width() / scale, r.height() / scale) * scale;
+            egui::vec2(radius, radius)
+        }
+        Cut::Ellipse | Cut::Circle => r.size() / 2.0,
+    };
+    let steps = (radius.max_elem() / 4.0).clamp(8.0, 64.0) as usize;
+    let inner = r.shrink2(radius);
+    let mut points = Vec::with_capacity(4 * (steps + 1));
+    for (i, centre) in [
+        inner.left_top(),
+        inner.right_top(),
+        inner.right_bottom(),
+        inner.left_bottom(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for step in 0..=steps {
+            let angle = std::f32::consts::FRAC_PI_2 * (i as f32 + 2.0 + step as f32 / steps as f32);
+            points.push(centre + egui::vec2(angle.cos(), angle.sin()) * radius);
+        }
+    }
+    (points, steps + 1)
+}
+
+/// Dims everything outside `crop`, which is cut to `cut`, and draws its outline if `lined`.
+pub fn crop(p: &Painter, m: Map, crop: RectF, mask: Mask, lined: bool) {
     let c = m.rect(crop);
     let all = m.rect;
-    let dim = Color32::from_black_alpha(150);
+    // As dark as the saved picture will be with the spotlight; lighter for what goes away.
+    let dim = Color32::from_black_alpha(if mask.spotlight { 228 } else { 150 });
     let parts = [
         Rect::from_min_max(all.min, egui::pos2(all.max.x, c.min.y)),
         Rect::from_min_max(egui::pos2(all.min.x, c.max.y), all.max),
         Rect::from_min_max(egui::pos2(all.min.x, c.min.y), egui::pos2(c.min.x, c.max.y)),
         Rect::from_min_max(egui::pos2(c.max.x, c.min.y), egui::pos2(all.max.x, c.max.y)),
     ];
-    for r in parts {
-        p.rect_filled(r.intersect(all), 0.0, dim);
+    // One mesh with shared edges, so no line shows where two parts meet.
+    let mut mesh = egui::Mesh::default();
+    for r in parts.map(|r| r.intersect(all)) {
+        if r.is_positive() {
+            mesh.add_colored_rect(r, dim);
+        }
     }
-    dashed_rect(p, c, Color32::WHITE);
+    let (mut points, each) = outline(mask.cut, c, m.scale);
+    if each > 1 {
+        // Between the outline and each corner of its rectangle: a fan from that corner.
+        let corners = [
+            c.left_top(),
+            c.right_top(),
+            c.right_bottom(),
+            c.left_bottom(),
+        ];
+        for (arc, corner) in points.chunks_exact(each).zip(corners) {
+            let hub = mesh.vertices.len() as u32;
+            mesh.colored_vertex(corner, dim);
+            for (i, at) in arc.iter().enumerate() {
+                mesh.colored_vertex(*at, dim);
+                if i > 0 {
+                    mesh.add_triangle(hub, hub + i as u32, hub + i as u32 + 1);
+                }
+            }
+        }
+    }
+    p.with_clip_rect(all.intersect(p.clip_rect())).add(mesh);
+    if lined {
+        points.push(points[0]);
+        let line = Stroke::new(1.0_f32, Color32::WHITE);
+        p.extend(egui::Shape::dashed_line(&points, line, 4.0, 3.0));
+    }
 }
 
 /// Small squares on the handles of the selection or the crop.

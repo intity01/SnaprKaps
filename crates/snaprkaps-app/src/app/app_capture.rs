@@ -10,7 +10,7 @@ use snaprkaps_capture::window_capture::{self, WindowCaptureError};
 use snaprkaps_capture::{readback, Canvas, CaptureJob, Gpu};
 use snaprkaps_core::apps_list::{self, AppGroup};
 use snaprkaps_core::bar::BarLayout;
-use snaprkaps_core::{CaptureMode, Desktop, Monitor, Point, Rect};
+use snaprkaps_core::{CaptureMode, Cut, Desktop, Monitor, Point, Rect};
 use snaprkaps_overlay::Overlay;
 use snaprkaps_settings::Settings;
 use std::time::Instant;
@@ -149,8 +149,8 @@ pub fn ensure_initial_bar<'a>(
                 known,
                 None,
                 settings,
-                record_mode,
-                false,
+                (record_mode, false),
+                Default::default(),
                 None,
             );
             (mon, monitor_count, mode, record_mode, layout)
@@ -168,8 +168,17 @@ pub fn warm_first_bar(
 ) -> FirstBar {
     let mon = bar_monitor(desktop, None);
     let count = desktop.monitors().len();
-    let layout =
-        super::bar_view::build_layout(mon, count, mode, known, None, settings, false, false, None);
+    let layout = super::bar_view::build_layout(
+        mon,
+        count,
+        mode,
+        known,
+        None,
+        settings,
+        (false, false),
+        Default::default(),
+        None,
+    );
     let _ = overlay.warm_bar(&layout);
     (mon, count, mode, false, layout)
 }
@@ -252,7 +261,7 @@ pub fn capture_app_window(app: &mut App, hwnd: isize) {
         Ok(canvas) => {
             let whole = Rect::from_size(0, 0, canvas.width as i32, canvas.height as i32);
             let copied = readback::read_region(&gpu, &canvas, whole)
-                .and_then(|mapped| app.put_on_clipboard(mapped));
+                .and_then(|mapped| app.put_on_clipboard(mapped, Cut::Rect));
             match copied {
                 Ok(copied) => app.after_copy(copied, None),
                 Err(e) => notice(app, WindowCaptureError::Os(e.message())),

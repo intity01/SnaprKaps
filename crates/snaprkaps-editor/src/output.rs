@@ -31,7 +31,9 @@ fn view(img: &Image) -> (BgraView<'_>, Rect) {
 
 pub fn copy(owner: HWND, img: &Image) -> std::result::Result<(), String> {
     let png = png::encode(img).map_err(|e| e.to_string())?;
-    let (v, r) = view(img);
+    // The PNG keeps see-through parts; the bitmap, for apps that read no PNG, has white there.
+    let white = (!img.is_opaque()).then(|| img.on_white());
+    let (v, r) = view(white.as_ref().unwrap_or(img));
     snaprkaps_clipboard::copy_image_with_png(owner, v, r, &png).map_err(|e| e.message())
 }
 

@@ -2,6 +2,8 @@
 //! shape on empty space, or crop. Pure logic in image pixel coordinates, so every gesture is
 //! testable without a window.
 
+use snaprkaps_core::Ratio;
+
 use crate::doc::{Doc, History};
 use crate::handles::{self, Handle};
 use crate::shape::{Pt, RectF, Rgba, Shape, Style};
@@ -55,6 +57,8 @@ pub struct Editor {
     pub tool: Tool,
     pub color: Rgba,
     pub width: f32,
+    /// The ratio the user holds the crop to.
+    pub ratio: Ratio,
     pub selected: Option<usize>,
     /// Bumped on every document change, so the canvas knows when to render again.
     pub revision: u64,
@@ -74,6 +78,7 @@ impl Editor {
             tool: Tool::Arrow,
             color: Rgba::RED,
             width: 4.0,
+            ratio: Ratio::Free,
             selected: None,
             revision: 0,
             drag: None,
@@ -201,6 +206,12 @@ impl Editor {
         }
         let mut change = None;
         let mut first = false;
+        let resized = match self.drag {
+            Some(Drag::CropResize {
+                handle, original, ..
+            }) => self.resized_crop(original, handle, p),
+            _ => RectF::default(),
+        };
         match &mut self.drag {
             None => {}
             Some(Drag::New { start, shape }) => match shape {
@@ -236,17 +247,13 @@ impl Editor {
                 }
             }
             Some(Drag::Crop { now, .. }) => *now = p,
-            Some(Drag::CropResize {
-                handle,
-                original,
-                moved,
-            }) => {
-                let r = handles::drag_rect(*original, *handle, p);
-                if !r.is_empty() && self.doc.crop != Some(r) {
-                    change = Some(Change::Crop(r));
-                    first = !std::mem::replace(moved, true);
-                }
+            Some(Drag::CropResize { moved, .. })
+                if !resized.is_empty() && self.doc.crop != Some(resized) =>
+            {
+                change = Some(Change::Crop(resized));
+                first = !std::mem::replace(moved, true);
             }
+            Some(Drag::CropResize { .. }) => {}
         }
         let Some(change) = change else { return };
         if first {
@@ -265,7 +272,7 @@ impl Editor {
         match self.drag.take() {
             Some(Drag::New { shape, .. }) if big_enough(&shape) => self.add(shape),
             Some(Drag::Crop { start, now }) => {
-                let rect = RectF::from_points(start, now);
+                let rect = self.dragged_crop(start, now);
                 if !rect.is_empty() && rect.to_pixels(self.doc.width, self.doc.height).is_some() {
                     self.record();
                     self.doc.crop = Some(rect);
