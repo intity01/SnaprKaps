@@ -1,6 +1,8 @@
 //! Editing commands on the editor (adding, replacing and deleting shapes, style changes,
 //! uncrop, undo and redo) and what the UI asks it (handles, hover, previews).
 
+use snaprkaps_core::Ratio;
+
 use crate::handles::{self, Handle};
 use crate::mask::Mask;
 use crate::shape::{Pt, RectF, Rgba, Shape};
@@ -13,6 +15,7 @@ impl Editor {
 
     /// Records the current state for undo; call just before a change.
     pub(crate) fn record(&mut self) {
+        self.doc.held = self.ratio;
         self.history.record(&self.doc);
     }
 
@@ -76,24 +79,28 @@ impl Editor {
             self.record();
             self.doc.crop = None;
             self.doc.mask = Mask::default();
+            self.ratio = Ratio::Free;
             self.changed();
         }
     }
 
     pub fn undo(&mut self) -> bool {
         self.drag = None;
+        self.doc.held = self.ratio;
         let done = self.history.undo(&mut self.doc);
         self.after_history(done)
     }
 
     pub fn redo(&mut self) -> bool {
         self.drag = None;
+        self.doc.held = self.ratio;
         let done = self.history.redo(&mut self.doc);
         self.after_history(done)
     }
 
     fn after_history(&mut self, done: bool) -> bool {
         if done {
+            self.ratio = self.doc.held;
             self.selected = None;
             self.changed();
         }

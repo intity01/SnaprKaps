@@ -12,6 +12,8 @@ mod source;
 mod style;
 
 #[cfg(test)]
+mod cutout_tests;
+#[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
 mod tests;

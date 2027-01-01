@@ -183,3 +183,7 @@ impl Editor {
 #[cfg(test)]
 #[path = "cropping_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cropping_undo_tests.rs"]
+mod undo_tests;

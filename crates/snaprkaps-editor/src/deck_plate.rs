@@ -21,6 +21,7 @@ pub struct Scene {
     pub picture: Rect,
     pub crop: Option<Rect>,
     pub cut: Cut,
+    pub spotlight: bool,
 }
 
 struct Plate {

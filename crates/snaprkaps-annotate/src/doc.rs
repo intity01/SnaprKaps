@@ -1,5 +1,7 @@
 //! The editable document (shapes over a captured image) and its undo history.
 
+use snaprkaps_core::Ratio;
+
 use crate::mask::Mask;
 use crate::shape::{Pt, RectF, Shape};
 
@@ -16,6 +18,8 @@ pub struct Doc {
     /// Quarter turns clockwise since the capture (0 to 3); the picture the shapes are drawn on
     /// must be turned as often.
     pub turns: u8,
+    /// The ratio the crop was held to when this state was stored for undo.
+    pub(crate) held: Ratio,
 }
 
 impl Doc {
@@ -27,6 +31,7 @@ impl Doc {
             crop: None,
             mask: Mask::default(),
             turns: 0,
+            held: Ratio::Free,
         }
     }
 

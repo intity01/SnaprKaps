@@ -2,7 +2,7 @@
 //! glass bars what is behind them.
 
 use snaprkaps_annotate::canvas::{Canvas, Dirty};
-use snaprkaps_annotate::{export, Cut, Image, Shape, Zoom};
+use snaprkaps_annotate::{export, Cut, Image, Mask, Shape, Zoom};
 
 use super::View;
 use crate::deck_plate::{Scene, Wanted};
@@ -87,16 +87,22 @@ impl View {
                 picture: map.rect * ppp,
                 crop: None,
                 cut: Cut::Rect,
+                spotlight: false,
             };
         }
         let map = nav::map(self, ppp);
+        let mask = self.ed.doc.mask;
         let crop = self.ed.crop_preview().or(self.ed.doc.crop);
         Scene {
             version: self.rendered.unwrap_or_default(),
             preview: false,
             picture: map.rect * ppp,
-            crop: crop.map(|c| map.rect(c) * ppp),
-            cut: self.ed.doc.mask.cut,
+            // Without a crop a shape is cut from the whole picture.
+            crop: crop
+                .map(|c| map.rect(c) * ppp)
+                .or((mask != Mask::default()).then_some(map.rect * ppp)),
+            cut: mask.cut,
+            spotlight: mask.spotlight,
         }
     }
 
@@ -121,9 +127,10 @@ impl View {
         let Some(cpu) = &self.cpu else { return desk };
         let (w, h) = (cpu.width() as usize, cpu.height() as usize);
         let c = part(cpu.pixel(cell(along.x, w) as u32, cell(along.y, h) as u32));
-        // Outside the crop the picture is dimmed.
+        // Outside the crop the picture is dimmed, as dark as `paint::crop` makes it.
+        let keep = if scene.spotlight { 0.36 } else { 0.66 };
         match scene.crop {
-            Some(crop) if outside(scene.cut, crop, at) => c.map(|v| v * 0.66),
+            Some(crop) if outside(scene.cut, crop, at) => c.map(|v| v * keep),
             _ => c,
         }
     }

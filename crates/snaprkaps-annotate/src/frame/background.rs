@@ -1,6 +1,8 @@
 //! What lies behind the card: a colour, a built-in gradient, the user's image or the capture
 //! itself, blurred.
 
+use std::borrow::Cow;
+
 use super::{FrameBg, DEFAULT_GRADIENT, GRADIENT_PRESETS};
 use crate::effects;
 use crate::image::Image;
@@ -201,9 +203,31 @@ fn shrink(source: &Image, factor: u32) -> Image {
     }
 }
 
+/// The picture with its see-through parts in its own average colour: they are stored black, and
+/// would darken the blur around a circle.
+fn without_holes(picture: &Image) -> Cow<'_, Image> {
+    if picture.is_opaque() {
+        return Cow::Borrowed(picture);
+    }
+    let (mut sum, mut seen) = ([0u64; 3], 0u64);
+    for px in picture.data.chunks_exact(4) {
+        let a = u64::from(px[3]);
+        seen += a;
+        for (s, c) in sum.iter_mut().zip(px) {
+            *s += u64::from(*c) * a;
+        }
+    }
+    let [b, g, r] = sum.map(|s| (s / seen.max(1)) as u8);
+    let mut filled = picture.clone();
+    for px in filled.data.chunks_exact_mut(4).filter(|px| px[3] == 0) {
+        px.copy_from_slice(&[b, g, r, 255]);
+    }
+    Cow::Owned(filled)
+}
+
 /// The capture itself, made small, blurred, dimmed and stretched back over the whole area.
 fn blurred(width: u32, height: u32, picture: &Image) -> Image {
-    let mut small = shrink(picture, BLUR_SHRINK);
+    let mut small = shrink(&without_holes(picture), BLUR_SHRINK);
     let region = (0, 0, small.width, small.height);
     let radius = (small.width.min(small.height) / 12).max(2);
     effects::blur(&mut small.data, small.width, region, radius);

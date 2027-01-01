@@ -95,7 +95,7 @@ fn extra(icon: BarIcon) -> BarItem {
         exe_name: None,
         window_count: 0,
         active: false,
-        separator_before: icon == BarIcon::Record,
+        separator_before: matches!(icon, BarIcon::Shape(_)),
         action: BarAction::Custom(0),
     }
 }
