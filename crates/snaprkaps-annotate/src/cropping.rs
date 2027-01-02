@@ -18,6 +18,15 @@ impl Editor {
         self.doc.mask.cut.ratio(self.ratio)
     }
 
+    /// The rectangle the crop's handles are on: a shape without a crop is cut from the whole
+    /// picture.
+    pub fn crop_frame(&self) -> Option<RectF> {
+        let (w, h) = (self.doc.width as f32, self.doc.height as f32);
+        let all = RectF::from_points(Pt::new(0.0, 0.0), Pt::new(w, h));
+        let shaped = self.doc.mask.cut != Cut::Rect;
+        self.doc.crop.or(shaped.then_some(all))
+    }
+
     /// Cuts the crop to `cut`; choosing a circle squares it.
     pub fn set_cut(&mut self, cut: Cut) {
         if self.doc.mask.cut == cut {
@@ -187,3 +196,7 @@ mod tests;
 #[cfg(test)]
 #[path = "cropping_undo_tests.rs"]
 mod undo_tests;
+
+#[cfg(test)]
+#[path = "cropping_frame_tests.rs"]
+mod frame_tests;

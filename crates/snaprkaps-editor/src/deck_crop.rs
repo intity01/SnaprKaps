@@ -36,7 +36,7 @@ enum Ask {
 
 pub fn strip(v: &mut View, ui: &Ui, plan: &Plan, shift: f32) {
     let (mask, ratio) = (v.ed.doc.mask, v.ed.crop_ratio());
-    let cropped = v.ed.crop_preview().is_some() || v.ed.doc.crop.is_some();
+    let cropped = v.ed.crop_preview().or(v.ed.crop_frame()).is_some();
     let hint = !cropped && plan.strip_room() >= CROP_W + HINT_W;
     let width = if hint { CROP_W + HINT_W } else { CROP_W };
     let mut bar = Bar::new(ui, "deck-strip", plan.strip(width), true).starting(STRIP_PAD, shift);

@@ -118,7 +118,7 @@ impl Editor {
             }
         }
         if self.tool == Tool::Crop {
-            if let Some(original) = self.doc.crop {
+            if let Some(original) = self.crop_frame() {
                 if let Some(handle) = handles::hit(&handles::of_rect(original), p, reach) {
                     self.drag = Some(Drag::CropResize {
                         handle,
@@ -247,9 +247,9 @@ impl Editor {
                 }
             }
             Some(Drag::Crop { now, .. }) => *now = p,
-            Some(Drag::CropResize { moved, .. })
-                if !resized.is_empty() && self.doc.crop != Some(resized) =>
-            {
+            Some(Drag::CropResize {
+                moved, original, ..
+            }) if !resized.is_empty() && self.doc.crop.unwrap_or(*original) != resized => {
                 change = Some(Change::Crop(resized));
                 first = !std::mem::replace(moved, true);
             }

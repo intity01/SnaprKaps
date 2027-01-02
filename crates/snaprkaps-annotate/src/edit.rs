@@ -110,7 +110,7 @@ impl Editor {
     /// The handles to draw: the crop's while cropping, otherwise the selected shape's.
     pub fn handles(&self) -> Vec<(Handle, Pt)> {
         if self.tool == Tool::Crop {
-            return self.doc.crop.map(handles::of_rect).unwrap_or_default();
+            return self.crop_frame().map(handles::of_rect).unwrap_or_default();
         }
         self.selected
             .and_then(|i| self.doc.shapes.get(i))
