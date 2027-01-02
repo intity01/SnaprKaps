@@ -1,19 +1,19 @@
 //! Swap chain, DirectComposition, and Direct2D frame-paint helpers for `Renderer`.
 
 use snaprkaps_capture::Gpu;
-use snaprkaps_core::Rect;
+use snaprkaps_core::{Cut, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
-use windows_core::Result;
+use windows_core::{Interface, Result};
 
 use crate::bar_look::BarLook;
 use crate::labels::Labels;
 use crate::sel_anim::RectF;
-use crate::viewfinder::{draw_viewfinder, ViewfinderBrushes};
+use crate::viewfinder::{draw_viewfinder, radii, rounded, ViewfinderBrushes};
 
 pub const DIM_MAX_ALPHA: f32 = 0.55;
 pub const CLEAR: D2D1_COLOR_F = D2D1_COLOR_F {
@@ -30,6 +30,7 @@ pub struct LastSelection {
     pub label: String,
     pub dpi: u32,
     pub whole_screen: bool,
+    pub cut: Cut,
 }
 
 pub struct Pipeline {
@@ -133,6 +134,38 @@ pub fn create_pipeline(gpu: &Gpu, hwnd: HWND, width: u32, height: u32) -> Result
     }
 }
 
+/// Dims the whole screen but the shape the selection is cut to.
+///
+/// # Safety
+/// Caller holds an open `BeginDraw` / `EndDraw` block on `dc`.
+unsafe fn dim_around(
+    dc: &ID2D1DeviceContext,
+    dim: &ID2D1SolidColorBrush,
+    full: Rect,
+    s: &LastSelection,
+) -> Result<()> {
+    let r = s.rect;
+    let hole = D2D_RECT_F {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    };
+    // SAFETY: geometry from the context's own factory, drawn inside the caller's block.
+    unsafe {
+        let factory = dc.GetFactory()?;
+        let all = factory.CreateRectangleGeometry(&rect_f(full))?;
+        let radius = radii(s.cut, r.width(), r.height());
+        let hole = factory.CreateRoundedRectangleGeometry(&rounded(hole, radius))?;
+        let parts = [Some(all.cast()?), Some(hole.cast()?)];
+        let around = factory.CreateGeometryGroup(D2D1_FILL_MODE_ALTERNATE, &parts)?;
+        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        dc.FillGeometry(&around, dim, None);
+        dc.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+    }
+    Ok(())
+}
+
 /// Fills dim bands around `hole` and draws the viewfinder when a selection is active.
 ///
 /// # Safety
@@ -154,6 +187,9 @@ pub unsafe fn paint_dim_and_viewfinder(
             None => dc.FillRectangle(&rect_f(full), dim),
             Some(s) if s.whole_screen => {
                 dc.FillRectangle(&rect_f(full), dim);
+                draw_viewfinder(dc, labels, vf, s, screen, alpha);
+            }
+            Some(s) if s.cut != Cut::Rect && dim_around(dc, dim, full, s).is_ok() => {
                 draw_viewfinder(dc, labels, vf, s, screen, alpha);
             }
             Some(s) => {

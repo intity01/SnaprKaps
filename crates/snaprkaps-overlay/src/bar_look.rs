@@ -6,7 +6,7 @@ use snaprkaps_capture::icons::AppIcon;
 use snaprkaps_core::bar::{self, BarAction, BarIcon, BarItem, BarLayout};
 use snaprkaps_core::glass::{self, BAR_RADIUS, MENU_RADIUS, SEPARATOR, TIP_H};
 use snaprkaps_core::glass_icon::Icon;
-use snaprkaps_core::{Point, Rect};
+use snaprkaps_core::{Cut, Point, Ratio, Rect};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows_core::Result;
@@ -256,6 +256,13 @@ impl BarLook {
             BarIcon::Close => Icon::Close,
             BarIcon::Record => Icon::Video,
             BarIcon::Ocr => Icon::Ocr,
+            BarIcon::Shape(Cut::Rect) => Icon::Rect,
+            BarIcon::Shape(Cut::Rounded) => Icon::Rounded,
+            BarIcon::Shape(Cut::Ellipse) => Icon::Ellipse,
+            BarIcon::Shape(Cut::Circle) => Icon::Circle,
+            BarIcon::Ratio(Ratio::Free) => Icon::Ratio,
+            BarIcon::Ratio(Ratio::Square) => return p.word(cell, "1:1", tone.colour()),
+            BarIcon::Ratio(Ratio::Wide) => return p.word(cell, "16:9", tone.colour()),
         };
         p.icon(icon, cell, 20.0, tone.colour());
     }

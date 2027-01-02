@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Capture a region as an ellipse, a circle or with rounded corners: **Shape** on the capture bar,
+  or S. Outside the shape the picture is see-through.
+- Hold a region to 1:1 or 16:9: **Ratio** on the capture bar, or R. Shift while dragging gives 1:1.
+- In the editor, Crop has the same shapes and ratios, and **Spotlight** keeps the whole picture and
+  darkens everything outside the shape.
+- Turn a picture by 90° in the editor (Ctrl+R, Ctrl+Shift+R), with the drawings on it.
+
 ## [0.4.3] - 2026-12-22
 
 ### Security

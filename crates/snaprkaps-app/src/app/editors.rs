@@ -1,9 +1,10 @@
 //! The app's side of the editor: opening a clicked toast in an editor window, starting the
 //! shared editor thread lazily, and showing the toast for files saved by the editor.
 
+use std::rc::Rc;
 use std::time::Instant;
 
-use snaprkaps_annotate::Image;
+use snaprkaps_annotate::{mask::on_checks, Cut, Image};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
@@ -23,13 +24,13 @@ impl App {
         self.editors.clone()
     }
 
-    pub(super) fn open_image_in_editor(&mut self, img: Image, clicked: Instant) {
+    pub(super) fn open_image_in_editor(&mut self, (img, cut): (Image, Cut), clicked: Instant) {
         let warn = crate::config::problem_hook(self.owner);
         for _ in 0..2 {
             let Some(e) = self.ensure_editors() else {
                 return;
             };
-            if e.open(img.clone(), clicked) {
+            if e.open(img.clone(), cut, clicked) {
                 return;
             }
             self.editors = None;
@@ -50,7 +51,12 @@ impl App {
         let Some(img) = self.toast.take_clicked() else {
             return;
         };
-        self.open_image_in_editor(std::rc::Rc::unwrap_or_clone(img), clicked);
+        // The toast shows a cut capture as it was copied; the editor gets all of it, and its cut.
+        let cut = match &self.last_image {
+            Some((last, cut)) if Rc::ptr_eq(last, &img) => *cut,
+            _ => Cut::Rect,
+        };
+        self.open_image_in_editor((Rc::unwrap_or_clone(img), cut), clicked);
     }
 
     /// The editor saved files: show the last one's toast (its window has closed).
@@ -60,7 +66,7 @@ impl App {
             // SAFETY: plain query with a valid out pointer.
             let _ = unsafe { GetCursorPos(&mut at) };
             let click = self.settings.record.notice_click;
-            self.toast.show_saved(img, path, at, click);
+            self.toast.show_saved(on_checks(img), path, at, click);
         }
     }
 }

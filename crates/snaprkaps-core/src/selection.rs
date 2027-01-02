@@ -3,8 +3,12 @@
 //! A press released without dragging picks the window under the pointer (from the list the
 //! caller gives, topmost first), or the whole monitor when no window is there.
 
+use crate::cut::{Cut, Ratio};
 use crate::geometry::{Point, Rect};
 use crate::monitor::Desktop;
+
+#[path = "selection_shape.rs"]
+mod shape;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaptureMode {
@@ -66,6 +70,10 @@ pub struct Selection {
     windows: Vec<Rect>,
     state: State,
     last_pick: Option<PickKind>,
+    cut: Cut,
+    ratio: Ratio,
+    /// Shift is down: the drag is held square.
+    square: bool,
 }
 
 impl Selection {
@@ -79,6 +87,9 @@ impl Selection {
             windows: Vec::new(),
             state: State::Idle { hover: None },
             last_pick: None,
+            cut: Cut::Rect,
+            ratio: Ratio::Free,
+            square: false,
         }
     }
 
@@ -91,6 +102,10 @@ impl Selection {
     }
 
     pub fn set_mode(&mut self, mode: CaptureMode) {
+        if mode != CaptureMode::Region {
+            // Shape and ratio are for dragged regions only.
+            (self.cut, self.ratio) = (Cut::Rect, Ratio::Free);
+        }
         self.mode = mode;
         if let State::Pressed {
             anchor,
@@ -246,11 +261,6 @@ impl Selection {
 
     fn on_screen(&self, p: Point) -> Point {
         self.desktop.bounds().clamp(p)
-    }
-
-    fn clip(&self, a: Point, b: Point) -> Rect {
-        let r = Rect::from_corners(a, b);
-        r.intersect(&self.desktop.bounds()).unwrap_or(r)
     }
 }
 

@@ -34,6 +34,13 @@ pub const COLOR_W: f32 = 30.0;
 pub const WIDTH_W: f32 = 36.0;
 /// A separator in the strip with the space around it.
 pub const STRIP_LINE: f32 = 13.0;
+/// The crop strip: four outlines | two ratios | spotlight, two turns, remove.
+pub const CROP_ITEM: f32 = 33.0;
+pub const CROP_ITEMS: usize = 10;
+pub const CROP_W: f32 = 2.0 * STRIP_PAD
+    + CROP_ITEMS as f32 * (CROP_ITEM + STRIP_SPACE)
+    + 2.0 * (STRIP_LINE + STRIP_SPACE)
+    - STRIP_SPACE;
 
 pub const PERCENT_W: f32 = 56.0;
 pub const COPY_W: f32 = 92.0;
@@ -191,6 +198,7 @@ mod tests {
                 }
                 assert!(!open || !p.panel.intersects(p.picture), "{w}");
                 assert!(!strip.intersects(p.tools) && !p.panel.intersects(p.low));
+                assert!(p.strip_room() >= CROP_W, "{w}: {}", p.strip_room());
                 assert!(!p.panel.intersects(strip) && p.panel.height() > 140.0);
             }
         }

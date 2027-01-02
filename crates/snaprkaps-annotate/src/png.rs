@@ -2,21 +2,22 @@
 
 use crate::image::Image;
 
-/// Encodes `img` as an 8-bit RGB PNG. Screenshots are opaque, so the alpha channel is
-/// dropped: that makes files smaller and encoding faster.
+/// Encodes `img` as an 8-bit PNG. Most screenshots are opaque and get no alpha channel: that
+/// makes files smaller and encoding faster. A picture cut to a shape keeps its transparency.
 pub fn encode(img: &Image) -> Result<Vec<u8>, ::png::EncodingError> {
-    let mut rgb = Vec::with_capacity(img.width as usize * img.height as usize * 3);
-    for px in img.data.chunks_exact(4) {
-        rgb.extend_from_slice(&[px[2], px[1], px[0]]);
-    }
+    let (pixels, color) = if img.is_opaque() {
+        (crate::formats::rgb(img), ::png::ColorType::Rgb)
+    } else {
+        (img.to_rgba_alpha(), ::png::ColorType::Rgba)
+    };
     let mut out = Vec::new();
     {
         let mut enc = ::png::Encoder::new(&mut out, img.width, img.height);
-        enc.set_color(::png::ColorType::Rgb);
+        enc.set_color(color);
         enc.set_depth(::png::BitDepth::Eight);
         enc.set_compression(::png::Compression::Fast);
         let mut w = enc.write_header()?;
-        w.write_image_data(&rgb)?;
+        w.write_image_data(&pixels)?;
         w.finish()?;
     }
     Ok(out)

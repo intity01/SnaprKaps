@@ -8,15 +8,23 @@ use tiny_skia::{
 use crate::doc::Doc;
 use crate::effects;
 use crate::image::Image;
+use crate::mask;
 use crate::shape::{Pt, Rgba, Shape, Style};
 use crate::text::Fonts;
 
-/// Draws every shape over `base` (bottom first) and applies the crop. Text and step numbers
+/// Draws every shape over `base` (bottom first) and applies the crop with its outline: outside
+/// it the picture is transparent, or darkened under a spotlight. Text and step numbers
 /// need `fonts`; without them they are skipped (badges keep their disc).
 pub fn export(base: &Image, doc: &Doc, fonts: Option<&Fonts>) -> Image {
     let full = render(base, doc, fonts);
     let (x, y, w, h) = doc.output_rect();
-    crop(&full, x, y, w, h)
+    let mut out = crop(&full, x, y, w, h);
+    if doc.mask.spotlight {
+        mask::spotlight(&mut out, doc.focus_rect(), doc.mask.cut);
+    } else {
+        mask::cut_away(&mut out, doc.mask.cut);
+    }
+    out
 }
 
 /// Like [`export`] but without the crop, for the editor canvas.

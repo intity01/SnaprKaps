@@ -284,6 +284,7 @@ impl Renderer {
                 label: sv.label.unwrap_or_default().to_string(),
                 dpi,
                 whole_screen: sv.whole_screen,
+                cut: sv.cut,
             });
 
         let (bar_shown, work) = self.render_frame(1.0, now, bar)?;

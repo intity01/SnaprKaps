@@ -7,6 +7,7 @@ use snaprkaps_core::glass;
 
 use crate::deck::{self, Plan, STRIP_H, STRIP_LINE, STRIP_PAD, STRIP_SPACE, WIDTH_W};
 use crate::deck_bar::Bar;
+use crate::deck_crop;
 use crate::output_preview::output_dimensions;
 use crate::paint;
 use crate::prefs_motion::windows_animates;
@@ -48,17 +49,7 @@ pub fn show(v: &mut View, ui: &Ui, plan: &Plan) {
     let shift = way_in(v, ui, kind);
     match kind {
         Kind::Style(word) => style(v, ui, plan, word, shift),
-        Kind::Crop => {
-            let crop = v.ed.crop_preview().or(v.ed.doc.crop);
-            let (w, h) = (v.base.width, v.base.height);
-            let (say, button) = match crop.and_then(|c| c.to_pixels(w, h)) {
-                Some((_, _, w, h)) => (format!("{w} × {h} px"), "Remove crop"),
-                None => ("Drag over the part to keep".to_owned(), ""),
-            };
-            if words(v, ui, plan, (&say, button, ""), shift) {
-                v.ed.clear_crop();
-            }
-        }
+        Kind::Crop => deck_crop::strip(v, ui, plan, shift),
         Kind::Result => {
             let (w, h) = output_dimensions(&v.ed.doc, &v.framing.style);
             let say = format!("{w} × {h} px");

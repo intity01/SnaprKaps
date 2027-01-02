@@ -8,7 +8,7 @@ use snaprkaps_annotate::frame::Framer;
 use snaprkaps_annotate::Image;
 use snaprkaps_capture::{monitors, Gpu};
 use snaprkaps_core::apps_list::AppGroup;
-use snaprkaps_core::{CaptureMode, Point, Rect, Selection};
+use snaprkaps_core::{CaptureMode, Cut, Point, Rect, Selection};
 use snaprkaps_overlay::Overlay;
 use snaprkaps_record::AudioConfig;
 use snaprkaps_settings::{Saver, Settings};
@@ -33,6 +33,7 @@ mod record;
 mod record_devices;
 mod record_end;
 mod session;
+mod shape_flow;
 
 use session::{trim_memory, Session};
 
@@ -57,8 +58,8 @@ pub struct App {
     pub(super) settings: Settings,
     pub(super) settings_path: Option<PathBuf>,
     pub(super) mode: CaptureMode,
-    pub(super) last_region: Option<Rect>,
-    pub(super) last_image: Option<Rc<Image>>,
+    pub(super) last_region: Option<(Rect, Cut)>,
+    pub(super) last_image: Option<(Rc<Image>, Cut)>,
     pub(super) framer: Framer,
     /// The keyboard hook, while SnaprKaps replaces the Windows capture keys.
     pub(super) takeover: Option<crate::win_keys::Takeover>,
@@ -183,7 +184,6 @@ impl App {
             .find(|m| m.primary)
             .map_or(4, |m| m.px(DRAG_THRESHOLD));
 
-        let bar_hover = has_cursor.then_some(Point::new(at.x, at.y));
         let session = bar_flow::finish_bar_setup(
             self,
             Selection::new(desktop.clone(), threshold),
@@ -194,7 +194,7 @@ impl App {
             t_ready,
             t0,
             bar_monitor,
-            bar_hover,
+            cursor_pt,
         );
         self.session = Some(session);
         app_capture::activate_demo_overlay(self);
@@ -258,7 +258,7 @@ impl App {
                 picked_hwnd,
                 (s.canvas.take(), s.job.take()),
                 &s.desktop,
-                r,
+                (r, s.selection.picked_cut()),
             );
             match res {
                 Ok(Some(picked)) => {

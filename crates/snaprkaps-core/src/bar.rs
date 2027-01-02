@@ -16,6 +16,7 @@ use place::{place_bar, total_width};
 use popup::place_popup;
 
 use crate::apps_list::AppGroup;
+use crate::cut::{Cut, Ratio};
 use crate::geometry::{Point, Rect};
 use crate::monitor::Monitor;
 use crate::selection::CaptureMode;
@@ -48,6 +49,10 @@ pub enum BarIcon {
     Close,
     Record,
     Ocr,
+    /// The outline the next drag is cut to.
+    Shape(Cut),
+    /// The ratio the next drag is held to.
+    Ratio(Ratio),
     /// The app's own icon (its first letter until the icon has loaded).
     App,
 }

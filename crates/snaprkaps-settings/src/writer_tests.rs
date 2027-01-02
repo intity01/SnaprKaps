@@ -227,6 +227,7 @@ fn screen_keys_are_empty_by_default_and_round_trip() {
         .bar_keys
         .optional_entries()
         .iter()
+        .filter(|(name, _)| name.contains("screen"))
         .all(|(_, k)| k.is_none()));
     let mut new = old.clone();
     new.bar_keys.screens[1] = Some(Hotkey::plain(b'Q' as u32));
@@ -250,4 +251,19 @@ fn replacing_the_windows_keys_is_off_unless_the_file_says_so() {
     assert_eq!(parse(&text), (new.clone(), vec![]), "{text}");
     let off = update_toml(Some(&text), &new, &old).unwrap();
     assert_eq!(parse(&off), (old, vec![]), "{off}");
+}
+
+#[test]
+fn shape_and_ratio_keys_can_be_cleared_and_give_way_to_a_key_in_use() {
+    let old = Settings::default();
+    let mut new = old.clone();
+    (new.bar_keys.shape, new.bar_keys.ratio) = (None, None);
+    let text = update_toml(None, &old, &new).unwrap();
+    assert_eq!(parse(&text), (new, vec![]), "{text}");
+    // A file from before these keys, where S already does something else.
+    let (s, problems) = parse("[bar_keys]\nregion = \"S\"\n");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(s.bar_keys.region.label(), "S");
+    assert_eq!(s.bar_keys.shape, None);
+    assert_eq!(s.bar_keys.ratio, old.bar_keys.ratio);
 }

@@ -1,7 +1,10 @@
 //! Editing commands on the editor (adding, replacing and deleting shapes, style changes,
 //! uncrop, undo and redo) and what the UI asks it (handles, hover, previews).
 
+use snaprkaps_core::Ratio;
+
 use crate::handles::{self, Handle};
+use crate::mask::Mask;
 use crate::shape::{Pt, RectF, Rgba, Shape};
 use crate::tool::{Drag, Editor, Hover, Tool};
 
@@ -12,6 +15,7 @@ impl Editor {
 
     /// Records the current state for undo; call just before a change.
     pub(crate) fn record(&mut self) {
+        self.doc.held = self.ratio;
         self.history.record(&self.doc);
     }
 
@@ -69,28 +73,34 @@ impl Editor {
         }
     }
 
+    /// Shows the whole picture again, with straight edges.
     pub fn clear_crop(&mut self) {
-        if self.doc.crop.is_some() {
+        if self.doc.crop.is_some() || self.doc.mask != Mask::default() {
             self.record();
             self.doc.crop = None;
+            self.doc.mask = Mask::default();
+            self.ratio = Ratio::Free;
             self.changed();
         }
     }
 
     pub fn undo(&mut self) -> bool {
         self.drag = None;
+        self.doc.held = self.ratio;
         let done = self.history.undo(&mut self.doc);
         self.after_history(done)
     }
 
     pub fn redo(&mut self) -> bool {
         self.drag = None;
+        self.doc.held = self.ratio;
         let done = self.history.redo(&mut self.doc);
         self.after_history(done)
     }
 
     fn after_history(&mut self, done: bool) -> bool {
         if done {
+            self.ratio = self.doc.held;
             self.selected = None;
             self.changed();
         }
@@ -100,7 +110,7 @@ impl Editor {
     /// The handles to draw: the crop's while cropping, otherwise the selected shape's.
     pub fn handles(&self) -> Vec<(Handle, Pt)> {
         if self.tool == Tool::Crop {
-            return self.doc.crop.map(handles::of_rect).unwrap_or_default();
+            return self.crop_frame().map(handles::of_rect).unwrap_or_default();
         }
         self.selected
             .and_then(|i| self.doc.shapes.get(i))
@@ -127,7 +137,7 @@ impl Editor {
     /// The crop rectangle being dragged right now.
     pub fn crop_preview(&self) -> Option<RectF> {
         match self.drag {
-            Some(Drag::Crop { start, now }) => Some(RectF::from_points(start, now)),
+            Some(Drag::Crop { start, now }) => Some(self.dragged_crop(start, now)),
             _ => None,
         }
     }

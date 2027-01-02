@@ -2,9 +2,10 @@
 
 use egui::{CursorIcon, Key, Modifiers, Sense};
 use snaprkaps_annotate::handles::Handle;
-use snaprkaps_annotate::shape::Pt;
-use snaprkaps_annotate::{Gesture, Hover, Rgba, Shape, Tool};
+use snaprkaps_annotate::shape::{Pt, RectF};
+use snaprkaps_annotate::{Gesture, Hover, Mask, Rgba, Shape, Tool};
 
+use crate::deck_crop;
 use crate::nav;
 use crate::paint::{self, Map};
 use crate::tokens::ACCENT;
@@ -37,8 +38,18 @@ pub fn canvas(v: &mut View, ui: &mut egui::Ui, room: egui::Rect) {
     if let Some(s) = v.ed.preview() {
         paint::preview(&painter, m, s);
     }
-    if let Some(c) = v.ed.crop_preview().or(v.ed.doc.crop) {
-        paint::crop(&painter, m, c);
+    let mask = v.ed.doc.mask;
+    let cropping = v.ed.tool == Tool::Crop;
+    let crop = v.ed.crop_preview().or(v.ed.doc.crop);
+    if crop.is_some() || mask != Mask::default() {
+        let (w, h) = (v.base.width, v.base.height);
+        let whole = RectF::from_points(Pt::new(0.0, 0.0), Pt::new(w as f32, h as f32));
+        let crop = crop.unwrap_or(whole);
+        // A spotlight is part of the picture: its outline shows only while it is being changed.
+        paint::crop(&painter, m, crop, mask, cropping || !mask.spotlight);
+        if let Some((_, _, w, h)) = crop.to_pixels(w, h).filter(|_| cropping) {
+            deck_crop::size_label(&painter, m, m.rect(crop), (w, h));
+        }
     }
     if let Some(s) = v.ed.selected.and_then(|i| v.ed.doc.shapes.get(i)) {
         paint::selection(&painter, m, s);

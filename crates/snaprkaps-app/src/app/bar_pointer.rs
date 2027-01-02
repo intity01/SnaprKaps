@@ -5,6 +5,7 @@ use snaprkaps_core::{Point, SelectionEvent, SelectionOutcome};
 
 use super::bar_flow::{exec_action, rebuild_and_draw, redraw_active};
 use super::bar_view::on_bar;
+use super::shape_flow::shift_down;
 use super::App;
 
 /// Where inside the bar the bear was taken, or `None` when `p` is not on the bear.
@@ -26,6 +27,7 @@ pub(super) fn handle_selection(app: &mut App, sel_ev: SelectionEvent) {
     let (mut need_rebuild, mut need_redraw) = (false, false);
 
     if let Some(s) = app.session.as_mut() {
+        s.selection.hold_square(shift_down());
         match sel_ev {
             SelectionEvent::Down(p) if on_bar(s, p) => {
                 s.bar_click = true;

@@ -7,9 +7,12 @@
 
 mod background;
 mod card;
+mod cutout;
 mod source;
 mod style;
 
+#[cfg(test)]
+mod cutout_tests;
 #[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
@@ -85,6 +88,10 @@ pub fn render(picture: &Image, style: &FrameSettings, wallpaper: Option<&Image>)
         picture,
         wallpaper,
     );
+    if !picture.is_opaque() {
+        cutout::paint(&mut out, &at, picture, style.shadow);
+        return out;
+    }
     card::shadow(&mut out, &at, style.corner_radius, style.shadow);
     card::paint(&mut out, &at, style.corner_radius, picture);
     out

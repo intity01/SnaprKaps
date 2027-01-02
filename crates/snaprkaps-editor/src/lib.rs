@@ -11,6 +11,7 @@ mod deck;
 mod deck_bake;
 mod deck_bar;
 mod deck_bars;
+mod deck_crop;
 mod deck_plate;
 mod deck_strip;
 mod dialogs;
@@ -75,7 +76,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use runner::Cmd;
-use snaprkaps_annotate::{Image, Rgba};
+use snaprkaps_annotate::{Cut, Image, Rgba};
 use snaprkaps_settings::{EditorShortcuts, FrameSettings, Saver};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
@@ -199,12 +200,16 @@ impl Editors {
         self.open.load(Ordering::SeqCst)
     }
 
-    /// Opens an editor window for `image` (top-down BGRA). `clicked` is when the user asked
+    /// Opens an editor window for `image` (top-down BGRA), cut to `cut`. `clicked` is when the user asked
     /// for it; the first-frame time is reported from there. `false` when the editor thread
     /// has stopped (start a new one); the window count is then left as it was.
-    pub fn open(&self, image: Image, clicked: Instant) -> bool {
+    pub fn open(&self, image: Image, cut: Cut, clicked: Instant) -> bool {
         self.open.fetch_add(1, Ordering::SeqCst);
-        if self.tx.send(Cmd::OpenEditor(image, clicked)).is_err() {
+        if self
+            .tx
+            .send(Cmd::OpenEditor((image, cut), clicked))
+            .is_err()
+        {
             self.open.fetch_sub(1, Ordering::SeqCst);
             return false;
         }
@@ -263,7 +268,11 @@ mod tests {
             tx,
             open: Arc::new(AtomicUsize::new(0)),
         };
-        assert!(!editors.open(Image::filled(1, 1, [0, 0, 0, 255]), Instant::now()));
+        assert!(!editors.open(
+            Image::filled(1, 1, [0, 0, 0, 255]),
+            Cut::Rect,
+            Instant::now()
+        ));
         assert_eq!(editors.open_windows(), 0);
     }
 }

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use egui::ViewportId;
 use snaprkaps_annotate::canvas::Canvas;
 use snaprkaps_annotate::shape::RectF;
-use snaprkaps_annotate::{export, Editor, Fonts, Image, Rgba, Zoom};
+use snaprkaps_annotate::{Editor, Fonts, Image, Rgba, Zoom};
 use snaprkaps_settings::Saver;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, ShowWindow, SW_SHOWNORMAL};
@@ -26,7 +26,9 @@ mod canvas_paint;
 
 pub struct View {
     pub hwnd: HWND,
+    /// The capture, turned as often as the document says ([`View::follow_turns`]).
     pub base: Image,
+    base_turns: u8,
     pub ed: Editor,
     pub fonts: Option<std::rc::Rc<Fonts>>,
     pub text: Option<TextBox>,
@@ -118,6 +120,7 @@ impl View {
         Ok(Self {
             hwnd,
             base,
+            base_turns: 0,
             ed,
             fonts,
             text: None,
@@ -167,16 +170,6 @@ impl View {
         let news = win::with_inbox(self.hwnd, |ib| ib.dirty || ib.close);
         // Never later than the time the loop noted before asking, or it would not paint.
         news.then_some(self.start).or(self.next_paint)
-    }
-
-    /// The image as it would be exported now, framed if this window's frame is on.
-    pub fn exported(&mut self) -> Image {
-        let picture = export::export(&self.base, &self.ed.doc, self.fonts.as_deref());
-        let (framed, warning) = self.framing.apply(picture);
-        if let Some(message) = warning {
-            self.warn(message);
-        }
-        framed
     }
 
     pub fn paint(&mut self, gpu: &Gpu) -> Status {
@@ -298,3 +291,7 @@ impl View {
 #[cfg(test)]
 #[path = "view_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "view_pace_tests.rs"]
+mod pace_tests;

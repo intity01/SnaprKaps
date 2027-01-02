@@ -196,6 +196,7 @@ pub fn ensure_rendered(
     if let Some(message) = warning {
         v.warn(message);
     }
+    let framed = snaprkaps_annotate::mask::on_checks(framed);
     if thumb_stale {
         let small = frame_preview::shrunk(&framed, PREVIEW_PIXELS);
         let texture = ctx.load_texture("frame-preview", small, TextureOptions::LINEAR);

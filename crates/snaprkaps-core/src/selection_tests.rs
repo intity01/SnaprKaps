@@ -209,3 +209,70 @@ fn last_pick_distinguishes_drag_window_and_monitor() {
     ));
     assert_eq!(empty.last_pick(), Some(PickKind::Monitor));
 }
+
+fn dragged(from: (i32, i32), to: (i32, i32), set: impl Fn(&mut Selection)) -> (Rect, Selection) {
+    let mut s = Selection::new(desktop(), 4);
+    set(&mut s);
+    s.handle(Down(Point::new(from.0, from.1)));
+    s.handle(Move(Point::new(to.0, to.1)));
+    let seen = s.current_rect().expect("dragging");
+    let out = s.handle(Up(Point::new(to.0, to.1)));
+    assert_eq!(
+        out,
+        SelectionOutcome::Region(seen),
+        "drawn and captured alike"
+    );
+    (seen, s)
+}
+
+#[test]
+fn a_held_ratio_grows_from_the_first_corner_in_every_direction() {
+    let square = |s: &mut Selection| s.set_ratio(Ratio::Square);
+    let (r, _) = dragged((100, 100), (299, 149), square);
+    assert_eq!(r, Rect::from_size(100, 100, 200, 200));
+    let (r, _) = dragged((500, 500), (301, 451), square);
+    assert_eq!(r, Rect::from_size(301, 301, 200, 200));
+    let (r, _) = dragged((100, 100), (1699, 200), |s| s.set_ratio(Ratio::Wide));
+    assert_eq!(r, Rect::from_size(100, 100, 1600, 900));
+    let (r, _) = dragged((100, 100), (299, 149), |s| s.hold_square(true));
+    assert_eq!((r.width(), r.height()), (200, 200), "Shift alone");
+}
+
+#[test]
+fn a_held_ratio_stays_on_screen() {
+    for to in [(5759, 2159), (0, 0), (5759, 0), (0, 2159)] {
+        for ratio in [Ratio::Square, Ratio::Wide] {
+            let (r, s) = dragged((900, 700), to, |s| s.set_ratio(ratio));
+            assert_eq!(r.intersect(&s.desktop().bounds()), Some(r), "{to:?}");
+            let got = r.width() as f32 / r.height() as f32;
+            assert!((got - ratio.value().unwrap()).abs() < 0.01, "{to:?} {got}");
+        }
+    }
+}
+
+#[test]
+fn a_circle_is_square_until_another_ratio_makes_it_an_ellipse() {
+    let (r, mut s) = dragged((100, 100), (299, 149), |s| s.set_cut(Cut::Circle));
+    assert_eq!((r.width(), r.height()), (200, 200));
+    assert_eq!((s.picked_cut(), s.ratio()), (Cut::Circle, Ratio::Square));
+    s.set_ratio(Ratio::Wide);
+    assert_eq!((s.cut(), s.ratio()), (Cut::Ellipse, Ratio::Wide));
+}
+
+#[test]
+fn only_a_dragged_region_is_cut() {
+    let mut s = Selection::new(desktop(), 4);
+    s.set_cut(Cut::Ellipse);
+    s.handle(Down(Point::new(10, 10)));
+    s.handle(Up(Point::new(10, 10)));
+    assert_eq!(s.picked_cut(), Cut::Rect);
+}
+
+#[test]
+fn leaving_region_mode_drops_shape_and_ratio() {
+    let mut s = Selection::new(desktop(), 4);
+    s.set_cut(Cut::Ellipse);
+    s.set_ratio(Ratio::Wide);
+    s.set_mode(CaptureMode::Window);
+    assert_eq!((s.cut(), s.ratio()), (Cut::Rect, Ratio::Free));
+}

@@ -1,5 +1,8 @@
 //! The editable document (shapes over a captured image) and its undo history.
 
+use snaprkaps_core::Ratio;
+
+use crate::mask::Mask;
 use crate::shape::{Pt, RectF, Shape};
 
 /// Shapes over an image of `width`×`height` pixels, plus an optional crop.
@@ -10,6 +13,13 @@ pub struct Doc {
     /// Bottom first: later shapes are drawn over earlier ones.
     pub shapes: Vec<Shape>,
     pub crop: Option<RectF>,
+    /// The crop's outline and what happens outside it.
+    pub mask: Mask,
+    /// Quarter turns clockwise since the capture (0 to 3); the picture the shapes are drawn on
+    /// must be turned as often.
+    pub turns: u8,
+    /// The ratio the crop was held to when this state was stored for undo.
+    pub(crate) held: Ratio,
 }
 
 impl Doc {
@@ -19,6 +29,9 @@ impl Doc {
             height,
             shapes: Vec::new(),
             crop: None,
+            mask: Mask::default(),
+            turns: 0,
+            held: Ratio::Free,
         }
     }
 
@@ -40,39 +53,27 @@ impl Doc {
         self.shapes.iter().rposition(|s| s.hit(p, tol))
     }
 
-    /// The exported area `(x, y, w, h)`: the crop clamped to the image, or the whole image.
+    /// The exported area `(x, y, w, h)`: the crop, or the whole image when nothing is cut away.
     pub fn output_rect(&self) -> (u32, u32, u32, u32) {
+        if self.mask.spotlight {
+            return (0, 0, self.width, self.height);
+        }
+        self.focus_rect()
+    }
+
+    /// The area the outline is drawn on: the crop clamped to the image, or the whole image.
+    pub fn focus_rect(&self) -> (u32, u32, u32, u32) {
         self.crop
             .and_then(|c| c.to_pixels(self.width, self.height))
             .unwrap_or((0, 0, self.width, self.height))
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-struct State {
-    shapes: Vec<Shape>,
-    crop: Option<RectF>,
-}
-
-impl State {
-    fn of(doc: &Doc) -> Self {
-        Self {
-            shapes: doc.shapes.clone(),
-            crop: doc.crop,
-        }
-    }
-
-    fn apply(self, doc: &mut Doc) {
-        doc.shapes = self.shapes;
-        doc.crop = self.crop;
-    }
-}
-
 /// Snapshot undo: call [`History::record`] just before changing the document.
 #[derive(Debug)]
 pub struct History {
-    past: Vec<State>,
-    future: Vec<State>,
+    past: Vec<Doc>,
+    future: Vec<Doc>,
     limit: usize,
 }
 
@@ -91,7 +92,7 @@ impl History {
         if self.past.len() == self.limit {
             self.past.remove(0);
         }
-        self.past.push(State::of(doc));
+        self.past.push(doc.clone());
         self.future.clear();
     }
 
@@ -99,8 +100,8 @@ impl History {
         let Some(prev) = self.past.pop() else {
             return false;
         };
-        self.future.push(State::of(doc));
-        prev.apply(doc);
+        self.future.push(doc.clone());
+        *doc = prev;
         true
     }
 
@@ -108,8 +109,8 @@ impl History {
         let Some(next) = self.future.pop() else {
             return false;
         };
-        self.past.push(State::of(doc));
-        next.apply(doc);
+        self.past.push(doc.clone());
+        *doc = next;
         true
     }
 

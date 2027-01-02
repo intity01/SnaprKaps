@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use egui::{pos2, vec2, Align2, Color32, Context, CornerRadius, FontId, Id, LayerId, Order};
 use egui::{Painter, Pos2, Rect, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2};
-use snaprkaps_core::glass;
+use snaprkaps_core::{glass, Cut};
 
 use crate::deck_bake::{Behind, Blurred, Mark, Sheet};
 use crate::prefs_motion::windows_animates;
@@ -20,6 +20,8 @@ pub struct Scene {
     /// Where the picture and its crop are on the screen, in pixels.
     pub picture: Rect,
     pub crop: Option<Rect>,
+    pub cut: Cut,
+    pub spotlight: bool,
 }
 
 struct Plate {

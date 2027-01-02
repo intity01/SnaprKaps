@@ -2,6 +2,7 @@
 
 use snaprkaps_capture::monitors;
 use snaprkaps_core::capture_keys::CaptureKey;
+use snaprkaps_core::Cut;
 
 use super::app_capture::capture_app_window;
 use super::App;
@@ -70,7 +71,7 @@ impl App {
             self.saver = config::make_saver(self.owner, config::WM_PROBLEM, &saving);
         }
         // The saver finishes its queue even after this clone is dropped.
-        self.capture_direct(&desktop, &handles, everything, false);
+        self.capture_direct(&desktop, &handles, (everything, Cut::Rect), false);
         self.saver = was;
     }
 }

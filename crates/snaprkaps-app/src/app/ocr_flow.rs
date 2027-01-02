@@ -5,7 +5,7 @@ use std::time::Duration;
 use snaprkaps_annotate::Image;
 use snaprkaps_capture::readback::{self, Mapped};
 use snaprkaps_capture::{window_capture, Canvas, CaptureJob, Gpu};
-use snaprkaps_core::{Desktop, Rect};
+use snaprkaps_core::{Cut, Desktop, Rect};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
@@ -42,6 +42,7 @@ impl App {
         if let Some(s) = self.session.as_mut() {
             s.ocr_mode = !s.ocr_mode;
             if s.ocr_mode {
+                s.selection.set_cut(Cut::Rect);
                 s.record_mode = false;
             }
             s.bar_popup = None;
@@ -55,12 +56,12 @@ impl App {
         picked_hwnd: Option<isize>,
         canvas_or_job: (Option<Canvas>, Option<CaptureJob>),
         desktop: &Desktop,
-        r: Rect,
+        (r, cut): (Rect, Cut),
     ) -> windows_core::Result<Option<PickedCopy>> {
         if let Some(hwnd) = picked_hwnd {
             if let Some(mapped) = capture_clean_window_mapped(gpu, hwnd) {
                 let (w, h) = (mapped.view().width as i32, mapped.view().height as i32);
-                let copied = self.put_on_clipboard(mapped)?;
+                let copied = self.put_on_clipboard(mapped, Cut::Rect)?;
                 return Ok(Some(PickedCopy {
                     copied,
                     repeat_region: None,
@@ -70,7 +71,7 @@ impl App {
             }
         }
         let canvas = finish_canvas(canvas_or_job.0, canvas_or_job.1)?;
-        let Some(copied) = self.copy(gpu, &canvas, desktop, r)? else {
+        let Some(copied) = self.copy(gpu, &canvas, desktop, (r, cut))? else {
             return Ok(None);
         };
         Ok(Some(PickedCopy {

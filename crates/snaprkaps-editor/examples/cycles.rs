@@ -61,7 +61,7 @@ fn main() {
     let (ws0, pv0) = memory_mb();
     println!("before: working set {ws0:.1} MB, private {pv0:.1} MB");
     for i in 0..rounds {
-        editors.open(image.clone(), Instant::now());
+        editors.open(image.clone(), snaprkaps_annotate::Cut::Rect, Instant::now());
         let first = loop {
             match rx.recv_timeout(Duration::from_secs(5)) {
                 Ok(Report::FirstFrame { ms, .. }) => break ms,

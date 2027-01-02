@@ -4,7 +4,7 @@ use snaprkaps_core::apps_list::AppGroup;
 use snaprkaps_core::bar::{
     self, BarAction, BarIcon, BarInput, BarItem, BarKeyText, BarLayout, BarStyle, PopupKind,
 };
-use snaprkaps_core::{CaptureMode, Monitor, Point, Rect};
+use snaprkaps_core::{CaptureMode, Cut, Monitor, Point, Ratio, Rect};
 use snaprkaps_overlay::BarView;
 use snaprkaps_settings::Settings;
 
@@ -21,8 +21,8 @@ pub fn build_layout(
     groups: &[AppGroup],
     popup: Option<&(PopupKind, Rect)>,
     settings: &Settings,
-    record_mode: bool,
-    ocr_mode: bool,
+    (record_mode, ocr_mode): (bool, bool),
+    shape: (Cut, Ratio),
     at: Option<Point>,
 ) -> BarLayout {
     let popup_ref = popup.map(|(k, r)| (k, *r));
@@ -53,7 +53,10 @@ pub fn build_layout(
     } else {
         "Copy text (OCR)"
     };
+    let [shape, ratio] = super::shape_flow::buttons(shape, k, thai);
     let extra = [
+        shape,
+        ratio,
         BarItem {
             id: RECORD_BTN_ID,
             icon: BarIcon::Record,
@@ -63,7 +66,7 @@ pub fn build_layout(
             exe_name: None,
             window_count: 0,
             active: record_mode,
-            separator_before: true,
+            separator_before: false,
             action: BarAction::Custom(RECORD_BTN_ID),
         },
         BarItem {
@@ -161,5 +164,10 @@ pub(super) fn selection_view(s: &Session) -> Option<snaprkaps_overlay::Selection
         dragging,
         label,
         whole_screen,
+        cut: if dragging {
+            s.selection.cut()
+        } else {
+            Cut::Rect
+        },
     })
 }

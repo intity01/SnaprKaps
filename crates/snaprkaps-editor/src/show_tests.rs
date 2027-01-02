@@ -32,6 +32,6 @@ fn show_editor() {
         .collect();
     let picture = Image::from_bgra(width, height, data).expect("sample");
     let editors = Editors::start(config).expect("editor thread");
-    assert!(editors.open(picture, Instant::now()));
+    assert!(editors.open(picture, snaprkaps_annotate::Cut::Rect, Instant::now()));
     std::thread::sleep(Duration::from_millis(ms));
 }

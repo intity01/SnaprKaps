@@ -148,6 +148,16 @@ pub fn is_visible(hwnd: HWND) -> bool {
     unsafe { IsWindowVisible(hwnd) }.as_bool()
 }
 
+/// Reports the pointer where it is: Shift changes the region even while the mouse is still.
+fn push_pointer() {
+    let mut p = POINT::default();
+    // SAFETY: plain query with a valid out pointer.
+    if unsafe { GetCursorPos(&mut p) }.is_ok() {
+        let at = Point::new(p.x, p.y);
+        push(OverlayEvent::Selection(SelectionEvent::Move(at)));
+    }
+}
+
 /// Client coordinates in `lparam` to virtual-desktop coordinates (physical pixels).
 fn screen_point(hwnd: HWND, lparam: LPARAM) -> Point {
     let x = (lparam.0 & 0xFFFF) as u16 as i16 as i32;
@@ -178,6 +188,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         WM_RBUTTONDOWN => push(OverlayEvent::RightClick(screen_point(hwnd, lparam))),
         // Alt combinations and F10 arrive as system keys; bar shortcuts may use them.
         WM_KEYDOWN | WM_SYSKEYDOWN => {
+            if wparam.0 == VK_SHIFT.0 as usize {
+                push_pointer();
+            }
             // SAFETY: plain GetKeyState modifier queries.
             let down = |vk: u16| unsafe { GetKeyState(vk as i32) } < 0;
             push(OverlayEvent::Key {
@@ -192,6 +205,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 return LRESULT(0);
             }
         }
+        WM_KEYUP | WM_SYSKEYUP if wparam.0 == VK_SHIFT.0 as usize => push_pointer(),
         WM_SYSCHAR => return LRESULT(0),
         WM_SYSCOMMAND if (wparam.0 as u32 & 0xFFF0) == SC_KEYMENU => return LRESULT(0),
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE && is_visible(hwnd) => {
@@ -222,3 +236,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     // SAFETY: default handling for everything else.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
+
+#[cfg(test)]
+#[path = "window_tests.rs"]
+mod tests;

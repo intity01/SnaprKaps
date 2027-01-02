@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use snaprkaps_annotate::{Fonts, Image};
+use snaprkaps_annotate::{Cut, Fonts, Image};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, SetProcessWorkingSetSize, INFINITE,
 };
@@ -19,7 +19,7 @@ use crate::view::{Status, View};
 use crate::{gfx, place, Config, Report};
 
 pub(crate) enum Cmd {
-    OpenEditor(Image, Instant),
+    OpenEditor((Image, Cut), Instant),
     OpenPrefs {
         page: PrefsPage,
         host: Box<PrefsHost>,
@@ -128,7 +128,15 @@ pub(crate) fn run(
                 Some(t) if t <= now => {
                     let (st, open_img) = lib.paint(&gpu);
                     if let Some(img) = open_img {
-                        open_editor_view(&gpu, &fonts, &open, &config, &mut state, img, now);
+                        open_editor_view(
+                            &gpu,
+                            &fonts,
+                            &open,
+                            &config,
+                            &mut state,
+                            (img, Cut::Rect),
+                            now,
+                        );
                     }
                     if matches!(st, Status::Closed) {
                         state.library = None;
@@ -164,14 +172,15 @@ fn open_editor_view(
     open: &Arc<AtomicUsize>,
     config: &Config,
     state: &mut LoopState,
-    img: Image,
+    (img, cut): (Image, Cut),
     clicked: Instant,
 ) {
     let panel = config.frame.enabled;
     let outer = place::placement(&img, config.palette.len(), panel);
     let opened = (clicked, std::mem::replace(&mut state.cold, false));
     match View::open(gpu, img, fonts.clone(), config, outer, opened) {
-        Ok(v) => {
+        Ok(mut v) => {
+            v.ed.doc.mask.cut = cut;
             open.fetch_add(1, Ordering::SeqCst);
             state.views.push(v);
         }

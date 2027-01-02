@@ -131,6 +131,11 @@ impl<'a> Bar<'a> {
 
     pub fn button(&mut self, icon: Icon, name: &str, key: &str, look: Look) -> Response {
         let r = self.take(BUTTON, BUTTON, GAP);
+        self.small(r, icon, name, key, look)
+    }
+
+    /// Like [`Bar::button`], at a place already taken; the icon shrinks with it.
+    pub fn small(&mut self, r: Rect, icon: Icon, name: &str, key: &str, look: Look) -> Response {
         let resp = self.sense(r, name, key, look != Look::Off);
         if look == Look::Chosen {
             self.marks.push(Mark::Thumb(self.on_plate(r)));
@@ -142,7 +147,8 @@ impl<'a> Bar<'a> {
             Look::Chosen | Look::Lit => solid(glass::ACCENT),
             Look::Off => faint(0.36),
         };
-        self.ink.push(Ink::Icon(r.center(), 20.0, icon, color));
+        let side = (r.width() - 14.0).clamp(18.0, 20.0);
+        self.ink.push(Ink::Icon(r.center(), side, icon, color));
         resp
     }
 
